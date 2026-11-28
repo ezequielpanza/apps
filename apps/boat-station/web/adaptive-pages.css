@@ -364,3 +364,8 @@
 .battery-overview[data-layout="dial-cards"] .battery-mini-top{flex-direction:row;gap:5px;flex-wrap:wrap}
 .battery-overview[data-layout="dial-cards"] .battery-mini-charge{padding-top:2px}
 .battery-overview[data-layout="dial-cards"] .battery-mini-charge small{display:none}
+
+/* Horarios configurados para el inicio y el fin de carga neta. */
+.battery-charge-schedule{display:flex;flex:0 0 auto;justify-content:center;gap:18px;color:#ffe284;font:700 11px/1.2 system-ui,sans-serif;padding:3px}
+.battery-charge-time-marker circle{fill:#102f45;stroke:#ffdb6c;stroke-width:1.2}
+.battery-charge-time-marker text{font:700 12px system-ui,sans-serif;fill:#ffe284}
