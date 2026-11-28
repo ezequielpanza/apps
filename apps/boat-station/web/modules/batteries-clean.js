@@ -226,9 +226,20 @@ export function createBatteriesModule(requestRender,openManager){
     return items
   }
   function batteryMilestonesMarkup(s){
+    const layouts=[
+      {x:100,y:-24,anchor:'middle',line:[100,7,100,-9]},
+      {x:178,y:20,anchor:'start',line:[165.76,34.24,175,25]},
+      {x:197,y:80,anchor:'start',line:[193,100,207,100]},
+      {x:178,y:181,anchor:'start',line:[165.76,165.76,175,175]},
+      {x:100,y:226,anchor:'middle',line:[100,193,100,208]},
+      {x:22,y:181,anchor:'end',line:[34.24,165.76,25,175]},
+      {x:3,y:80,anchor:'end',line:[7,100,-7,100]},
+      {x:22,y:20,anchor:'end',line:[34.24,34.24,25,25]}
+    ];
     return batteryMilestones(s).map(item=>{
-      const point=batteryDialPoint(118,item.angle),rotation=item.angle>90&&item.angle<270?item.angle+180:item.angle;
-      return `<g class="battery-milestone" transform="translate(${point[0].toFixed(2)} ${point[1].toFixed(2)}) rotate(${rotation})"><title>${item.target}%: faltan ${esc(item.duration)}, hora estimada ${esc(item.clock)}</title><text class="battery-milestone-duration" text-anchor="middle" y="-3">${esc(item.duration)}</text><text class="battery-milestone-clock" text-anchor="middle" y="10">${esc(item.clock)}</text></g>`
+      const layout=layouts[Math.round(item.angle/45)%8],[x1,y1,x2,y2]=layout.line;
+      const fit=layout.anchor!=='middle'&&item.clock.length>8?' textLength="70" lengthAdjust="spacingAndGlyphs"':'';
+      return `<g class="battery-milestone"><title>${item.target}%: faltan ${esc(item.duration)}, hora estimada ${esc(item.clock)}</title><line class="battery-milestone-leader" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><text class="battery-milestone-duration" text-anchor="${layout.anchor}" x="${layout.x}" y="${layout.y-5}">${esc(item.duration)}</text><text class="battery-milestone-clock" text-anchor="${layout.anchor}" x="${layout.x}" y="${layout.y+11}"${fit}>${esc(item.clock)}</text></g>`
     }).join('')
   }
   function batteryDial(s){
@@ -238,7 +249,7 @@ export function createBatteriesModule(requestRender,openManager){
     for(let amps=-40;amps<=40;amps+=5){const angle=amps/40*145,inner=batteryDialPoint(65,angle),outer=batteryDialPoint(71,angle),labelPoint=batteryDialPoint(54,angle),label=amps>0?"+"+amps:amps<0?"−"+Math.abs(amps):"0";ticks.push(`<line class="battery-dial-tick" x1="${inner[0].toFixed(2)}" y1="${inner[1].toFixed(2)}" x2="${outer[0].toFixed(2)}" y2="${outer[1].toFixed(2)}"/><text class="battery-dial-scale" x="${labelPoint[0].toFixed(2)}" y="${labelPoint[1].toFixed(2)}" text-anchor="middle" dominant-baseline="central">${label}</text>`)}
     let marker="";if(current!==null){const point=batteryDialPoint(69,Math.max(-40,Math.min(40,current))/40*145);marker=`<circle class="battery-dial-current-marker" cx="${point[0].toFixed(2)}" cy="${point[1].toFixed(2)}" r="5"/>`}
     const ariaLabel=`Carga ${soc===null?"sin datos":Math.round(soc)+" por ciento"}, voltaje ${voltageText}, corriente ${currentText}, potencia ${powerText}`;
-    return `<svg class="battery-combined-dial" viewBox="-38 -38 276 276" role="img" aria-label="${esc(ariaLabel)}"><title>Estado instantáneo del banco de baterías</title><g aria-hidden="true">${segments.join("")}<path class="battery-dial-current-discharge" d="${batteryDialArc(69,-145,0)}"/><path class="battery-dial-current-charge" d="${batteryDialArc(69,0,145)}"/>${ticks.join("")}${marker}<text class="battery-dial-soc-value" x="100" y="88" text-anchor="middle">${soc===null?"—":Math.round(soc)+"%"}</text><text class="battery-dial-voltage" x="100" y="109" text-anchor="middle">${voltageText}</text><text class="battery-dial-current-value" x="100" y="133" text-anchor="middle">${currentText}</text><text class="battery-dial-power" x="100" y="151" text-anchor="middle">${powerText}</text></g>${batteryMilestonesMarkup(s)}</svg>`;
+    return `<svg class="battery-combined-dial" viewBox="-68 -68 336 336" role="img" aria-label="${esc(ariaLabel)}"><title>Estado instantáneo del banco de baterías</title><g aria-hidden="true">${segments.join("")}<path class="battery-dial-current-discharge" d="${batteryDialArc(69,-145,0)}"/><path class="battery-dial-current-charge" d="${batteryDialArc(69,0,145)}"/>${ticks.join("")}${marker}<text class="battery-dial-soc-value" x="100" y="88" text-anchor="middle">${soc===null?"—":Math.round(soc)+"%"}</text><text class="battery-dial-voltage" x="100" y="109" text-anchor="middle">${voltageText}</text><text class="battery-dial-current-value" x="100" y="133" text-anchor="middle">${currentText}</text><text class="battery-dial-power" x="100" y="151" text-anchor="middle">${powerText}</text></g>${batteryMilestonesMarkup(s)}</svg>`;
   }
   function bankEstimate(s){
     if(s.total>0&&s.connected<s.total)return `<div class="battery-bank-estimate"><span>Autonomía no disponible</span><strong>Conectá todas las baterías</strong></div>`;
