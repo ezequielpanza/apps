@@ -266,6 +266,12 @@ export function createBatteriesModule(requestRender,openManager){
     const ariaLabel=`Carga ${soc===null?"sin datos":Math.round(soc)+" por ciento"}, voltaje ${voltageText}, corriente ${currentText}, potencia ${powerText}`;
     return `<svg class="battery-combined-dial" viewBox="-68 -68 336 336" role="img" aria-label="${esc(ariaLabel)}"><title>Estado instantáneo del banco de baterías</title><g aria-hidden="true">${segments.join("")}<path class="battery-dial-current-discharge" d="${batteryDialArc(69,-145,0)}"/><path class="battery-dial-current-charge" d="${batteryDialArc(69,0,145)}"/>${ticks.join("")}${marker}<text class="battery-dial-soc-value" x="100" y="88" text-anchor="middle">${soc===null?"—":Math.round(soc)+"%"}</text><text class="battery-dial-voltage" x="100" y="109" text-anchor="middle">${voltageText}</text><text class="battery-dial-current-value" x="100" y="133" text-anchor="middle">${currentText}</text><text class="battery-dial-power" x="100" y="151" text-anchor="middle">${powerText}</text></g>${batteryMilestonesMarkup(s)}${chargeScheduleArc(s)}${chargeScheduleMarkers(s)}</svg>`;
   }
+  function bankEnergyMarkup(s){
+    const rem=num(s.rem),voltage=num(s.voltage);
+    if(s.total===0||s.connected<s.total||rem===null||rem<0||voltage===null||voltage<=0)return '';
+    const wh=rem*voltage,value=wh>=1000?(wh/1000).toLocaleString('es',{minimumFractionDigits:2,maximumFractionDigits:2})+' kWh':Math.round(wh).toLocaleString('es')+' Wh';
+    return `<div class="battery-bank-energy" title="Estimación: Ah restantes × voltaje observado"><span>Energía disponible</span><strong>${esc(value)}</strong></div>`
+  }
   function bankEstimate(s){
     if(s.total>0&&s.connected<s.total)return `<div class="battery-bank-estimate"><span>Autonomía no disponible</span><strong>Conectá todas las baterías</strong></div>`;
     const current=num(s.current),charging=current!==null&&current>.05,discharging=current!==null&&current<-.05,label=charging?"Carga completa en":discharging?"Autonomía estimada":"En reposo",value=charging?chargeEtaLabel(s):discharging?autonomyLabel(s):current===null?"—":"Sin carga neta";
@@ -279,7 +285,7 @@ export function createBatteriesModule(requestRender,openManager){
   }
   function overview(){
     const s=indicatorStats(),batteryCount=state.batteries.length,minis=batteryCount?state.batteries.map(mini).join(""):'<div class="battery-mini-empty">Sin baterías vinculadas</div>',single=batteryCount===1?" single":"",cardRows=Math.max(1,Math.ceil(batteryCount/2));
-    return '<div class="battery-overview" data-layout="dial-cards"><div class="battery-indicators-panel">'+batteryDial(s)+chargeScheduleMarkup(s)+(s.rem===null&&indicatorSocSource!=='soce'?'<div class="battery-bank-estimate"><span>'+indicatorSocSource.toUpperCase()+' sin datos suficientes</span></div>':bankEstimate(s))+'</div><div class="battery-bank-panel"><div class="battery-bank-heading"><div class="battery-bank-name">'+esc(state.bankName)+solarIndicatorMarkup()+'</div><div class="battery-ah">'+(s.rem===null?"—":Math.round(s.rem))+' / '+Math.round(s.cap)+' Ah</div></div><div class="battery-mini-column'+single+'" style="--battery-card-rows:'+cardRows+'">'+minis+'</div></div></div>';
+    return '<div class="battery-overview" data-layout="dial-cards"><div class="battery-indicators-panel">'+batteryDial(s)+chargeScheduleMarkup(s)+(s.rem===null&&indicatorSocSource!=='soce'?'<div class="battery-bank-estimate"><span>'+indicatorSocSource.toUpperCase()+' sin datos suficientes</span></div>':bankEstimate(s))+bankEnergyMarkup(s)+'</div><div class="battery-bank-panel"><div class="battery-bank-heading"><div class="battery-bank-name">'+esc(state.bankName)+solarIndicatorMarkup()+'</div><div class="battery-ah">'+(s.rem===null?"—":Math.round(s.rem))+' / '+Math.round(s.cap)+' Ah</div></div><div class="battery-mini-column'+single+'" style="--battery-card-rows:'+cardRows+'">'+minis+'</div></div></div>';
   }
 
 
