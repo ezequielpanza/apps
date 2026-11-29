@@ -1,5 +1,6 @@
 import {number,position,fresh,vesselPosition,boatFootprint} from './dashboard-model.mjs';
 const $=id=>document.getElementById(id),backend='https://boat-station-backend.ezequielpanza.workers.dev';
+const dashboardVersion=$('dashboardVersion');if(dashboardVersion)fetch('./PWA_VERSION?dashboard='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{if(v.trim())dashboardVersion.textContent='v'+v.trim()}).catch(()=>{});
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}};
 const stations=()=>{const rows=read('bs.remote.stations',[]);return Array.isArray(rows)?rows.filter(row=>row&&typeof row.stationId==='string'&&typeof row.token==='string'):[]};
 const save=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
