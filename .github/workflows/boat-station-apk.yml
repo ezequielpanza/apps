@@ -124,11 +124,16 @@ jobs:
           from pathlib import Path
           root=Path('apps/boat-station/web')
           info=json.loads((root/'apk-release.json').read_text())
-          apk=root/'BoatStation-LastVersion.apk'
-          assert info['available'] is True and apk.is_file()
-          assert hashlib.sha256(apk.read_bytes()).hexdigest()==info['sha256']
+          latest=root/'BoatStation-LastVersion.apk'
+          versioned=root/f"BoatStation-{info['version']}.apk"
+          published_version=(root/'APK_VERSION').read_text().strip()
+          assert info['available'] is True and latest.is_file() and versioned.is_file()
+          assert published_version==info['version']
+          assert latest.read_bytes()==versioned.read_bytes()
+          assert hashlib.sha256(latest.read_bytes()).hexdigest()==info['sha256']
           PYCODE
-          find apps/boat-station/web -maxdepth 1 -type f -name '*.apk' ! -name 'BoatStation-LastVersion.apk' -delete
+          RELEASE_VERSION=$(tr -d '\r\n ' < apps/boat-station/web/APK_VERSION)
+          find apps/boat-station/web -maxdepth 1 -type f -name '*.apk' ! -name 'BoatStation-LastVersion.apk' ! -name "BoatStation-${RELEASE_VERSION}.apk" -delete
 
       - name: Deploy updated Boat Station web to Cloudflare Pages
         if: github.event_name == 'push'

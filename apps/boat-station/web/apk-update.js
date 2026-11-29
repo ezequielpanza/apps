@@ -6,9 +6,16 @@
 
   const RELEASE_BASE='https://boat-station.pages.dev';
   const VERSION_URL=RELEASE_BASE+'/apk-release.json';
-  const APK_URL=new URL('/BoatStation-LastVersion.apk',RELEASE_BASE).href;
+  function apkUrl(version=latest){
+    const target=String(version||'').trim();
+    if(!/^\d+\.\d+\.\d+$/.test(target))return '';
+    const url=new URL('/BoatStation-'+target+'.apk',RELEASE_BASE);
+    if(apkSha)url.searchParams.set('sha256',apkSha);
+    return url.href;
+  }
   let installed='';
   let latest='';
+  let apkSha='';
   let available=false;
   let checking=false;
   let checkPromise=null;
@@ -93,6 +100,8 @@
     if(ask&&!window.confirm(version?'Descargar Boat Station '+version+'?':'Descargar la última versión de Boat Station?'))return false;
     if(!available){setDownloadState('error');return false}
     const targetVersion=String(version||latest||'').trim();
+    const targetUrl=apkUrl(targetVersion);
+    if(!targetUrl){setDownloadState('error');return false;}
     if(downloadState==='ready'||downloadState==='legacy-ready'){
       const downloaded=nativeDownloadedVersion();
       if(downloadState==='ready'&&latest&&downloaded&&newer(latest,downloaded)){
@@ -104,18 +113,18 @@
         }catch(_){}
         setDownloadState('ready');return false;
       }else{
-        return launchLegacyDownload(APK_URL,true);
+        return launchLegacyDownload(targetUrl,true);
       }
     }
     setDownloadState('starting');
     try{
       if(typeof window.CoreBridge?.startApkDownload==='function'){
-        const started=window.CoreBridge.startApkDownload(APK_URL,targetVersion);
+        const started=window.CoreBridge.startApkDownload(targetUrl,targetVersion);
         if(started!==false){setDownloadState('downloading');syncNativeDownloadState();return true}
-        return launchLegacyDownload(APK_URL,false);
+        return launchLegacyDownload(targetUrl,false);
       }
-    }catch(_){return launchLegacyDownload(APK_URL,false)}
-    return launchLegacyDownload(APK_URL,false);
+    }catch(_){return launchLegacyDownload(targetUrl,false)}
+    return launchLegacyDownload(targetUrl,false);
   }
   function render(){
     const staticRow=document.querySelector('[data-server-apk-download]');
@@ -155,8 +164,8 @@
         const response=await fetch(VERSION_URL+'?v='+now,{cache:'no-store',headers:{'Cache-Control':'no-cache'}});
         if(!response.ok)throw new Error('release unavailable');
         const info=await response.json();
-        if(!info||info.available!==true||!/^\d+\.\d+\.\d+$/.test(info.version||''))throw new Error('release not ready');
-        latest=info.version;available=true;render();syncNativeDownloadState()
+        if(!info||info.available!==true||!/^\d+\.\d+\.\d+$/.test(info.version||'')||!/^[a-f0-9]{64}$/i.test(info.sha256||''))throw new Error('release not ready');
+        latest=info.version;apkSha=info.sha256;available=true;render();syncNativeDownloadState()
       }catch(_){available=false;render()}
       return latest;
     })();
@@ -196,5 +205,5 @@
   window.addEventListener('boatstation-core-ready',()=>{try{if(window.CoreBridge&&typeof CoreBridge.getApkVersion==='function')installed=String(CoreBridge.getApkVersion()||'').trim()}catch(_){}check(true);syncNativeDownloadState()});
   window.addEventListener('boatstation-apk-install-error',()=>setDownloadState('ready'));
   setTimeout(()=>{check(true);syncNativeDownloadState()},1000);
-  window.BoatStationApkUpdate={check:()=>check(true),getInstalled:()=>installed,getLatest:()=>latest,getLatestApkUrl:()=>APK_URL,downloadLatest:(ask=false)=>download(latest,ask)};
+  window.BoatStationApkUpdate={check:()=>check(true),getInstalled:()=>installed,getLatest:()=>latest,getLatestApkUrl:()=>apkUrl(),downloadLatest:(ask=false)=>download(latest,ask)};
 })();
