@@ -41,13 +41,20 @@
   function nativeDownloadedVersion(){
     try{return String(window.CoreBridge?.getApkDownloadVersion?.()||'').trim()}catch(_){return ''}
   }
+  function nativeDownloadedSha(){
+    try{return String(window.CoreBridge?.getApkDownloadSha?.()||'').trim().toLowerCase()}catch(_){return ''}
+  }
+  function nativeStartApkDownload(url,version){
+    if(typeof window.CoreBridge?.getApkDownloadSha==='function')return window.CoreBridge.startApkDownload(url,version,apkSha);
+    return window.CoreBridge.startApkDownload(url,version);
+  }
   function syncNativeDownloadState(){
     const state=nativeDownloadState();
     if(!state)return;
     if(state==='downloading'){setDownloadState('downloading');return}
     if(state==='ready'){
       const downloaded=nativeDownloadedVersion();
-      if(latest&&downloaded&&newer(latest,downloaded)){setDownloadState('');return}
+      if(latest&&downloaded&&(newer(latest,downloaded)||(latest===downloaded&&apkSha&&nativeDownloadedSha()!==apkSha))){setDownloadState('');return}
       setDownloadState('ready');return;
     }
     if(state==='failed'){setDownloadState('error');return}
@@ -104,7 +111,7 @@
     if(!targetUrl){setDownloadState('error');return false;}
     if(downloadState==='ready'||downloadState==='legacy-ready'){
       const downloaded=nativeDownloadedVersion();
-      if(downloadState==='ready'&&latest&&downloaded&&newer(latest,downloaded)){
+      if(downloadState==='ready'&&latest&&downloaded&&(newer(latest,downloaded)||(latest===downloaded&&apkSha&&nativeDownloadedSha()!==apkSha))){
         setDownloadState('');
       }else if(typeof window.CoreBridge?.installDownloadedApk==='function'){
         try{
@@ -119,7 +126,7 @@
     setDownloadState('starting');
     try{
       if(typeof window.CoreBridge?.startApkDownload==='function'){
-        const started=window.CoreBridge.startApkDownload(targetUrl,targetVersion);
+        const started=nativeStartApkDownload(targetUrl,targetVersion);
         if(started!==false){setDownloadState('downloading');syncNativeDownloadState();return true}
         return launchLegacyDownload(targetUrl,false);
       }

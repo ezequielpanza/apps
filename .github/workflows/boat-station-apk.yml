@@ -104,7 +104,7 @@ jobs:
           cp "/tmp/$APK" "apps/boat-station/web/$LATEST"
           cp "/tmp/$APK" "apps/boat-station/web/BoatStation.apk"
           printf '%s\n' "${{ steps.version.outputs.version }}" > apps/boat-station/web/APK_VERSION
-          printf '%s\n' "/$APK /$LATEST 302" "/BoatStation.apk /$LATEST 302" > apps/boat-station/web/_redirects
+          printf '%s\n' "/BoatStation.apk /$LATEST 302" > apps/boat-station/web/_redirects
           APK_SHA=$(sha256sum "/tmp/$APK" | cut -d' ' -f1)
           printf '{"version":"%s","available":true,"sha256":"%s"}\n' "${{ steps.version.outputs.version }}" "$APK_SHA" > apps/boat-station/web/apk-release.json
           git add "apps/boat-station/core/releases/$APK" "apps/boat-station/web/$APK" "apps/boat-station/web/$LATEST" apps/boat-station/web/BoatStation.apk apps/boat-station/web/APK_VERSION apps/boat-station/web/_redirects apps/boat-station/web/apk-release.json
