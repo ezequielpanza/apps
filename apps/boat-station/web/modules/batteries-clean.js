@@ -238,7 +238,7 @@ export function createBatteriesModule(requestRender,openManager){
     const ready=state.batteries.length>0&&state.batteries.every(b=>b.connected!==false&&num(b.current)!==null&&num(b.capacityAh)>0&&charge(b).rem!==null)&&current!==null&&Math.abs(current)>.05&&cap!==null&&cap>0&&remaining!==null;
     if(!ready)return [];
     const soc=Math.max(0,Math.min(100,remaining/cap*100)),charging=current>0,items=[];
-    for(const target of [charging?100:0,25,50,75]){
+    for(const target of [charging?100:0,50]){
       const delta=target-soc;
       if((charging&&delta<=0)||(!charging&&delta>=0))continue;
       const minutes=Math.round(Math.abs(delta)*cap/100/Math.abs(current)*60);
