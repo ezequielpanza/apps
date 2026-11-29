@@ -231,7 +231,7 @@ export function createBatteriesModule(requestRender,openManager){
     const ready=state.batteries.length>0&&state.batteries.every(b=>b.connected!==false&&num(b.current)!==null&&num(b.capacityAh)>0&&charge(b).rem!==null)&&current!==null&&Math.abs(current)>.05&&cap!==null&&cap>0&&remaining!==null;
     if(!ready)return [];
     const soc=Math.max(0,Math.min(100,remaining/cap*100)),charging=current>0,items=[];
-    for(const target of [25,50,75,100]){
+    for(const target of [charging?100:0,25,50,75]){
       const delta=target-soc;
       if((charging&&delta<=0)||(!charging&&delta>=0))continue;
       const minutes=Math.round(Math.abs(delta)*cap/100/Math.abs(current)*60);
@@ -247,14 +247,15 @@ export function createBatteriesModule(requestRender,openManager){
   }
   function batteryMilestonesMarkup(s){
     const layouts={
-      100:{x:100,y:-22,line:[100,4,100,-8]},
-      25:{x:220,y:100,line:[203,100,211,100]},
-      50:{x:100,y:222,line:[100,203,100,211]},
-      75:{x:-20,y:100,line:[-3,100,-11,100]}
+      0:{x:100,y:-37},
+      25:{x:220,y:100},
+      50:{x:100,y:239},
+      75:{x:-20,y:100},
+      100:{x:100,y:-37}
     };
     return batteryMilestones(s).map(item=>{
-      const layout=layouts[item.target],{x1,y1,x2,y2}=layout.line;
-      return `<g class="battery-milestone"><title>${item.target}%: ETA ${esc(item.clock)}, tiempo restante ${esc(item.duration)}</title><line class="battery-milestone-leader" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><text class="battery-milestone-clock" text-anchor="middle" x="${layout.x}" y="${layout.y-3}">${esc(item.clock)}</text><text class="battery-milestone-duration" text-anchor="middle" x="${layout.x}" y="${layout.y+12}">${esc(item.duration)}</text></g>`
+      const layout=layouts[item.target],targetLabel=item.target===0||item.target===100?'0% / 100%':item.target+'%';
+      return '<g class="battery-milestone"><title>'+targetLabel+': ETA '+esc(item.clock)+', tiempo restante '+esc(item.duration)+'</title><text class="battery-milestone-clock" text-anchor="middle" x="'+layout.x+'" y="'+(layout.y-8)+'">'+esc(item.clock)+'</text><text class="battery-milestone-duration" text-anchor="middle" x="'+layout.x+'" y="'+(layout.y+6)+'">'+esc(item.duration)+'</text><text class="battery-milestone-target" text-anchor="middle" x="'+layout.x+'" y="'+(layout.y+20)+'">'+esc(targetLabel)+'</text></g>'
     }).join('')
   }
   function batteryDial(s){

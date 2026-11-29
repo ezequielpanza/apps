@@ -295,7 +295,7 @@
 @container pagecontent (max-width:340px){
   .battery-overview[data-layout="dial-cards"]{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
   .battery-overview[data-layout="dial-cards"]>.battery-indicators-panel{padding:3px 2px}
-  .battery-overview[data-layout="dial-cards"] .battery-combined-dial{width:calc(100% - 2px);max-height:calc(100% - 25px)}
+  .battery-overview[data-layout="dial-cards"] .battery-combined-dial{width:calc(100% - 2px);max-width:420px;max-height:none;flex:0 0 auto;aspect-ratio:1;overflow:visible}
   .battery-overview[data-layout="dial-cards"] .battery-mini-column{gap:3px}
   .battery-overview[data-layout="dial-cards"] .battery-mini{padding:3px}
   .battery-overview[data-layout="dial-cards"] .battery-mini-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:2px}
@@ -336,20 +336,21 @@
   .sea-wave-data span{font-size:7px}
 }
 
-/* ETA first, then the smaller remaining-time label. */
-.battery-milestone-duration,.battery-milestone-clock{font-family:system-ui,sans-serif;font-weight:700;paint-order:stroke;stroke:#071b29;stroke-width:2px;stroke-linejoin:round}
-.battery-milestone-duration{fill:#f4f8fb;font-size:10px}.battery-milestone-clock{fill:#63dce7;font-size:17px;font-weight:800}
-.battery-milestone-leader{stroke:#a7c5d2;stroke-width:1.4;stroke-linecap:round}
+/* ETA stays above the smaller remaining-time label; target SOC sits below both. */
+.battery-milestone-clock,.battery-milestone-duration,.battery-milestone-target{font-family:system-ui,sans-serif;font-weight:700;paint-order:stroke;stroke:#071b29;stroke-width:2px;stroke-linejoin:round;text-anchor:middle}
+.battery-milestone-clock{fill:#63dce7;font-size:17px;font-weight:850}
+.battery-milestone-duration{fill:#f4f8fb;font-size:9px}
+.battery-milestone-target{fill:#dceaf2;font-size:9px;font-weight:850}
 
 .battery-history-current-fill-control{display:flex;align-items:center;gap:8px;flex:0 0 auto;color:#d8e7ed;font-size:12px}
 .battery-history-current-fill-control input{flex:1;min-width:50px;max-width:180px;accent-color:#20d7e5;touch-action:pan-x}
 .battery-history-current-fill-control output{min-width:3em;text-align:right}
 
 /* Dial centered above compact bank and individual battery summaries. */
-.battery-overview[data-layout="dial-cards"]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(230px,1fr) auto;gap:6px;min-height:390px}
-.page-content>.battery-overview[data-layout="dial-cards"]{min-height:390px}
+.battery-overview[data-layout="dial-cards"]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(calc(100cqw + 80px),1fr) auto;gap:6px;min-height:calc(100cqw + 180px)}
+.page-content>.battery-overview[data-layout="dial-cards"]{min-height:calc(100cqw + 180px)}
 .battery-overview[data-layout="dial-cards"]>.battery-indicators-panel{grid-column:1;grid-row:1;justify-content:center;border:0;background:transparent;padding:0;gap:0}
-.battery-overview[data-layout="dial-cards"] .battery-combined-dial{width:min(100%,420px);max-width:420px;height:auto;max-height:calc(100% - 30px);flex:1 1 auto}
+.battery-overview[data-layout="dial-cards"] .battery-combined-dial{width:min(100%,420px);max-width:420px;height:auto;max-height:none;flex:0 0 auto;aspect-ratio:1;overflow:visible}
 .battery-overview[data-layout="dial-cards"]>.battery-bank-panel{grid-column:1;grid-row:2;grid-template-rows:auto auto;gap:4px}
 .battery-overview[data-layout="dial-cards"] .battery-bank-heading{flex-direction:row;gap:8px;padding:4px 8px;border:0;background:transparent}
 .battery-overview[data-layout="dial-cards"] .battery-bank-name{font-size:12px}
