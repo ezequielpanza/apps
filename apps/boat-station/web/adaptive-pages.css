@@ -335,9 +335,9 @@
   .sea-wave-data span{font-size:7px}
 }
 
-/* Estimated times on the bank's outer SOC ring. */
+/* ETA first, then the smaller remaining-time label. */
 .battery-milestone-duration,.battery-milestone-clock{font-family:system-ui,sans-serif;font-weight:700;paint-order:stroke;stroke:#071b29;stroke-width:2px;stroke-linejoin:round}
-.battery-milestone-duration{fill:#f4f8fb;font-size:11px}.battery-milestone-clock{fill:#63dce7;font-size:15px;font-weight:800}
+.battery-milestone-duration{fill:#f4f8fb;font-size:10px}.battery-milestone-clock{fill:#63dce7;font-size:17px;font-weight:800}
 .battery-milestone-leader{stroke:#a7c5d2;stroke-width:1.4;stroke-linecap:round}
 
 .battery-history-current-fill-control{display:flex;align-items:center;gap:8px;flex:0 0 auto;color:#d8e7ed;font-size:12px}
@@ -368,4 +368,4 @@
 /* Horarios configurados para el inicio y el fin de carga neta. */
 .battery-charge-schedule{display:flex;flex:0 0 auto;justify-content:center;gap:18px;color:#ffe284;font:700 11px/1.2 system-ui,sans-serif;padding:3px}
 .battery-charge-time-marker circle{fill:#102f45;stroke:#ffdb6c;stroke-width:1.2}
-.battery-charge-time-marker text{font:700 12px system-ui,sans-serif;fill:#ffe284}
+.battery-charge-time-marker text{font:700 12px system-ui,sans-serif;fill:#ffe284}.battery-charge-time-marker-label{font:700 9px system-ui,sans-serif!important;fill:#ffe284}

@@ -216,41 +216,36 @@ export function createBatteriesModule(requestRender,openManager){
     const config=getChargeSchedule();return ['start','end'].map(kind=>{const minutes=clockMinutes(config[kind+'Time']),time=nextClockTime(minutes,now),soc=projectedSoc(s,time,now);return {kind,minutes,time,soc,nextDay:time!==null&&new Date(time).getDate()!==new Date(now).getDate()}})
   }
   function chargeScheduleMarkup(s){const items=chargeScheduleItems(s);return `<div class="battery-charge-schedule" aria-label="Horarios de carga neta">${items.map(item=>`<span title="${item.kind==='start'?'Inicio':'Fin'} de carga neta · hora manual">${item.kind==='start'?'☀️':'☀̸'} ${item.time===null?'—':clockText(item.minutes)+(item.nextDay?' (+1d)':'')}</span>`).join('')}</div>`}
-  function chargeScheduleMarkers(s){return chargeScheduleItems(s).map((item,index)=>{if(item.soc===null)return '';const p=batteryDialPoint(index?82:103,item.soc*3.6),label=(item.kind==='start'?'Inicio':'Fin')+' de carga neta '+clockText(item.minutes)+'; SOC proyectado '+Math.round(item.soc)+'% con la corriente actual';return `<g class="battery-charge-time-marker" transform="translate(${p[0].toFixed(2)} ${p[1].toFixed(2)})"><title>${esc(label)}</title><circle r="8"/><text text-anchor="middle" dominant-baseline="central">${index?'☀̸':'☀'}</text></g>`}).join('')}
+  function chargeScheduleMarkers(s){return chargeScheduleItems(s).map((item,index)=>{if(item.soc===null)return '';const p=batteryDialPoint(index?82:103,item.soc*3.6),clock=item.time===null?'—':clockText(item.minutes)+(item.nextDay?' (+1d)':''),label=(item.kind==='start'?'Inicio':'Fin')+' de carga neta '+clock+'; SOC proyectado '+Math.round(item.soc)+'% con la corriente actual',labelPoint=batteryDialPoint(117,item.soc*3.6);return `<g class="battery-charge-time-marker" transform="translate(${p[0].toFixed(2)} ${p[1].toFixed(2)})"><title>${esc(label)}</title><circle r="8"/><text text-anchor="middle" dominant-baseline="central">${index?'☀̸':'☀'}</text><text class="battery-charge-time-marker-label" x="${(labelPoint[0]-p[0]).toFixed(2)}" y="${(labelPoint[1]-p[1]).toFixed(2)}" text-anchor="middle">${esc(clock)}</text></g>`}).join('')}
   function batteryMilestones(s,now=Date.now()){
     const current=num(s.current),cap=num(s.cap),remaining=num(s.rem);
     const ready=state.batteries.length>0&&state.batteries.every(b=>b.connected!==false&&num(b.current)!==null&&num(b.capacityAh)>0&&charge(b).rem!==null)&&current!==null&&Math.abs(current)>.05&&cap!==null&&cap>0&&remaining!==null;
     if(!ready)return [];
     const soc=Math.max(0,Math.min(100,remaining/cap*100)),charging=current>0,items=[];
-    for(let i=0;i<8;i++){
-      const target=i===0?(charging?100:0):i*12.5,delta=target-soc;
+    for(const target of [25,50,75,100]){
+      const delta=target-soc;
       if((charging&&delta<=0)||(!charging&&delta>=0))continue;
       const minutes=Math.round(Math.abs(delta)*cap/100/Math.abs(current)*60);
       if(!Number.isFinite(minutes)||minutes<0)continue;
       const end=new Date(now+minutes*60000),today=new Date(now);
       if(!Number.isFinite(end.getTime()))continue;
       const days=Math.round((Date.UTC(end.getFullYear(),end.getMonth(),end.getDate())-Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))/86400000);
-      const duration=minutes<60?minutes+' min':Math.floor(minutes/60)+' h'+(minutes%60?' '+minutes%60+' min':'');
+      const duration=Math.floor(minutes/60)+' h'+(minutes%60?' '+minutes%60+' m':'');
       const clock=String(end.getHours()).padStart(2,'0')+':'+String(end.getMinutes()).padStart(2,'0')+(days>0?' (+'+days+'d)':'');
-      items.push({angle:i*45,target,duration,clock});
+      items.push({target,duration,clock});
     }
     return items
   }
   function batteryMilestonesMarkup(s){
-    const layouts=[
-      {x:100,y:-24,anchor:'middle',line:[100,7,100,-9]},
-      {x:178,y:20,anchor:'start',line:[165.76,34.24,175,25]},
-      {x:197,y:80,anchor:'start',line:[193,100,207,100]},
-      {x:178,y:181,anchor:'start',line:[165.76,165.76,175,175]},
-      {x:100,y:226,anchor:'middle',line:[100,193,100,208]},
-      {x:22,y:181,anchor:'end',line:[34.24,165.76,25,175]},
-      {x:3,y:80,anchor:'end',line:[7,100,-7,100]},
-      {x:22,y:20,anchor:'end',line:[34.24,34.24,25,25]}
-    ];
+    const layouts={
+      100:{x:100,y:-22,line:[100,4,100,-8]},
+      25:{x:220,y:100,line:[203,100,211,100]},
+      50:{x:100,y:222,line:[100,203,100,211]},
+      75:{x:-20,y:100,line:[-3,100,-11,100]}
+    };
     return batteryMilestones(s).map(item=>{
-      const layout=layouts[Math.round(item.angle/45)%8],[x1,y1,x2,y2]=layout.line;
-      const fit=layout.anchor!=='middle'&&item.clock.length>8?' textLength="70" lengthAdjust="spacingAndGlyphs"':'';
-      return `<g class="battery-milestone"><title>${item.target}%: faltan ${esc(item.duration)}, hora estimada ${esc(item.clock)}</title><line class="battery-milestone-leader" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><text class="battery-milestone-duration" text-anchor="${layout.anchor}" x="${layout.x}" y="${layout.y-5}">${esc(item.duration)}</text><text class="battery-milestone-clock" text-anchor="${layout.anchor}" x="${layout.x}" y="${layout.y+11}"${fit}>${esc(item.clock)}</text></g>`
+      const layout=layouts[item.target],{x1,y1,x2,y2}=layout.line;
+      return `<g class="battery-milestone"><title>${item.target}%: ETA ${esc(item.clock)}, tiempo restante ${esc(item.duration)}</title><line class="battery-milestone-leader" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><text class="battery-milestone-clock" text-anchor="middle" x="${layout.x}" y="${layout.y-3}">${esc(item.clock)}</text><text class="battery-milestone-duration" text-anchor="middle" x="${layout.x}" y="${layout.y+12}">${esc(item.duration)}</text></g>`
     }).join('')
   }
   function batteryDial(s){
