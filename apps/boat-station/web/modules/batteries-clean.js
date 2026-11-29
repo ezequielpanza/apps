@@ -222,7 +222,7 @@ export function createBatteriesModule(requestRender,openManager){
     })
   }
   function sunsetIcon(){return '<svg class="battery-sunset-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 16h18M7 15a5 5 0 0 1 10 0M12 3v3M5.6 7.2l2.1 2.1M18.4 7.2l-2.1 2.1M4 20h6m4 0h6"/></svg>'}
-  function chargeScheduleMarkup(s){const items=chargeScheduleItems(s);return `<div class="battery-charge-schedule" aria-label="Horarios de carga neta">${items.map(item=>`<span title="${item.kind==='start'?'Inicio':'Fin'} de carga neta · hora manual">${item.kind==='start'?'☀️':sunsetIcon()} ${item.time===null?'—':clockText(item.minutes)+(item.nextDay?' (+1d)':'')}</span>`).join('')}</div>`}
+  function chargeScheduleMarkup(s){const items=chargeScheduleItems(s);return `<div class="battery-charge-schedule" aria-label="Horarios y SOC teórico de carga neta">${items.map(item=>`<span class="battery-charge-schedule-item" title="${item.kind==='start'?'Inicio':'Fin'} de carga neta · SOC teórico proyectado">${item.kind==='start'?'<span class="battery-charge-schedule-icon" aria-hidden="true">☀️</span>':`<span class="battery-charge-schedule-icon" aria-hidden="true">${sunsetIcon()}</span>`}<span class="battery-charge-schedule-soc">${item.soc===null?'—':Math.round(item.soc)+'%'}</span><span class="battery-charge-schedule-time">${item.time===null?'—':clockText(item.minutes)+(item.nextDay?' (+1d)':'')}</span></span>`).join('')}</div>`}
   function chargeScheduleArc(s){
     const items=chargeScheduleItems(s),start=items[0],end=items[1];
     if(!start||!end||start.soc===null||end.soc===null)return '';
