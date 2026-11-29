@@ -213,7 +213,13 @@ export function createBatteriesModule(requestRender,openManager){
   function getChargeSchedule(){const average=recentNetChargeTimes(state.history),hasSaved=chargeSchedule.saved===true;return {startTime:hasSaved?(chargeSchedule.startTime||''):(average?clockText(average.start):''),endTime:hasSaved?(chargeSchedule.endTime||''):(average?clockText(average.end):''),days:average?.days??0,hasSaved}}
   function setChargeSchedule(values){const next={saved:true,startTime:values.startTime||'',endTime:values.endTime||''};if((next.startTime&&clockMinutes(next.startTime)===null)||(next.endTime&&clockMinutes(next.endTime)===null))return false;chargeSchedule=next;write(CHARGE_SCHEDULE_KEY,next);requestRender('batteries');return true}
   function chargeScheduleItems(s,now=Date.now()){
-    const config=getChargeSchedule();return ['start','end'].map(kind=>{const minutes=clockMinutes(config[kind+'Time']),time=nextClockTime(minutes,now),soc=projectedSoc(s,time,now);return {kind,minutes,time,soc,nextDay:time!==null&&new Date(time).getDate()!==new Date(now).getDate()}})
+    const config=getChargeSchedule(),startMinutes=clockMinutes(config.startTime),endMinutes=clockMinutes(config.endTime),nowDate=new Date(now),currentMinutes=nowDate.getHours()*60+nowDate.getMinutes();
+    const insideSolarPeriod=startMinutes!==null&&endMinutes!==null&&(startMinutes<=endMinutes?currentMinutes>=startMinutes&&currentMinutes<endMinutes:currentMinutes>=startMinutes||currentMinutes<endMinutes);
+    return ['start','end'].map(kind=>{
+      const minutes=clockMinutes(config[kind+'Time']);let time=nextClockTime(minutes,now);
+      if(kind==='start'&&insideSolarPeriod){const startDate=new Date(now);startDate.setHours(0,0,0,0);if(startMinutes>endMinutes&&currentMinutes<endMinutes)startDate.setDate(startDate.getDate()-1);startDate.setHours(Math.floor(startMinutes/60),startMinutes%60,0,0);time=startDate.getTime()}
+      const soc=projectedSoc(s,time,now);return {kind,minutes,time,soc,nextDay:time!==null&&new Date(time).getDate()!==nowDate.getDate()}
+    })
   }
   function sunsetIcon(){return '<svg class="battery-sunset-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 16h18M7 15a5 5 0 0 1 10 0M12 3v3M5.6 7.2l2.1 2.1M18.4 7.2l-2.1 2.1M4 20h6m4 0h6"/></svg>'}
   function chargeScheduleMarkup(s){const items=chargeScheduleItems(s);return `<div class="battery-charge-schedule" aria-label="Horarios de carga neta">${items.map(item=>`<span title="${item.kind==='start'?'Inicio':'Fin'} de carga neta · hora manual">${item.kind==='start'?'☀️':sunsetIcon()} ${item.time===null?'—':clockText(item.minutes)+(item.nextDay?' (+1d)':'')}</span>`).join('')}</div>`}
