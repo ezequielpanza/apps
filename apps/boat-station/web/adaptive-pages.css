@@ -374,3 +374,4 @@
 .battery-charge-time-marker text{font:700 12px system-ui,sans-serif;fill:#ffe284}.battery-charge-time-marker-label{font:700 9px system-ui,sans-serif!important;fill:#ffe284}
 .battery-sunset-icon{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.2em;fill:none;stroke:#b992ff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .battery-charge-time-marker .battery-sunset-icon{width:12px;height:12px;vertical-align:middle}
+.battery-sunset-dial-icon{fill:none;stroke:#b992ff;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
