@@ -18,8 +18,8 @@ android {
         applicationId 'com.boatstation.app'
         minSdk 26
         targetSdk 35
-        versionCode 11186
-        versionName '1.2.194'
+        versionCode 11187
+        versionName '1.2.195'
     }
 
     signingConfigs {
