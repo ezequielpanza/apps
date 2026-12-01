@@ -12,6 +12,7 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
     import { interpolateForecastDirection } from './forecast-time.js';
     import { saveTemporaryPlan, loadTemporaryPlan, clearTemporaryPlan, currentRouteSpeed, prepareLiveRefresh, liveAverageSpeed, buildLiveRoutePoints, buildLiveRouteSnapshot } from './live-route.js';
     import config from './pluginConfig.js';
+    import { parseGpxRoute, createGpxRouteXml } from './gpx.js';
 
     type Waypoint = { id: number; lat: number; lon: number };
 
@@ -1035,6 +1036,99 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
         } catch { return false; }
     }
 
+
+    let gpxFilePicker: HTMLInputElement | null = null;
+
+    onDestroy(() => {
+        gpxFilePicker?.remove();
+        gpxFilePicker = null;
+    });
+
+    function openGpxFilePicker(): void {
+        if (!gpxFilePicker) {
+            gpxFilePicker = document.createElement('input');
+            gpxFilePicker.type = 'file';
+            gpxFilePicker.accept = '.gpx,application/gpx+xml,application/xml,text/xml';
+            gpxFilePicker.style.position = 'fixed';
+            gpxFilePicker.style.left = '-10000px';
+            gpxFilePicker.style.width = '1px';
+            gpxFilePicker.style.height = '1px';
+            gpxFilePicker.addEventListener('change', () => {
+                const input = gpxFilePicker;
+                const file = input?.files?.[0];
+                if (!input || !file) return;
+                input.value = '';
+                void importGpxFile(file);
+            });
+            document.body.appendChild(gpxFilePicker);
+        }
+        gpxFilePicker.value = '';
+        gpxFilePicker.click();
+    }
+
+    async function importGpxFile(file: File): Promise<void> {
+        if (navigationActive) {
+            forecastMessage = 'Salí del modo Navegación antes de cargar un GPX.';
+            renderForecastDrawer();
+            return;
+        }
+        try {
+            const routePoints = parseGpxRoute(await file.text());
+            if (!routePoints || routePoints.length === 0) {
+                forecastMessage = 'El archivo no contiene una ruta GPX válida.';
+                renderForecastDrawer();
+                return;
+            }
+            if (navigationActive) {
+                forecastMessage = 'Salí del modo Navegación antes de cargar un GPX.';
+                renderForecastDrawer();
+                return;
+            }
+            const firstId = Math.max(1, nextPointId);
+            points = routePoints.map((point, index) => ({ id: firstId + index, lat: point.lat, lon: point.lon }));
+            nextPointId = firstId + points.length;
+            navigationTargetId = null;
+            waypointArrivalConfirmations = 0;
+            resetCleanRouteDeparture();
+            recalculate(true);
+            fitLoadedRoute(points);
+            forecastMessage = 'Ruta GPX cargada (' + points.length + ' waypoints).';
+            renderForecastDrawer();
+        } catch {
+            forecastMessage = 'No se pudo leer el archivo GPX.';
+            renderForecastDrawer();
+        }
+    }
+
+    function saveRouteGpx(): void {
+        const routePoints = liveRouteActive
+            ? buildLiveRouteSnapshot(livePastWaypoints, points, navigationFix, navigationTargetId, Date.now())
+            : points;
+        if (!routePoints || routePoints.length === 0) {
+            forecastMessage = 'No hay una ruta para guardar como GPX.';
+            renderForecastDrawer();
+            return;
+        }
+        try {
+            const xml = createGpxRouteXml(routePoints, 'Wind Navigator');
+            const blob = new Blob([xml], { type: 'application/gpx+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'wind-navigator-' + new Date().toISOString().slice(0, 10) + '.gpx';
+            link.hidden = true;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            forecastMessage = 'GPX guardado. Abre o comparte el archivo para importarlo en Navionics Boating.';
+            renderForecastDrawer();
+        } catch {
+            forecastMessage = 'No se pudo exportar la ruta a GPX.';
+            renderForecastDrawer();
+        }
+    }
+
     function saveRouteSnapshot(slot: number): void {
         if (!liveRouteActive && points.length === 0) {
             forecastMessage = 'No hay una ruta para guardar.';
@@ -1963,7 +2057,7 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
         const routeColumnCount = routeForecast.length + 4;
         const routeColgroup = `<colgroup>${Array.from({ length: routeColumnCount }, (_, index) => `<col data-forecast-col="${index}">`).join('')}</colgroup>`;
         const routeTable = `${routeDepartureFooter}<div class="forecast-table-scroll"><table class="forecast-table">${routeColgroup}<thead>${routeWaypointRow}</thead><tbody>${visibleRouteRows}</tbody></table></div>`;
-        forecastDrawer.innerHTML = `<div class="forecast-drawer"><header class="forecast-drawer-header"><span class="forecast-drawer-header-actions"><button type="button" class="forecast-drawer-close" aria-label="Cerrar pronóstico">×</button></span></header>${renderWindowConditionDialog()}${speedDialog}${routeTable}<footer class="forecast-drawer-bottom-bar"><div class="forecast-bottom-add-field">${routeFieldAddControl}</div><button type="button" class="forecast-bottom-action" data-route-clear aria-label="Limpiar ruta">Limpiar ruta</button>${renderWeatherSettingsMenu()}${speedControl}<div class="forecast-saved-routes">${routeSnapshotActions.map((action, slot) => `<button type="button" class="forecast-bottom-action${action === 'load' ? ' route-snapshot-saved' : ''}" data-route-save-load="${slot}" aria-label="${action === 'save' ? 'Guardar' : 'Cargar'} ruta ${slot + 1}" title="${action === 'save' ? 'Toca para guardar' : 'Toca para cargar; mantén apretado para reemplazar o borrar'}">${action === 'save' ? 'Guardar' : 'Cargar'} ${slot + 1}</button>`).join('')}</div></footer></div>`;
+        forecastDrawer.innerHTML = `<div class="forecast-drawer"><header class="forecast-drawer-header"><span class="forecast-drawer-header-actions"><button type="button" class="forecast-drawer-close" aria-label="Cerrar pronóstico">×</button></span></header>${renderWindowConditionDialog()}${speedDialog}${routeTable}<footer class="forecast-drawer-bottom-bar"><div class="forecast-bottom-add-field">${routeFieldAddControl}</div><button type="button" class="forecast-bottom-action" data-route-clear aria-label="Limpiar ruta">Limpiar ruta</button>${renderWeatherSettingsMenu()}${speedControl}<div class="forecast-saved-routes"><button type="button" class="forecast-bottom-action${routeSnapshotActions[0] === 'load' ? ' route-snapshot-saved' : ''}" data-route-save-load="0" aria-label="Guardado Temporal" title="${routeSnapshotActions[0] === 'save' ? 'Toca para guardar temporalmente' : 'Toca para cargar el guardado temporal; mantén apretado para reemplazar o borrar'}">Guardado Temporal</button><button type="button" class="forecast-bottom-action" data-gpx-import aria-label="Cargar ruta GPX" title="Importar una ruta GPX">Cargar (ruta GPX)</button><button type="button" class="forecast-bottom-action" data-gpx-export aria-label="Guardar ruta como GPX" title="Exportar como GPX para Navionics Boating">Guardar (ruta GPX)</button></div></footer></div>`;
         if (gpsButton) forecastDrawer.appendChild(gpsButton);
         if (liveButton) forecastDrawer.appendChild(liveButton);
         if (centerButton) forecastDrawer.appendChild(centerButton);
@@ -4484,6 +4578,17 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
         });
         forecastDrawer.addEventListener('click', event => {
             const target = event.target as HTMLElement;
+            if (target.closest('[data-gpx-import]')) {
+                if (navigationActive) {
+                    forecastMessage = 'Salí del modo Navegación antes de cargar un GPX.';
+                    renderForecastDrawer();
+                } else openGpxFilePicker();
+                return;
+            }
+            if (target.closest('[data-gpx-export]')) {
+                saveRouteGpx();
+                return;
+            }
             const addSail = target.closest<HTMLButtonElement>('[data-sail-add]');
             const deleteSail = target.closest<HTMLButtonElement>('[data-sail-delete]');
             if (addSail || deleteSail) {
@@ -6391,7 +6496,7 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
     :global(.forecast-drawer-bottom-bar) { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); align-items: stretch; gap: 5px; flex: 0 0 auto; width: 100%; margin-top: auto; padding-top: 2px; border-top: 1px solid #d0d8d9; }
     :global(.route-builder-forecast-drawer-host .forecast-drawer-bottom-bar) { grid-template-columns: 30px repeat(6,minmax(0,1fr)); gap: 3px; }
     :global(.forecast-saved-routes) { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
-    :global(.route-builder-forecast-drawer-host .forecast-saved-routes) { display: contents; }
+    :global(.route-builder-forecast-drawer-host .forecast-saved-routes) { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 3px; }
     :global(.forecast-bottom-add-field) { display: grid; place-items: center; min-width: 0; }
     :global(.forecast-bottom-add-field .forecast-field-add) { width: 30px; height: 32px; font-size: 22px; }
     :global(.forecast-bottom-action), :global(.forecast-drawer-bottom-bar .forecast-settings-toggle) { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; min-height: 32px; box-sizing: border-box; padding: 4px 5px; border: 1px solid #9aa7a9; border-radius: 4px; background: #e7eded; color: #465255; font: 9px Arial,sans-serif; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
