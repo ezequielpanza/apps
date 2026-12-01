@@ -83,14 +83,14 @@ test('remote location state synchronizes point counts, history and anchor settin
     server.state.anchor=normalizeAnchorSettings({lat:18,lon:-66,radius:40});
     const serverRemote=globalThis.window.BoatStationGpsState,snapshot=serverRemote.exportRemoteState();
     assert.equal(snapshot.routePointCount,3001);
-    assert.equal(snapshot.route.length,2000,'route geometry stays sampled for remote transfer');
+    assert.equal(snapshot.route.length,3001,'route geometry includes every retained point');
     assert.equal(snapshot.historyPointCount,1200);
-    assert.equal(snapshot.historyRoute.length,1000,'continuous history is sampled for remote transfer');
+    assert.equal(snapshot.historyRoute.length,1200,'history geometry includes all points at this retention and frequency');
     const client=createGpsModule(()=>{}),clientRemote=globalThis.window.BoatStationGpsState;
     clientRemote.applyRemoteState(snapshot);
     assert.equal(client.state.remoteRoutePointCount,3001);
     assert.equal(client.state.remoteHistoryPointCount,1200);
-    assert.equal(client.state.historyRoute.length,1000);
+    assert.equal(client.state.historyRoute.length,1200);
     server.state.historyRoute.push({lat:18,lon:-66,time:Date.now()});
     const compactSnapshot=serverRemote.exportRemoteState();
     assert.equal(Object.hasOwn(compactSnapshot,'historyRoute'),false,'history geometry is not resent every sync');
