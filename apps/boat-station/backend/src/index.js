@@ -13,8 +13,8 @@ export class StationState {
       if (!storedToken) await this.state.storage.put('token', body.token);
       const previous = await this.state.storage.get('state');
       const snapshot = body.snapshot || {};
-      const previousGps = previous?.snapshot?.gpsState;
-      const nextGps = snapshot.gpsState;
+      const previousGps = previous?.snapshot?.telemetry?.gpsState;
+      const nextGps = snapshot.telemetry?.gpsState;
       // GPS history is sent in a periodic full batch. Keep it across the
       // shorter telemetry snapshots that intentionally omit historyRoute.
       if (nextGps?.alwaysRecord && Number(nextGps.historyHours) > 0 &&
