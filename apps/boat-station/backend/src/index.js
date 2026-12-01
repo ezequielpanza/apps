@@ -11,7 +11,21 @@ export class StationState {
       if (!body || !body.token) return json({error: 'missing token'}, 400);
       if (storedToken && storedToken !== body.token) return json({error: 'unauthorized'}, 401);
       if (!storedToken) await this.state.storage.put('token', body.token);
-      const record = {updatedAt: Date.now(), boatName: body.boatName || 'Boat Station', snapshot: body.snapshot || {}, version: body.version || null};
+      const previous = await this.state.storage.get('state');
+      const snapshot = body.snapshot || {};
+      const previousGps = previous?.snapshot?.gpsState;
+      const nextGps = snapshot.gpsState;
+      // GPS history is sent in a periodic full batch. Keep it across the
+      // shorter telemetry snapshots that intentionally omit historyRoute.
+      if (nextGps?.alwaysRecord && Number(nextGps.historyHours) > 0 &&
+          !Array.isArray(nextGps.historyRoute) && Array.isArray(previousGps?.historyRoute)) {
+        const cutoff = Date.now() - Number(nextGps.historyHours) * 60 * 60 * 1000;
+        nextGps.historyRoute = previousGps.historyRoute.filter(point =>
+          Number.isFinite(Number(point?.time)) && Number(point.time) >= cutoff
+        );
+        nextGps.historyPointCount = nextGps.historyRoute.length;
+      }
+      const record = {updatedAt: Date.now(), boatName: body.boatName || 'Boat Station', snapshot, version: body.version || null};
       await this.state.storage.put('state', record);
       return json({ok: true, updatedAt: record.updatedAt});
     }
