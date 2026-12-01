@@ -6,16 +6,19 @@
 
   const RELEASE_BASE='https://boat-station.pages.dev';
   const VERSION_URL=RELEASE_BASE+'/apk-release.json';
-  function apkUrl(version=latest){
-    const target=String(version||'').trim();
-    if(!/^\d+\.\d+\.\d+$/.test(target))return '';
-    const url=new URL('/BoatStation-'+target+'.apk',RELEASE_BASE);
-    if(apkSha)url.searchParams.set('sha256',apkSha);
-    return url.href;
-  }
   let installed='';
   let latest='';
   let apkSha='';
+  let downloadUrl='';
+  function apkUrl(version=latest){
+    const target=String(version||'').trim();
+    if(!/^\d+\.\d+\.\d+$/.test(target))return '';
+    let url;
+    try{url=new URL(downloadUrl||('/BoatStation-'+target+'.apk'),RELEASE_BASE)}catch(_){return ''}
+    if(url.protocol!=='https:'||url.origin!==RELEASE_BASE||url.pathname!=='/BoatStation-'+target+'.apk')return '';
+    if(apkSha)url.searchParams.set('sha256',apkSha);
+    return url.href;
+  }
   let available=false;
   let checking=false;
   let checkPromise=null;
@@ -172,7 +175,9 @@
         if(!response.ok)throw new Error('release unavailable');
         const info=await response.json();
         if(!info||info.available!==true||!/^\d+\.\d+\.\d+$/.test(info.version||'')||!/^[a-f0-9]{64}$/i.test(info.sha256||''))throw new Error('release not ready');
-        latest=info.version;apkSha=info.sha256;available=true;render();syncNativeDownloadState()
+        const candidate=new URL(info.downloadUrl||('/BoatStation-'+info.version+'.apk'),RELEASE_BASE);
+        if(candidate.protocol!=='https:'||candidate.origin!==RELEASE_BASE||candidate.pathname!=='/BoatStation-'+info.version+'.apk')throw new Error('release URL invalid');
+        latest=info.version;apkSha=info.sha256;downloadUrl=candidate.href;available=true;render();syncNativeDownloadState()
       }catch(_){available=false;render()}
       return latest;
     })();
