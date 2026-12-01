@@ -212,36 +212,43 @@ export function createBatteriesModule(requestRender,openManager){
   if(!chargeSchedule||typeof chargeSchedule!=='object')chargeSchedule={};
   function getChargeSchedule(){const average=recentNetChargeTimes(state.history),hasSaved=chargeSchedule.saved===true;return {startTime:hasSaved?(chargeSchedule.startTime||''):(average?clockText(average.start):''),endTime:hasSaved?(chargeSchedule.endTime||''):(average?clockText(average.end):''),days:average?.days??0,hasSaved}}
   function setChargeSchedule(values){const next={saved:true,startTime:values.startTime||'',endTime:values.endTime||''};if((next.startTime&&clockMinutes(next.startTime)===null)||(next.endTime&&clockMinutes(next.endTime)===null))return false;chargeSchedule=next;write(CHARGE_SCHEDULE_KEY,next);requestRender('batteries');return true}
+  function previousDayChargeAh(now){
+    const today=new Date(now);today.setHours(0,0,0,0);const from=today.getTime()-86400000,to=today.getTime();
+    const points=state.history.filter(p=>Number(p?.time)>=from&&Number(p?.time)<to);
+    let total=0,found=false;
+    for(const point of points){const ah=num(point.chargeAh);if(ah!==null){total+=Math.max(0,ah);found=true}}
+    return found?total:null
+  }
+  function theoreticalScheduleSoc(s,time,now,extraAh=0){
+    const cap=num(s.cap),rem=num(s.rem),current=num(s.current);
+    if(cap===null||cap<=0||rem===null||current===null||!Number.isFinite(time))return null;
+    const projected=rem+current*(time-now)/3600000+extraAh;
+    return Math.max(0,Math.min(cap,projected))/cap*100
+  }
   function chargeScheduleItems(s,now=Date.now()){
-    const config=getChargeSchedule(),startMinutes=clockMinutes(config.startTime),endMinutes=clockMinutes(config.endTime),nowDate=new Date(now),currentMinutes=nowDate.getHours()*60+nowDate.getMinutes();
-    const insideSolarPeriod=startMinutes!==null&&endMinutes!==null&&(startMinutes<=endMinutes?currentMinutes>=startMinutes&&currentMinutes<endMinutes:currentMinutes>=startMinutes||currentMinutes<endMinutes);
+    const config=getChargeSchedule(),startMinutes=clockMinutes(config.startTime),endMinutes=clockMinutes(config.endTime),nowDate=new Date(now),currentMinutes=nowDate.getHours()*60+nowDate.getMinutes(),current=num(s.current),charging=current!==null&&current>.05;
+    if(startMinutes===null||endMinutes===null)return [{kind:'start',minutes:startMinutes,time:null,soc:null,nextDay:false},{kind:'end',minutes:endMinutes,time:null,soc:null,nextDay:false}];
+    const insideSolarPeriod=startMinutes<=endMinutes?currentMinutes>=startMinutes&&currentMinutes<endMinutes:currentMinutes>=startMinutes||currentMinutes<endMinutes;
+    let startTime;
+    if(charging&&insideSolarPeriod){const startDate=new Date(now);startDate.setHours(Math.floor(startMinutes/60),startMinutes%60,0,0);if(startMinutes>endMinutes&&currentMinutes<endMinutes)startDate.setDate(startDate.getDate()-1);startTime=startDate.getTime()}
+    else startTime=nextClockTime(startMinutes,now);
+    const endTime=nextClockTime(endMinutes,startTime),priorCharge=charging?0:previousDayChargeAh(now);
     return ['start','end'].map(kind=>{
-      const minutes=clockMinutes(config[kind+'Time']);let time=nextClockTime(minutes,now);
-      if(kind==='start'&&insideSolarPeriod){const startDate=new Date(now);startDate.setHours(0,0,0,0);if(startMinutes>endMinutes&&currentMinutes<endMinutes)startDate.setDate(startDate.getDate()-1);startDate.setHours(Math.floor(startMinutes/60),startMinutes%60,0,0);time=startDate.getTime()}
-      const soc=projectedSoc(s,time,now);return {kind,minutes,time,soc,nextDay:time!==null&&new Date(time).getDate()!==nowDate.getDate()}
+      const time=kind==='start'?startTime:endTime,extraAh=kind==='end'&&!charging?(priorCharge??0):0;
+      const soc=kind==='end'&&!charging&&priorCharge===null?null:theoreticalScheduleSoc(s,time,now,extraAh);
+      return {kind,minutes:kind==='start'?startMinutes:endMinutes,time,soc,nextDay:time!==null&&new Date(time).getDate()!==nowDate.getDate()}
     })
   }
   function sunsetIcon(){return '<svg class="battery-sunset-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 16h18M7 15a5 5 0 0 1 10 0M12 3v3M5.6 7.2l2.1 2.1M18.4 7.2l-2.1 2.1M4 20h6m4 0h6"/></svg>'}
   function chargeScheduleMarkup(s){const items=chargeScheduleItems(s);return `<div class="battery-charge-schedule" aria-label="Horarios y SOC teórico de carga neta">${items.map(item=>`<span class="battery-charge-schedule-item" title="${item.kind==='start'?'Inicio':'Fin'} de carga neta · SOC teórico proyectado">${item.kind==='start'?'<span class="battery-charge-schedule-icon" aria-hidden="true">☀️</span>':`<span class="battery-charge-schedule-icon" aria-hidden="true">${sunsetIcon()}</span>`}<span class="battery-charge-schedule-soc">${item.soc===null?'—':Math.round(item.soc)+'%'}</span><span class="battery-charge-schedule-time">${item.time===null?'—':clockText(item.minutes)+(item.nextDay?' (+1d)':'')}</span></span>`).join('')}</div>`}
   function chargeScheduleArc(s){
-    const items=chargeScheduleItems(s);let start=items[0],end=items[1],direction=1;
-    if(solarState==='night'){
-      const config=getChargeSchedule(),sunriseMinutes=clockMinutes(config.startTime),sunsetMinutes=clockMinutes(config.endTime),now=Date.now();
-      if(sunriseMinutes===null||sunsetMinutes===null)return '';
-      const sunriseTime=nextClockTime(sunriseMinutes,now),sunsetDate=new Date(now);
-      sunsetDate.setHours(Math.floor(sunsetMinutes/60),sunsetMinutes%60,0,0);
-      if(sunsetDate.getTime()>=now)sunsetDate.setDate(sunsetDate.getDate()-1);
-      start={soc:projectedSoc(s,sunsetDate.getTime(),now),minutes:sunsetMinutes};
-      end={soc:projectedSoc(s,sunriseTime,now),minutes:sunriseMinutes};
-      direction=0;
-    }
+    const items=chargeScheduleItems(s),start=items[0],end=items[1];
     if(!start||!end||start.soc===null||end.soc===null)return '';
-    const startAngle=start.soc*3.6,endAngle=end.soc*3.6,delta=direction===1?(endAngle-startAngle+360)%360:(startAngle-endAngle+360)%360;
+    const startAngle=start.soc*3.6,endAngle=end.soc*3.6,delta=(endAngle-startAngle+360)%360;
     if(delta<1)return '';
-    const large=delta>180?1:0,sweep=direction===1?1:0,p0=batteryDialPoint(103,startAngle),p1=batteryDialPoint(103,endAngle),a0=batteryDialPoint(98,startAngle),a1=batteryDialPoint(98,endAngle);
-    const d=`M ${p0[0].toFixed(2)} ${p0[1].toFixed(2)} L ${a0[0].toFixed(2)} ${a0[1].toFixed(2)} A 98 98 0 ${large} ${sweep} ${a1[0].toFixed(2)} ${a1[1].toFixed(2)} L ${p1[0].toFixed(2)} ${p1[1].toFixed(2)}`;
-    const title=direction===0?'Período nocturno previsto':'Ventana solar prevista';
-    return `<path class="battery-charge-window-arc${direction===0?' night':''}" d="${d}"><title>${title}: ${esc(clockText(start.minutes))} a ${esc(clockText(end.minutes))}</title></path>`
+    const sweep=delta<=180?1:0,p0=batteryDialPoint(103,startAngle),p1=batteryDialPoint(103,endAngle),a0=batteryDialPoint(98,startAngle),a1=batteryDialPoint(98,endAngle);
+    const d=`M ${p0[0].toFixed(2)} ${p0[1].toFixed(2)} L ${a0[0].toFixed(2)} ${a0[1].toFixed(2)} A 98 98 0 0 ${sweep} ${a1[0].toFixed(2)} ${a1[1].toFixed(2)} L ${p1[0].toFixed(2)} ${p1[1].toFixed(2)}`;
+    return `<path class="battery-charge-window-arc" d="${d}"><title>Ventana solar prevista: ${esc(clockText(start.minutes))} a ${esc(clockText(end.minutes))}</title></path>`
   }
   function chargeScheduleMarkers(s){return chargeScheduleItems(s).map(item=>{if(item.soc===null)return '';const p=batteryDialPoint(103,item.soc*3.6),clock=item.time===null?'—':clockText(item.minutes)+(item.nextDay?' (+1d)':''),label=(item.kind==='start'?'Inicio':'Fin')+' de carga neta '+clock+'; SOC proyectado '+Math.round(item.soc)+'% con la corriente actual',labelPoint=batteryDialPoint(117,item.soc*3.6);return `<g class="battery-charge-time-marker" transform="translate(${p[0].toFixed(2)} ${p[1].toFixed(2)})"><title>${esc(label)}</title><circle r="8"/>${item.kind==='end'?'<g class="battery-sunset-dial-icon"><path d="M-6 2 A6 6 0 0 1 6 2 M-9 3 H9 M-5 6 H5 M0 -8 V-5 M-8 -5 L-6 -3 M8 -5 L6 -3"/></g>':'<text text-anchor="middle" dominant-baseline="central">☀</text>'}<text class="battery-charge-time-marker-label" x="${(labelPoint[0]-p[0]).toFixed(2)}" y="${(labelPoint[1]-p[1]).toFixed(2)}" text-anchor="middle">${esc(clock)}</text></g>`}).join('')}
   function batteryMilestones(s,now=Date.now()){
