@@ -106,7 +106,8 @@ jobs:
           printf '%s\n' "${{ steps.version.outputs.version }}" > apps/boat-station/web/APK_VERSION
           printf '%s\n' "/BoatStation.apk /$LATEST 302" > apps/boat-station/web/_redirects
           APK_SHA=$(sha256sum "/tmp/$APK" | cut -d' ' -f1)
-          printf '{"version":"%s","available":true,"sha256":"%s"}\n' "${{ steps.version.outputs.version }}" "$APK_SHA" > apps/boat-station/web/apk-release.json
+          APK_URL="https://boat-station.pages.dev/$APK"
+          printf '{"version":"%s","available":true,"sha256":"%s","downloadUrl":"%s"}\n' "${{ steps.version.outputs.version }}" "$APK_SHA" "$APK_URL" > apps/boat-station/web/apk-release.json
           git add "apps/boat-station/core/releases/$APK" "apps/boat-station/web/$APK" "apps/boat-station/web/$LATEST" apps/boat-station/web/BoatStation.apk apps/boat-station/web/APK_VERSION apps/boat-station/web/_redirects apps/boat-station/web/apk-release.json
           if ! git diff --cached --quiet; then
             git commit -m "Build Boat Station ${{ steps.version.outputs.version }} APK"
@@ -128,6 +129,7 @@ jobs:
           versioned=root/f"BoatStation-{info['version']}.apk"
           published_version=(root/'APK_VERSION').read_text().strip()
           assert info['available'] is True and latest.is_file() and versioned.is_file()
+          assert info['downloadUrl']==f"https://boat-station.pages.dev/BoatStation-{info['version']}.apk"
           assert published_version==info['version']
           assert latest.read_bytes()==versioned.read_bytes()
           assert hashlib.sha256(latest.read_bytes()).hexdigest()==info['sha256']
@@ -141,3 +143,12 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@latest pages deploy apps/boat-station/web --project-name=boat-station --branch=main
+
+      - name: Verify published APK download URL
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          RELEASE_VERSION=$(tr -d '\r\n ' < apps/boat-station/web/APK_VERSION)
+          RELEASE_URL="https://boat-station.pages.dev/BoatStation-${RELEASE_VERSION}.apk"
+          curl --fail --silent --show-error --location --retry 12 --retry-delay 5 --retry-all-errors --head "$RELEASE_URL" >/dev/null
+          curl --fail --silent --show-error --location "https://boat-station.pages.dev/apk-release.json" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("downloadUrl") == sys.argv[1]' "$RELEASE_URL"
