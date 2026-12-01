@@ -96,7 +96,7 @@ test('remote location state synchronizes point counts, history and anchor settin
     assert.equal(Object.hasOwn(compactSnapshot,'historyRoute'),false,'history geometry is not resent every sync');
     assert.equal(compactSnapshot.historyPointCount,1201,'the exact point count is still refreshed every sync');
     clientRemote.applyRemoteState(compactSnapshot);
-    assert.equal(client.state.historyRoute.length,1000,'the client keeps its sampled line between full history refreshes');
+    assert.equal(client.state.historyRoute.length,1200,'the client retains the full received line between refreshes');
     assert.equal(client.state.remoteHistoryPointCount,1201);
     assert.equal(client.getAnchorSettings().hasPoint,true);
     assert.equal(client.setAnchorEnabled(true),true);
