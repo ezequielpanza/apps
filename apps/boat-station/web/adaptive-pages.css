@@ -382,7 +382,7 @@
 .page-content>.battery-overview[data-layout="dial-cards"]{flex:0 0 auto;align-self:stretch;width:100%;height:auto;min-height:0}
 .battery-overview[data-layout="dial-cards"]>.battery-indicators-panel{display:flex;flex:0 0 auto;flex-direction:column;align-items:center;justify-content:flex-start;gap:5px;width:100%;height:auto;min-width:0;min-height:0;padding:2px 6px;border:0;border-radius:13px;background:transparent}
 .battery-overview[data-layout="dial-cards"] .battery-combined-dial{display:block;flex:0 0 auto;width:min(100%,380px);height:auto;max-width:380px;max-height:none;min-height:0;aspect-ratio:1;overflow:visible}
-.battery-overview[data-layout="dial-cards"] .battery-bank-capacity{color:#e5f2f7;font-size:clamp(17px,4.5cqw,21px);font-weight:850;line-height:1.15;text-align:center;font-variant-numeric:tabular-nums}
+
 .battery-overview-details{flex:0 0 auto;align-self:center;width:min(100%,520px);border:1px solid #17445f;border-radius:12px;background:#081f2e;overflow:hidden}
 .battery-overview-details>summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:8px 12px;color:#d9edf5;font-size:12px;font-weight:750;cursor:pointer;touch-action:manipulation;list-style:none}
 .battery-overview-details>summary::-webkit-details-marker{display:none}
@@ -422,4 +422,9 @@
 .card[data-id="batteries"] .page{padding-top:0}
 .battery-overview[data-layout="dial-cards"]{gap:1px}
 .battery-overview[data-layout="dial-cards"]>.battery-indicators-panel{gap:0;padding:0 2px}
-.battery-overview[data-layout="dial-cards"] .battery-combined-dial{width:min(100%,380px,max(64px,calc(100cqh - 76px)));max-width:380px;max-height:none;flex:0 0 auto}
+.battery-overview[data-layout="dial-cards"] .battery-combined-dial{width:min(100%,380px,max(64px,calc(100cqh - 40px)));max-width:380px;max-height:none;flex:0 0 auto}
+
+
+/* Boat Station 1.2.218: larger sunrise/sunset estimates and a content-fit collapsed module. */
+.battery-charge-time-marker-label{font-size:13px!important;font-weight:800!important}
+.battery-charge-time-marker-percent{font-size:17px!important;font-weight:850!important}
