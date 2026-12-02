@@ -377,13 +377,13 @@
 .battery-sunset-dial-icon{fill:none;stroke:#b992ff;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 
 
-/* Battery overview: keep the main dial clear and tuck secondary readings behind a toggle. */
-.battery-overview[data-layout="dial-cards"]{display:flex;flex-direction:column;gap:6px;width:100%;height:100%;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-.page-content>.battery-overview[data-layout="dial-cards"]{flex:1 1 auto;min-height:0}
-.battery-overview[data-layout="dial-cards"]>.battery-indicators-panel{display:flex;flex:1 0 auto;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;min-width:0;min-height:0;padding:6px 8px;border:0;border-radius:13px;background:transparent}
-.battery-overview[data-layout="dial-cards"] .battery-combined-dial{display:block;flex:0 1 auto;width:min(100%,260px);height:auto;max-width:260px;max-height:min(58cqh,440px);min-height:0;aspect-ratio:1;overflow:visible}
+/* Battery overview: intrinsic height keeps the card resizable; larger dial uses available width. */
+.battery-overview[data-layout="dial-cards"]{display:flex;flex:0 0 auto;flex-direction:column;align-items:stretch;gap:5px;width:100%;height:auto;min-width:0;min-height:0;overflow:visible;overscroll-behavior:auto}
+.page-content>.battery-overview[data-layout="dial-cards"]{flex:0 0 auto;align-self:stretch;width:100%;height:auto;min-height:0}
+.battery-overview[data-layout="dial-cards"]>.battery-indicators-panel{display:flex;flex:0 0 auto;flex-direction:column;align-items:center;justify-content:flex-start;gap:5px;width:100%;height:auto;min-width:0;min-height:0;padding:2px 6px;border:0;border-radius:13px;background:transparent}
+.battery-overview[data-layout="dial-cards"] .battery-combined-dial{display:block;flex:0 0 auto;width:min(100%,380px);height:auto;max-width:380px;max-height:none;min-height:0;aspect-ratio:1;overflow:visible}
 .battery-overview[data-layout="dial-cards"] .battery-bank-capacity{color:#e5f2f7;font-size:clamp(17px,4.5cqw,21px);font-weight:850;line-height:1.15;text-align:center;font-variant-numeric:tabular-nums}
-.battery-overview-details{flex:0 0 auto;width:min(100%,520px);border:1px solid #17445f;border-radius:12px;background:#081f2e;overflow:hidden}
+.battery-overview-details{flex:0 0 auto;align-self:center;width:min(100%,520px);border:1px solid #17445f;border-radius:12px;background:#081f2e;overflow:hidden}
 .battery-overview-details>summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:8px 12px;color:#d9edf5;font-size:12px;font-weight:750;cursor:pointer;touch-action:manipulation;list-style:none}
 .battery-overview-details>summary::-webkit-details-marker{display:none}
 .battery-overview-details>summary:after{content:"＋";color:#71d7e1;font-size:15px}
@@ -398,7 +398,7 @@
 .battery-overview-details .battery-bank-panel{grid-column:auto;grid-row:auto;display:grid;grid-template-rows:auto auto;gap:7px;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:transparent}
 .battery-overview-details .battery-bank-heading{padding:7px 8px}
 @media(max-width:430px){
-  .battery-overview[data-layout="dial-cards"]>.battery-indicators-panel{gap:6px;padding:4px}
-  .battery-overview[data-layout="dial-cards"] .battery-combined-dial{width:min(100%,230px);max-width:230px;max-height:min(56cqh,400px)}
+  .battery-overview[data-layout="dial-cards"]>.battery-indicators-panel{gap:4px;padding:1px 3px}
+  .battery-overview[data-layout="dial-cards"] .battery-combined-dial{width:min(100%,380px);max-width:380px;max-height:none}
   .battery-overview-details-content{padding:7px}
 }
