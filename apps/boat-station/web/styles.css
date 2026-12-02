@@ -95,3 +95,5 @@ html.bs-dashboard-expanded.bs-dashboard-three #cards>.card{display:block;align-s
 .gps-anchor-radius-handle-icon{display:grid!important;place-items:center;background:transparent!important;border:0!important;cursor:move!important;touch-action:none!important}
 .gps-anchor-radius-handle-icon span{display:block;width:17px;height:17px;border:2px solid #fff;border-radius:50%;background:#ffb15c;box-shadow:0 1px 6px #000c;position:relative}
 .gps-anchor-radius-handle-icon span:after{content:"";position:absolute;inset:4px;border-radius:50%;background:#fff}
+
+html.bs-dashboard-expanded.bs-dashboard-one #cards{display:block;column-count:1;column-gap:11px}html.bs-dashboard-expanded.bs-dashboard-one #cards>.card{display:inline-block;width:100%;min-width:0;margin:0 0 11px;vertical-align:top;break-inside:avoid;page-break-inside:avoid}
