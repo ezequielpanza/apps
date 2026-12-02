@@ -58,12 +58,10 @@ export function createPageLayoutEngine(cards){
     if(!Number.isFinite(target)){
       const saved=savedContentHeight(id,page);
       if(id==='batteries'&&page===0){
-        const centeredKey=`${storageBase()}.batteryOverviewCentered.v1`;
-        const compactKey=`${storageBase()}.batteryOverviewCompact.v2`;
-        let centered=false,migrated=false;try{centered=localStorage.getItem(centeredKey)==='1';migrated=localStorage.getItem(compactKey)==='1'}catch{}
-        if(!centered){target=Math.max(Number(saved)||0,430);try{localStorage.setItem(centeredKey,'1')}catch{}}
+        const compactKey=`${storageBase()}.batteryOverviewCompact.v3`;
+        let migrated=false;try{migrated=localStorage.getItem(compactKey)==='1'}catch{}
+        if(!migrated){target=minimumContentHeight(content,true);try{localStorage.setItem(compactKey,'1')}catch{}}
         else target=saved;
-        if(!migrated){if(Number.isFinite(target)&&target>520)target=520;try{localStorage.setItem(compactKey,'1')}catch{}}
       }else if(id==='batteryHistory'){
         const compactKey=`${storageBase()}.batteryHistoryCompact.v1`;let migrated=false;
         try{migrated=localStorage.getItem(compactKey)==='1'}catch{}
