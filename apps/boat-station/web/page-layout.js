@@ -58,7 +58,7 @@ export function createPageLayoutEngine(cards){
     if(!Number.isFinite(target)){
       const saved=savedContentHeight(id,page);
       if(id==='batteries'&&page===0){
-        const compactKey=`${storageBase()}.batteryOverviewCompact.v3`;
+        const compactKey=`${storageBase()}.batteryOverviewCompact.v4`;
         let migrated=false;try{migrated=localStorage.getItem(compactKey)==='1'}catch{}
         if(!migrated){target=minimumContentHeight(content,true);try{localStorage.setItem(compactKey,'1')}catch{}}
         else target=saved;

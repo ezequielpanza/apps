@@ -416,3 +416,10 @@
 .battery-charge-time-marker-label{font-size:10px!important}
 .battery-charge-time-marker-percent{font:800 13px system-ui,sans-serif!important;fill:#f4f8fb!important}
 .battery-dial-ah{fill:#f4f8fb;font-family:system-ui,sans-serif;font-size:14px;font-weight:750;letter-spacing:-.25px}
+
+
+/* Boat Station 1.2.215: the battery module shrinks around the dial until details open. */
+.card[data-id="batteries"] .page{padding-top:0}
+.battery-overview[data-layout="dial-cards"]{gap:1px}
+.battery-overview[data-layout="dial-cards"]>.battery-indicators-panel{gap:0;padding:0 2px}
+.battery-overview[data-layout="dial-cards"] .battery-combined-dial{width:min(100%,380px,max(64px,calc(100cqh - 76px)));max-width:380px;max-height:none;flex:0 0 auto}

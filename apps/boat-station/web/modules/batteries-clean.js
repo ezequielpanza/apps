@@ -8,7 +8,7 @@ const CORRECTION_WINDOW_MIN_MS=5000,CORRECTION_WINDOW_MAX_MS=12000;
 const ZOOMS=[['1 min',60000],['5 min',5*60000],['10 min',10*60000],['15 min',15*60000],['30 min',30*60000],['1 h',3600000],['3 h',3*3600000],['6 h',6*3600000],['12 h',12*3600000],['1 día',86400000],['7 días',7*86400000],['28 días',28*86400000]];
 export const CURRENT_HISTORY_SCALE_AMPS=40;
 const CURRENT_FILL_TRANSPARENCY_KEY='bs.batteries.currentFillTransparency.v1';
-  let overviewDetailsOpen=false;
+  let overviewDetailsOpen=false,overviewDetailsExpansion=0;
 const CURRENT_LINE_COLORS=['#20d7e5','#ffc857','#c5a1ff','#ff8294','#65dda5','#ff9d54','#76a9ff'];
 const num=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
@@ -979,7 +979,7 @@ export function createBatteriesModule(requestRender,openManager){
   function setHistorySeriesVisible(key,visible){key=String(key);if(!/^(soc|ah|current|voltage):.+/.test(key))return;hiddenSeries[key]=!visible;if(Object.prototype.hasOwnProperty.call(trialVisible,key))trialVisible[key]=!!visible;saveHistoryVisibility();queueDraw()}
 
   function afterRender(root){
-    state.root=root;const overviewDetails=root.querySelector('[data-battery-overview-details]');overviewDetails?.addEventListener('toggle',()=>{overviewDetailsOpen=overviewDetails.open});const canvas=root.querySelector('[data-battery-history-chart]'),chart=root.querySelector('.battery-history-chart');
+    state.root=root;const overviewDetails=root.querySelector('[data-battery-overview-details]');overviewDetails?.addEventListener('toggle',()=>{const opened=overviewDetails.open;if(opened===overviewDetailsOpen)return;overviewDetailsOpen=opened;const card=root.closest('.card'),layout=window.BoatStationPageLayout;if(opened){const body=overviewDetails.querySelector('.battery-overview-details-content');overviewDetailsExpansion=Math.ceil(body?.scrollHeight||0);if(card&&overviewDetailsExpansion)layout?.adjustPageHeight?.(card,overviewDetailsExpansion)}else if(card&&overviewDetailsExpansion){layout?.adjustPageHeight?.(card,-overviewDetailsExpansion);overviewDetailsExpansion=0}});const canvas=root.querySelector('[data-battery-history-chart]'),chart=root.querySelector('.battery-history-chart');
     if(canvas){
       state.historyRoot=root;
       if(typeof ResizeObserver==='function'&&chart&&chart!==historyObservedChart){
