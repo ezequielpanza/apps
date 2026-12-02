@@ -6493,10 +6493,10 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
     :global(.coordinate-preview) { margin-top: 5px; text-align: center; font-size: 12px; color: #416264; }
     :global(.route-waypoint-dialog > .coordinate-actions) { display: flex; margin-top: 12px; }
     :global(.route-waypoint-error) { color: #a32121; }
-    :global(.forecast-drawer-bottom-bar) { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); align-items: stretch; gap: 5px; flex: 0 0 auto; width: 100%; margin-top: auto; padding-top: 2px; border-top: 1px solid #d0d8d9; }
+    :global(.forecast-drawer-bottom-bar) { display: grid; grid-template-columns: 30px repeat(6,minmax(0,1fr)); align-items: stretch; gap: 5px; flex: 0 0 auto; width: 100%; margin-top: auto; padding-top: 2px; border-top: 1px solid #d0d8d9; }
     :global(.route-builder-forecast-drawer-host .forecast-drawer-bottom-bar) { grid-template-columns: 30px repeat(6,minmax(0,1fr)); gap: 3px; }
-    :global(.forecast-saved-routes) { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
-    :global(.route-builder-forecast-drawer-host .forecast-saved-routes) { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 3px; }
+    :global(.forecast-saved-routes) { display: contents; }
+    :global(.route-builder-forecast-drawer-host .forecast-saved-routes) { display: contents; }
     :global(.forecast-bottom-add-field) { display: grid; place-items: center; min-width: 0; }
     :global(.forecast-bottom-add-field .forecast-field-add) { width: 30px; height: 32px; font-size: 22px; }
     :global(.forecast-bottom-action), :global(.forecast-drawer-bottom-bar .forecast-settings-toggle) { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; min-height: 32px; box-sizing: border-box; padding: 4px 5px; border: 1px solid #9aa7a9; border-radius: 4px; background: #e7eded; color: #465255; font: 9px Arial,sans-serif; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
@@ -6512,7 +6512,7 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
     :global(.route-builder-forecast-drawer-host .forecast-drawer-bottom-bar > .forecast-bottom-action), :global(.route-builder-forecast-drawer-host .forecast-drawer-bottom-bar > .forecast-weather-settings-menu .forecast-settings-toggle), :global(.route-builder-forecast-drawer-host .forecast-saved-routes > .forecast-bottom-action) { min-height: 32px; padding: 2px 1px; font-size: 8px; }
     :global(.route-builder-forecast-drawer-host .forecast-bottom-speed) { gap: 2px; padding: 2px 1px; }
     :global(.route-builder-forecast-drawer-host .forecast-bottom-speed > span:first-child) { font-size: 7px; }
-    :global(.route-builder-forecast-drawer-host .forecast-speed-reading strong) { font-size: 16px; }
+    :global(.route-builder-forecast-drawer-host .forecast-speed-reading strong) { font-size: 16px; }\n    :global(.forecast-saved-routes > .forecast-bottom-action) { min-width: 0; padding: 2px 1px; font-size: clamp(6px,1.8vw,8px); line-height: 1.05; white-space: normal; text-overflow: clip; }
     :global(.forecast-drawer-bottom-bar .forecast-weather-settings-menu) { display: block; width: 100%; min-width: 0; }
     :global(.forecast-drawer-bottom-bar .forecast-settings-toggle) { font-size: 9px; }
     :global(.forecast-drawer-bottom-bar .forecast-settings-toggle) { flex-direction: column; gap: 1px; line-height: 1.05; }
