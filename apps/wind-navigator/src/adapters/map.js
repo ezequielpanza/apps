@@ -1,4 +1,11 @@
 export const map = L.map('map', { zoomControl:false, rotate:true, dragRotate:false, shiftKeyRotate:false, touchRotate:false }).setView([18.1, -66.5], 6);
+
+// Use the rotation-aware pinch handler for zoom anchoring, without enabling
+// rotation by gesture. Leaflet's stock TouchZoom does not compensate for bearing.
+if (map.options.rotate && map.touchGestures && map.touchZoom) {
+  map.touchZoom.disable();
+  map.touchGestures.enable();
+}
 const osmCredit = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
 const baseMaps = {
   standard: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:osmCredit}),
