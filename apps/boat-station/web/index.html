@@ -6,7 +6,7 @@
 <title>BoatStation Dashboard</title>
 <script src="./runtime-mode.js"></script>
 <script>
-(function(){const runtime=window.BoatStationRuntime,p=new URLSearchParams(location.search),remote=p.get('view')==='sensors'||p.get('mode')==='client'||p.get('mode')==='remote';if(!remote&&!runtime?.isServer()&&!runtime?.isNative())location.replace('./dashboard.html')})();
+(function(){const runtime=window.BoatStationRuntime,p=new URLSearchParams(location.search);if(p.get('view')!=='sensors'&&!runtime?.isServer()&&!runtime?.isNative())location.replace('./dashboard.html')})();
 </script>
 <meta name="theme-color" content="#061522">
 <link rel="manifest" href="./manifest.webmanifest" id="appManifest">
