@@ -24,6 +24,7 @@ export function createGpsModule(requestRender){
   const frequencyDefs=[[30,'30 segundos'],[60,'1 minuto'],[150,'2 minutos 30 segundos'],[300,'5 minutos'],[600,'10 minutos']];
   const unitDefs={nautical:{label:'Náuticas',speed:'kn',accuracy:'m'},metric:{label:'Métricas',speed:'km/h',accuracy:'m'},imperial:{label:'Imperiales',speed:'mph',accuracy:'ft'}};
   const coordDefs={dd:{label:'Grados decimales'},dm:{label:'Grados y minutos'},dms:{label:'Grados, minutos y segundos'}};
+  let gpsMapViewCenter=(()=>{try{const value=JSON.parse(localStorage.getItem('bs.gps.mapCenter')||'null');return value&&Number.isFinite(Number(value.lat))&&Number.isFinite(Number(value.lon))?{lat:Number(value.lat),lon:Number(value.lon)}:null}catch{return null}})();
   let lastRemoteHistoryExportAt=0,gpsMap=null,gpsMapElement=null,gpsRouteLayer=null,gpsHistoryLayer=null,gpsPositionLayer=null,gpsBowLine=null,gpsBoatLayers=[],gpsAnchorCircle=null,gpsAnchorMarker=null,gpsAnchorLine=null,gpsAnchorLabel=null,gpsAnchorRadiusMarker=null,gpsAnchorRadiusLabel=null,gpsAnchorDragging=false,gpsAnchorRadiusDragging=false,gpsOsmLayer=null,gpsSatelliteLayer=null,gpsSeamarkLayer=null,gpsMapResizeObserver=null,gpsMapZoom=(()=>{try{const value=Number(localStorage.getItem('bs.gps.mapZoom'));return Number.isFinite(value)&&value>=1&&value<=GPS_MAX_ZOOM?value:null}catch{return null}})();
   function unitDef(){return unitDefs[state.units]||unitDefs.nautical}
   function anchorRadiusBounds(){return state.anchor.radiusUnit==='ft'?{min:17,max:16404,step:1}:{min:5,max:5000,step:5}}
@@ -205,10 +206,10 @@ export function createGpsModule(requestRender){
   function ensureMap(root){
     const element=root?.querySelector('[data-gps-map]');if(!element||!element.isConnected)return null;
     if(gpsMap&&gpsMapElement===element)return gpsMap;
-    if(gpsMapResizeObserver){try{gpsMapResizeObserver.disconnect()}catch{}gpsMapResizeObserver=null}if(gpsMap){try{gpsMap.remove()}catch{}gpsMap=null;gpsMapElement=null;gpsRouteLayer=null;gpsHistoryLayer=null;gpsPositionLayer=null;gpsBowLine=null;gpsBoatLayers=[];gpsAnchorCircle=null;gpsAnchorMarker=null;gpsAnchorLine=null;gpsAnchorLabel=null;gpsAnchorRadiusMarker=null;gpsAnchorRadiusLabel=null;gpsAnchorDragging=false;gpsAnchorRadiusDragging=false;gpsOsmLayer=null;gpsSatelliteLayer=null;gpsSeamarkLayer=null}
+    if(gpsMapResizeObserver){try{gpsMapResizeObserver.disconnect()}catch{}gpsMapResizeObserver=null}if(gpsMap){try{const previousCenter=gpsMap.getCenter();gpsMapViewCenter={lat:previousCenter.lat,lon:previousCenter.lng};localStorage.setItem('bs.gps.mapCenter',JSON.stringify(gpsMapViewCenter))}catch{}try{gpsMap.remove()}catch{}gpsMap=null;gpsMapElement=null;gpsRouteLayer=null;gpsHistoryLayer=null;gpsPositionLayer=null;gpsBowLine=null;gpsBoatLayers=[];gpsAnchorCircle=null;gpsAnchorMarker=null;gpsAnchorLine=null;gpsAnchorLabel=null;gpsAnchorRadiusMarker=null;gpsAnchorRadiusLabel=null;gpsAnchorDragging=false;gpsAnchorRadiusDragging=false;gpsOsmLayer=null;gpsSatelliteLayer=null;gpsSeamarkLayer=null}
     const L=window.L;
     if(!L){element.textContent='No se pudo cargar el mapa';return null}
-    const center=centerTarget()||currentMapPosition()||state.route[state.route.length-1]||state.historyRoute[state.historyRoute.length-1]||{lat:20,lon:-69};
+    const center=centerTarget()||(state.centerMode==='off'?gpsMapViewCenter:null)||currentMapPosition()||state.route[state.route.length-1]||state.historyRoute[state.historyRoute.length-1]||{lat:20,lon:-69};
     const initialZoom=Number.isFinite(gpsMapZoom)?gpsMapZoom:(state.route.length>1||state.historyRoute.length>1?12:15);gpsMapZoom=initialZoom;const map=L.map(element,{zoomControl:false,attributionControl:false,zoomSnap:.25,zoomDelta:1,preferCanvas:true,maxZoom:GPS_MAX_ZOOM}).setView([center.lat,center.lon],initialZoom);
     gpsOsmLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:GPS_MAX_ZOOM,attribution:'© OpenStreetMap contributors'});
     gpsSatelliteLayer=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:18,maxZoom:GPS_MAX_ZOOM,attribution:'Tiles © Esri'});
@@ -218,6 +219,7 @@ export function createGpsModule(requestRender){
     gpsPositionLayer=L.circleMarker([center.lat,center.lon],{radius:3,color:'#ffffff',weight:1,fillColor:state.boatColor,fillOpacity:1}).addTo(map);
     gpsMap=map;gpsMapElement=element;applyMapType();
     map.on('zoomend',()=>{if(gpsMap!==map)return;gpsMapZoom=map.getZoom();try{localStorage.setItem('bs.gps.mapZoom',String(gpsMapZoom))}catch{}});
+    map.on('moveend',()=>{if(gpsMap!==map)return;const c=map.getCenter();gpsMapViewCenter={lat:c.lat,lon:c.lng};try{localStorage.setItem('bs.gps.mapCenter',JSON.stringify(gpsMapViewCenter))}catch{}});
     if(typeof ResizeObserver!=='undefined'){gpsMapResizeObserver=new ResizeObserver(()=>{if(gpsMap!==map||gpsMapElement!==element)return;map.invalidateSize({pan:false,debounceMoveend:true});if(state.centerMode!=='off')requestAnimationFrame(()=>{if(gpsMap===map){const target=centerTarget();if(target)map.panTo([target.lat,target.lon??target.lng],{animate:false})}})});gpsMapResizeObserver.observe(element)}
     map.on('click',event=>{if(state.anchorSelection)setAnchorPoint(event.latlng.lat,event.latlng.lng)});
     map.on('load',()=>map.invalidateSize({pan:false}));
