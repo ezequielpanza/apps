@@ -4,44 +4,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1b2830">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Monkey Island 7">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/mi7-icon-192.png">
+<link rel="apple-touch-icon" href="./icons/mi7-icon-192.png">
 <title>Monkey Island 7</title>
 <style>
 *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0}body{overflow:hidden;background:#1b2830;display:grid;place-items:center}
 main{width:100vw;height:100vh;height:100dvh;display:grid;place-items:center}
-.character{display:block;width:min(34vw,40vh,360px);height:auto;max-height:68vh}
-@media(max-width:600px){.character{width:min(62vw,42vh,300px)}}
+.character{display:block;width:min(42vw,58vh,520px);height:auto;max-height:68vh;object-fit:contain}
+#install{position:fixed;z-index:2;top:calc(env(safe-area-inset-top,0px) + 14px);right:calc(env(safe-area-inset-right,0px) + 14px);min-height:46px;padding:0 18px;border:2px solid #35271c;border-radius:999px;background:#e2b96d;color:#30271f;font:700 15px/1 system-ui,sans-serif;box-shadow:0 3px 12px #0006;cursor:pointer}
+#install:focus-visible,#close:focus-visible{outline:3px solid #fff;outline-offset:3px}
+dialog{max-width:min(88vw,380px);border:2px solid #e2b96d;border-radius:14px;background:#1b2830;color:#fff;font:16px/1.5 system-ui,sans-serif;padding:22px;box-shadow:0 12px 40px #0009}
+dialog::backdrop{background:#0009}dialog h1{font-size:20px;margin:0 0 10px}dialog p{margin:0 0 16px}#close{border:0;border-radius:8px;padding:10px 16px;background:#e2b96d;color:#30271f;font-weight:700}
+@media(max-width:600px){.character{width:min(68vw,54vh,380px)}#install{min-height:44px;padding:0 15px}}
 </style>
 </head>
 <body>
+<button id="install" type="button">Instalar Juego</button>
 <main aria-label="Monkey Island 7, primera habitación">
-<svg class="character" viewBox="0 0 320 520" role="img" aria-label="Personaje aventurero">
-<!-- sombrero -->
-<path d="M75 118 Q91 46 160 43 Q229 46 245 118 Q216 103 160 105 Q105 103 75 118Z" fill="#b98742" stroke="#30271f" stroke-width="9" stroke-linejoin="round"/>
-<path d="M71 119 Q160 95 249 119 Q261 126 247 137 Q160 119 73 138 Q58 132 71 119Z" fill="#80552e" stroke="#30271f" stroke-width="8"/>
-<path d="M93 100 Q160 80 226 100 L233 114 Q160 98 87 115Z" fill="#a53b32"/>
-<!-- cabeza -->
-<path d="M103 127 Q160 111 217 127 L209 218 Q160 256 111 218Z" fill="#e6ad78" stroke="#30271f" stroke-width="9" stroke-linejoin="round"/>
-<!-- pelo -->
-<path d="M104 144 Q110 119 132 122 L125 151 Q115 158 104 144Z M216 144 Q210 119 188 122 L195 151 Q205 158 216 144Z" fill="#60452f" stroke="#30271f" stroke-width="6"/>
-<!-- cejas y ojos -->
-<path d="M125 163 Q139 154 151 162 M169 162 Q181 154 195 163" fill="none" stroke="#49352b" stroke-width="6" stroke-linecap="round"/>
-<ellipse cx="139" cy="177" rx="5" ry="8" fill="#262421"/><ellipse cx="181" cy="177" rx="5" ry="8" fill="#262421"/>
-<path d="M158 174 L151 198 Q158 203 165 198" fill="none" stroke="#b57951" stroke-width="5" stroke-linecap="round"/>
-<path d="M140 213 Q160 222 180 213" fill="none" stroke="#753c36" stroke-width="5" stroke-linecap="round"/>
-<!-- pañuelo -->
-<path d="M108 223 Q160 244 212 223 L198 256 Q160 273 122 256Z" fill="#a53b32" stroke="#30271f" stroke-width="8" stroke-linejoin="round"/>
-<path d="M202 238 L225 256 L207 276 L190 255Z" fill="#a53b32" stroke="#30271f" stroke-width="7" stroke-linejoin="round"/>
-<!-- cuerpo y camisa -->
-<path d="M122 254 Q160 270 198 254 Q221 274 230 325 L248 416 Q160 441 72 416 L90 325 Q99 274 122 254Z" fill="#e6d3ad" stroke="#30271f" stroke-width="9" stroke-linejoin="round"/>
-<path d="M123 258 L160 292 L197 258 L187 344 L160 369 L133 344Z" fill="#b98742" stroke="#30271f" stroke-width="7" stroke-linejoin="round"/>
-<path d="M160 293 L160 367" stroke="#30271f" stroke-width="6"/>
-<!-- cinturón -->
-<path d="M78 389 Q160 406 242 389 L248 419 Q160 440 72 419Z" fill="#60452f" stroke="#30271f" stroke-width="8"/>
-<rect x="147" y="397" width="27" height="25" rx="3" fill="#d8b86d" stroke="#30271f" stroke-width="6"/>
-<!-- piernas y botas -->
-<path d="M101 425 L151 432 L145 481 L115 492 L96 479Z M169 432 L219 425 L224 479 L205 492 L175 481Z" fill="#4a5960" stroke="#30271f" stroke-width="8" stroke-linejoin="round"/>
-<path d="M111 476 Q131 483 148 476 L150 496 Q142 512 91 510 Q79 506 91 493Z M172 476 Q189 483 209 476 L229 493 Q241 506 229 510 Q178 512 170 496Z" fill="#80552e" stroke="#30271f" stroke-width="8" stroke-linejoin="round"/>
-</svg>
+<img class="character" src="./assets/concept-art/guybrush-threepwood.webp" alt="Guybrush Threepwood" draggable="false">
 </main>
+<dialog id="install-help" aria-labelledby="install-title">
+<h1 id="install-title">Instalar Monkey Island 7</h1>
+<p id="install-instructions">Abrí el menú de tu navegador y elegí “Instalar aplicación” o “Agregar a pantalla de inicio”.</p>
+<button id="close" type="button">Entendido</button>
+</dialog>
+<script>
+const installButton=document.querySelector("#install");
+const installHelp=document.querySelector("#install-help");
+let pendingInstall=null;
+const standalone=window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;
+if(standalone){installButton.textContent="Juego instalado";installButton.disabled=true;}
+window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();pendingInstall=event;});
+window.addEventListener("appinstalled",()=>{installButton.textContent="Juego instalado";installButton.disabled=true;pendingInstall=null;});
+installButton.addEventListener("click",async()=>{
+ if(standalone)return;
+ if(pendingInstall){pendingInstall.prompt();await pendingInstall.userChoice;pendingInstall=null;return;}
+ const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+ document.querySelector("#install-instructions").textContent=ios
+  ?"En Safari, tocá Compartir y elegí “Agregar a pantalla de inicio”."
+  :"Abrí el menú del navegador y elegí “Instalar aplicación” o “Agregar a pantalla de inicio”.";
+ installHelp.showModal();
+});
+document.querySelector("#close").addEventListener("click",()=>installHelp.close());
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}
+</script>
 </body>
 </html>
