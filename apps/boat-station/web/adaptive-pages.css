@@ -410,3 +410,9 @@
 .battery-overview[data-layout="dial-cards"] .battery-combined-dial{width:100%;max-width:none;max-height:none;flex:0 0 auto}
 @container pagecontent (max-width:340px){.battery-overview[data-layout="dial-cards"]{grid-template-columns:minmax(0,1fr)}}
 @container pagecontent (max-width:280px){.battery-overview[data-layout="dial-cards"]{grid-template-columns:minmax(0,1fr)}}
+
+
+/* Boat Station 1.2.214: show charge percentage beside each solar-time marker. */
+.battery-charge-time-marker-label{font-size:10px!important}
+.battery-charge-time-marker-percent{font:800 13px system-ui,sans-serif!important;fill:#f4f8fb!important}
+.battery-dial-ah{fill:#f4f8fb;font-family:system-ui,sans-serif;font-size:14px;font-weight:750;letter-spacing:-.25px}
