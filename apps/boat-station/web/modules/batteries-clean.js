@@ -678,14 +678,14 @@ export function createBatteriesModule(requestRender,openManager){
     const now=Date.now(),[_,ms]=ZOOMS[zoom],alignedEnd=Math.floor(now/ms)*ms+ms;historyOffset=clampHistoryOffset(historyOffset,ms);const end=alignedEnd-historyOffset*ms,start=end-ms*BARS,openIndex=historyOffset===0?BARS-1:-1,openStart=openIndex>=0?start+openIndex*ms:Infinity;
     const bars=Array.from({length:BARS},()=>({parts:new Map(),current:0,currentN:0,currentLast:null,currentLastTime:-Infinity,soc:0,socN:0,socLast:null,socLastTime:-Infinity,ah:new Map(),currents:new Map(),voltages:new Map(),estimatedCurrent:[]}));
     let previousTime=null,latestBeforeOpen=null;
-    const measuredCurrentAt=(target,direction)=>{let low=0,high=state.history.length;while(low<high){const mid=(low+high)>>1;if(Number(state.history[mid]?.time)<target)low=mid+1;else high=mid}let index=direction<0?low-1:low;while(index>=0&&index<state.history.length){const point=state.history[index],value=!point?.estimated?num(point?.currentLast??point?.current):null;if(value!==null)return{time:Number(point.time),current:value};index+=direction}return null};
+    
     for(const p of state.history){
       const time=Number(p?.time);
       if(!Number.isFinite(time)||time>now)continue;
       const i=Math.floor((time-start)/ms),coverage=previousTime!==null&&time>previousTime&&time-previousTime<=MAX_AH_GAP_MS?time-previousTime:0;
       if(openIndex>=0&&time<openStart)latestBeforeOpen=p;
       if(i>=0&&i<BARS){
-        const b=bars[i],current=num(p.current),soc=num(p.soc);if(p.estimated&&current!==null){const charge=num(p.chargeAh)||0,discharge=num(p.dischargeAh)||0,durationMs=Math.abs(current)>0?(charge+discharge)/Math.abs(current)*3600000:0,end=time+1,start=end-durationMs,left=measuredCurrentAt(start,-1),right=measuredCurrentAt(end,1);b.estimatedCurrent.push({time,current,start,end,left,right,description:String(p.estimateDescription||'')})}
+        const b=bars[i],current=num(p.current),soc=num(p.soc);if(p.estimated&&current!==null){const charge=num(p.chargeAh)||0,discharge=num(p.dischargeAh)||0,durationMs=Math.abs(current)>0?(charge+discharge)/Math.abs(current)*3600000:0,end=time+1,start=end-durationMs,b.estimatedCurrent.push({time,current,start,end,description:String(p.estimateDescription||'')})}
         if(current!==null){b.current+=current;b.currentN++}
         if(time>=b.currentLastTime){b.currentLast=num(p.currentLast??p.current);b.currentLastTime=time}
         if(soc!==null){b.soc+=soc;b.socN++}
