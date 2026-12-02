@@ -82,7 +82,7 @@ export function createBatteriesModule(requestRender,openManager){
   function compactHistory(){
     const now=Date.now(),bins=new Map();ensureHistoryAh();
     for(const p of state.history.filter(p=>Number(p?.time)>=now-MAX_AGE&&(num(p?.soc)!==null||num(p?.current)!==null))){
-      const age=now-Number(p.time),unit=age>365*86400000?7*86400000:age>90*86400000?86400000:age>30*86400000?21600000:age>7*86400000?7200000:age>48*3600000?1800000:age>6*3600000?300000:30000,key=Math.floor(Number(p.time)/unit)*unit+'|'+(p.estimated?String(p.estimateBatchId||'estimated'):'measured');
+      const age=now-Number(p.time),unit=p.estimated?1:age>365*86400000?7*86400000:age>90*86400000?86400000:age>30*86400000?21600000:age>7*86400000?7200000:age>48*3600000?1800000:age>6*3600000?300000:30000,key=Math.floor(Number(p.time)/unit)*unit+'|'+(p.estimated?String(p.estimateBatchId||'estimated'):'measured');
       let b=bins.get(key);if(!b){b={time:Number(p.time),lastSampleTime:-Infinity,soc:0,socN:0,current:0,currentN:0,currentLast:null,voltage:0,voltageN:0,chargeAh:0,dischargeAh:0,storedAh:0,ahN:0,parts:new Map()};bins.set(key,b)}
       const soc=num(p.soc),c=num(p.current),v=num(p.voltage),charge=num(p.chargeAh),discharge=num(p.dischargeAh),stored=num(p.storedAh);
       if(soc!==null){b.soc+=soc;b.socN++}if(c!==null){b.current+=c;b.currentN++;if(Number(p.time)>=b.lastSampleTime){b.currentLast=num(p.currentLast??p.current);b.lastSampleTime=Number(p.time)}}if(v!==null){b.voltage+=v;b.voltageN++}
@@ -1045,7 +1045,7 @@ export function createBatteriesModule(requestRender,openManager){
       if(state.remoteAuthoritative)throw Error('La escritura debe realizarse en el servidor');
       const rows=estimatedRows(state.history,batchId,String(payload?.description||''),payload?.intervals);
       if(!rows.length){historyWriteResult={batchId,status:'already_present',inserted:0};return true}
-      const next=state.history.concat(rows).sort((a,b)=>Number(a.time)-Number(b.time));
+      const next=state.history.filter(point=>!(point?.estimated&&point?.estimateBatchId===batchId)).concat(rows).sort((a,b)=>Number(a.time)-Number(b.time));
       localStorage.setItem(HISTORY_KEY,JSON.stringify(next));
       state.history=next;historyWriteResult={batchId,status:'saved',inserted:rows.length};
       requestRender('batteryHistory');return true;
