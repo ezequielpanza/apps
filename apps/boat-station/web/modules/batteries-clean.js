@@ -27,7 +27,7 @@ export function drawCurrentArea(c,bars,{width,plotH,slot,currentScale,transparen
       c.save();c.beginPath();c.rect(0,0,width,plotH);c.clip();c.globalAlpha=(100-transparency)/100;
       let previous=null;
       const fillSegment=(a,b,color)=>{c.beginPath();c.moveTo(a.x,zeroY);c.lineTo(a.x,a.y);c.lineTo(b.x,b.y);c.lineTo(b.x,zeroY);c.closePath();c.fillStyle=color;c.fill()};
-      bars.forEach((bar,index)=>{const value=bar.currents.find(item=>item.id==='bank')?.value;if(!Number.isFinite(value)){previous=null;return}const point={x:(index+.5)*slot,y:Math.max(2,Math.min(plotH-2,zeroY-value/currentScale*zeroY)),value};
+      bars.forEach((bar,index)=>{const currentItem=bar.currents.find(item=>item.id==='bank'),value=currentItem?.estimatedOnly?null:currentItem?.value;if(!Number.isFinite(value)){previous=null;return}const point={x:(index+.5)*slot,y:Math.max(2,Math.min(plotH-2,zeroY-value/currentScale*zeroY)),value};
         if(previous){if(previous.value*value<0){const ratio=Math.abs(previous.value)/(Math.abs(previous.value)+Math.abs(value)),cross={x:previous.x+(point.x-previous.x)*ratio,y:zeroY};fillSegment(previous,cross,previous.value>0?'#26c768':'#ef4f59');fillSegment(cross,point,value>0?'#26c768':'#ef4f59')}else fillSegment(previous,point,(previous.value||value)>=0?'#26c768':'#ef4f59')}previous=point});c.restore()
 }
 
@@ -684,13 +684,13 @@ export function createBatteriesModule(requestRender,openManager){
       const i=Math.floor((time-start)/ms),coverage=previousTime!==null&&time>previousTime&&time-previousTime<=MAX_AH_GAP_MS?time-previousTime:0;
       if(openIndex>=0&&time<openStart)latestBeforeOpen=p;
       if(i>=0&&i<BARS){
-        const b=bars[i],current=num(p.current),soc=num(p.soc);if(p.estimated&&current!==null)b.estimatedCurrent.push({time,current,description:String(p.estimateDescription||'')});
+        const b=bars[i],current=num(p.current),soc=num(p.soc);if(p.estimated&&current!==null){const charge=num(p.chargeAh)||0,discharge=num(p.dischargeAh)||0,durationMs=Math.abs(current)>0?(charge+discharge)/Math.abs(current)*3600000:0,end=time+1;b.estimatedCurrent.push({time,current,start:end-durationMs,end,description:String(p.estimateDescription||'')})}
         if(current!==null){b.current+=current;b.currentN++}
         if(time>=b.currentLastTime){b.currentLast=num(p.currentLast??p.current);b.currentLastTime=time}
         if(soc!==null){b.soc+=soc;b.socN++}
         if(time>=b.socLastTime){b.socLast=soc;b.socLastTime=time}
-        const bankCurrent=b.currents.get('bank')||{id:'bank',name:'Banco',sum:0,n:0,last:null,lastTime:-Infinity};
-        if(current!==null){bankCurrent.sum+=current;bankCurrent.n++}
+        const bankCurrent=b.currents.get('bank')||{id:'bank',name:'Banco',sum:0,n:0,last:null,lastTime:-Infinity,estimatedN:0,measuredN:0};
+        if(current!==null){bankCurrent.sum+=current;bankCurrent.n++;if(p.estimated)bankCurrent.estimatedN=(bankCurrent.estimatedN||0)+1;else bankCurrent.measuredN=(bankCurrent.measuredN||0)+1}
         if(time>=bankCurrent.lastTime){bankCurrent.last=num(p.currentLast??p.current);bankCurrent.lastTime=time}
         b.currents.set('bank',bankCurrent);
         const bankVoltage=b.voltages.get('bank')||{id:'bank',name:'Banco',sum:0,n:0,last:null,lastTime:-Infinity},sampleBankVoltage=num(p.voltage);
@@ -746,7 +746,7 @@ export function createBatteriesModule(requestRender,openManager){
     return{
       bars:bars.map((b,index)=>{
         const isOpen=index===openIndex,averageCurrents=new Map([...b.currents.values()].filter(line=>line.n).map(line=>[line.id,line.sum/line.n]));
-        const currents=[...b.currents.values()].filter(line=>line.n).map(line=>({id:line.id,name:line.name,value:isOpen?line.last:line.sum/line.n})),voltages=[...b.voltages.values()].filter(line=>line.n).map(line=>({id:line.id,name:line.name,value:isOpen?line.last:line.sum/line.n})),ah=new Map();
+        const currents=[...b.currents.values()].filter(line=>line.n).map(line=>({id:line.id,name:line.name,value:isOpen?line.last:line.sum/line.n,estimatedOnly:line.id==='bank'&&(line.estimatedN||0)>0&&(line.measuredN||0)===0})),voltages=[...b.voltages.values()].filter(line=>line.n).map(line=>({id:line.id,name:line.name,value:isOpen?line.last:line.sum/line.n})),ah=new Map();
         for(const line of b.ah.values()){
           if(line.id==='bank')continue;
           const currentLine=b.currents.get(line.id),average=averageCurrents.get(line.id);
@@ -881,7 +881,7 @@ export function createBatteriesModule(requestRender,openManager){
     });
     const zeroY=plotH/2;
     if(!hiddenSeries['current:bank'])drawCurrentArea(c,bars,{width:r.width,plotH,slot,currentScale,transparency:currentFillTransparency});
-    const estimatedCurrentPoints=bars.flatMap(bar=>Array.isArray(bar.estimatedCurrent)?bar.estimatedCurrent:[]).filter(point=>point&&Number.isFinite(Number(point.time))&&Number.isFinite(Number(point.current)));if(estimatedCurrentPoints.length){const estimatedKey='current:estimated',estimatedColor='#ffb547';legend.set(estimatedKey,{name:'Corriente estimada (no medida)',color:estimatedColor,kind:'estimated'});if(!hiddenSeries[estimatedKey]){c.save();c.beginPath();c.rect(0,0,r.width,plotH);c.clip();for(const point of estimatedCurrentPoints){const x=((point.time-data.start)/data.ms)*slot,y=Math.max(2,Math.min(plotH-2,zeroY-(point.current/currentScale)*zeroY)),size=Math.max(3.5,Math.min(5,slot*.18));c.beginPath();c.moveTo(x,y-size);c.lineTo(x+size,y);c.lineTo(x,y+size);c.lineTo(x-size,y);c.closePath();c.fillStyle=estimatedColor;c.fill();c.strokeStyle='#071b29';c.lineWidth=1;c.stroke()}c.restore()}}
+    const estimatedCurrentPoints=bars.flatMap(bar=>Array.isArray(bar.estimatedCurrent)?bar.estimatedCurrent:[]).filter(point=>point&&Number.isFinite(Number(point.time))&&Number.isFinite(Number(point.current)));if(estimatedCurrentPoints.length){const estimatedKey='current:estimated',estimatedColor='#ffb547';legend.set(estimatedKey,{name:'Corriente estimada (no medida)',color:estimatedColor,kind:'estimated'});if(!hiddenSeries[estimatedKey]){c.save();c.beginPath();c.rect(0,0,r.width,plotH);c.clip();c.strokeStyle=estimatedColor;c.lineWidth=2.5;c.setLineDash([6,4]);for(const point of estimatedCurrentPoints){const x0=Math.max(0,((point.start??point.time)-data.start)/data.ms*slot),x1=Math.min(r.width,((point.end??point.time)-data.start)/data.ms*slot),y=Math.max(2,Math.min(plotH-2,zeroY-(point.current/currentScale)*zeroY));if(x1>x0){c.beginPath();c.moveTo(x0,y);c.lineTo(x1,y);c.stroke()}}c.setLineDash([]);for(const point of estimatedCurrentPoints){const x=((point.time-data.start)/data.ms)*slot,y=Math.max(2,Math.min(plotH-2,zeroY-(point.current/currentScale)*zeroY)),size=Math.max(3.5,Math.min(5,slot*.18));c.beginPath();c.moveTo(x,y-size);c.lineTo(x+size,y);c.lineTo(x,y+size);c.lineTo(x-size,y);c.closePath();c.fillStyle=estimatedColor;c.fill();c.strokeStyle='#071b29';c.lineWidth=1;c.stroke()}c.restore()}}
     c.strokeStyle='#7c9bad';c.lineWidth=1.5;c.beginPath();c.moveTo(0,zeroY+.5);c.lineTo(r.width,zeroY+.5);c.stroke();
     const lineIds=[...new Set(bars.flatMap(bar=>[...bar.ah,...bar.currents].map(item=>item.id)))].sort();
     for(const [field,prefix,scale,kind,unit] of [['ah','ah',ahScale,'line','Ah'],['currents','current',currentScale,'current','A'],['voltages','voltage',voltageScale,'line','V']]){
@@ -891,7 +891,7 @@ export function createBatteriesModule(requestRender,openManager){
         if(sample)legend.set(key,{name:field==='currents'&&id==='bank'?'Corriente':field==='voltages'?(id==='bank'?'Voltaje del banco':id==='bank-estimated'?'Voltaje estimado (Ve)':sample.name+' · Voltaje'):sample.name+' · '+unit,color,kind:field==='voltages'&&id==='bank-estimated'?'line ve':kind});if(id==='bank-estimated'&&field==='voltages'?!trialVisible['voltage:bank-estimated']:hiddenSeries[key])continue;
         let open=false;c.save();c.setLineDash(field==='currents'?[5,4]:field==='voltages'&&id==='bank-estimated'?[6,4]:[]);c.beginPath();
         bars.forEach((bar,index)=>{
-          const value=bar[field].find(item=>item.id===id)?.value;if(!Number.isFinite(value)){open=false;return}
+          const currentItem=bar[field].find(item=>item.id===id),value=currentItem?.estimatedOnly&&field==='currents'&&id==='bank'?null:currentItem?.value;if(!Number.isFinite(value)){open=false;return}
           const x=(index+.5)*slot,y=field==='voltages'?Math.max(2,Math.min(plotH-2,plotH-((value-voltageScale.min)/(voltageScale.max-voltageScale.min||1))*plotH)):Math.max(2,Math.min(plotH-2,zeroY-(value/scale)*zeroY));
           if(!open){c.moveTo(x,y);open=true}else c.lineTo(x,y)
         });
