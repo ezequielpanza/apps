@@ -780,18 +780,21 @@ export function createBatteriesModule(requestRender,openManager){
     };
   }
   function accumulatedBankAh(data){
-    const bank=stats(),values=Array(BARS).fill(null);if((trialSocEnd===null&&!Number.isFinite(bank.rem))||!Number.isFinite(bank.cap)||bank.cap<=0||!state.history.length)return{values,capacity:bank.cap};
+    const bank=stats(),values=Array(BARS).fill(null),times=Array(BARS).fill(null);if((trialSocEnd===null&&!Number.isFinite(bank.rem))||!Number.isFinite(bank.cap)||bank.cap<=0||!state.history.length)return{values,times,capacity:bank.cap};
     const now=Date.now(),currentStart=Math.floor(now/data.ms)*data.ms,visibleStart=data.start,byInterval=new Map();
     for(const sample of state.history){const time=Number(sample.time);if(!Number.isFinite(time)||time>now||time<visibleStart||time>=currentStart)continue;const index=Math.floor(time/data.ms),parts=(sample.batteries||[]).map(part=>num(part.storedAh)).filter(value=>value!==null),amount=parts.length?parts.reduce((sum,value)=>sum+value,0):num(sample.storedAh);if(amount!==null)byInterval.set(index,(byInterval.get(index)||0)+amount)}
     const savedOffset=historyOffset;let currentData=data;if(savedOffset!==0){historyOffset=0;try{currentData=chartData()}finally{historyOffset=savedOffset}}
-    let amount=currentData.bars[currentData.openIndex]?.ah.find(item=>item.id==='bank')?.value,remaining=trialSocEnd===null?bank.rem:trialSocEnd*bank.cap/100;
+    let amount=0,hasElapsedAmount=false;
+    for(const sample of state.history){const time=Number(sample.time);if(!Number.isFinite(time)||time<currentStart||time>now)continue;const parts=(sample.batteries||[]).map(part=>num(part.storedAh)).filter(value=>value!==null),sampleAmount=parts.length?parts.reduce((sum,value)=>sum+value,0):num(sample.storedAh);if(sampleAmount!==null){amount+=sampleAmount;hasElapsedAmount=true}}
+    if(!hasElapsedAmount){const projected=currentData.bars[currentData.openIndex]?.ah.find(item=>item.id==='bank')?.value;amount=Number.isFinite(projected)?projected*Math.max(0,now-currentStart)/data.ms:null}
+    let remaining=trialSocEnd===null?bank.rem:trialSocEnd*bank.cap/100;
     const startIndex=Math.floor(visibleStart/data.ms),currentIndex=Math.floor(currentStart/data.ms);
     for(let index=currentIndex;index>=startIndex;index--){
-      const position=index-startIndex;if(position>=0&&position<BARS)values[position]=remaining;
+      const position=index-startIndex;if(position>=0&&position<BARS){values[position]=remaining;times[position]=index===currentIndex?now:Math.min(now,(index+1)*data.ms)}
       if(index===startIndex)break;
       const change=index===currentIndex?amount:byInterval.get(index);if(!Number.isFinite(change))break;remaining-=change*retrospectiveFactor
     }
-    return{values,capacity:bank.cap}
+    return{values,times,capacity:bank.cap}
   }
   function calculateSocCurveFromVisible(root,{silent=false}={}){
     const status=root.querySelector('[data-copy-status]'),show=message=>{if(status&&!silent)status.textContent=message},data=chartData(),retro=accumulatedBankAh(data),capacity=retro.capacity;
@@ -907,14 +910,15 @@ export function createBatteriesModule(requestRender,openManager){
       legend.set(accumulatedKey,{name:'SOCr retrospectivo por Ah',color:accumulatedColor,kind:'line'});
       if(trialVisible[accumulatedKey]){
         c.save();c.beginPath();c.rect(0,0,r.width,plotH);c.clip();c.strokeStyle=accumulatedColor;c.lineWidth=2.5;c.lineJoin='round';c.beginPath();let open=false;
-        accumulated.values.forEach((value,index)=>{if(!Number.isFinite(value)){open=false;return}const x=(index+.5)*slot,y=plotH-value/accumulated.capacity*plotH;if(!open){c.moveTo(x,y);open=true}else c.lineTo(x,y)});c.stroke();
-        accumulated.values.forEach((value,index)=>{if(!Number.isFinite(value))return;const x=(index+.5)*slot,y=plotH-value/accumulated.capacity*plotH;c.beginPath();c.arc(x,y,2,0,2*Math.PI);c.fillStyle=accumulatedColor;c.fill()});c.restore()
+        accumulated.values.forEach((value,index)=>{if(!Number.isFinite(value)){open=false;return}const x=((accumulated.times[index]??(data.start+(index+1)*data.ms))-data.start)/data.ms*slot,y=plotH-value/accumulated.capacity*plotH;if(!open){c.moveTo(x,y);open=true}else c.lineTo(x,y)});c.stroke();
+        accumulated.values.forEach((value,index)=>{if(!Number.isFinite(value))return;const x=((accumulated.times[index]??(data.start+(index+1)*data.ms))-data.start)/data.ms*slot,y=plotH-value/accumulated.capacity*plotH;c.beginPath();c.arc(x,y,2,0,2*Math.PI);c.fillStyle=accumulatedColor;c.fill()});c.restore()
       }
     }
     if(isChezReference()){
       const key='soc:bank-coulomb',color='#f391d8',capacity=stats().cap,anchor=1795342459141;
-      let ah=0;const points=[];
-      if(capacity>0)for(const p of state.history.slice().sort((a,b)=>Number(a.time)-Number(b.time))){const t=Number(p.time),charge=num(p.chargeAh),discharge=num(p.dischargeAh);if(!(t>anchor)||charge===null||discharge===null)continue;ah+=charge-discharge;points.push({time:t,soc:100*ah/capacity})}
+      let ah=0;const pointsByInterval=new Map(),now=Date.now();
+      if(capacity>0)for(const p of state.history.slice().sort((a,b)=>Number(a.time)-Number(b.time))){const t=Number(p.time),charge=num(p.chargeAh),discharge=num(p.dischargeAh);if(!(t>anchor)||t>now||charge===null||discharge===null)continue;ah+=charge-discharge;const index=Math.floor((t-data.start)/data.ms);if(index>=0&&index<BARS)pointsByInterval.set(index,{time:Math.min(now,data.start+(index+1)*data.ms),soc:100*ah/capacity})}
+      const points=[...pointsByInterval.values()];
       if(points.length){legend.set(key,{name:'SOCc por Ah · aproximado',color,kind:'line'});if(trialVisible[key]){c.save();c.beginPath();c.rect(0,0,r.width,plotH);c.clip();c.strokeStyle=color;c.lineWidth=2.5;c.beginPath();let open=false;for(const p of points){const x=(p.time-data.start)/data.ms*slot;if(x<0||x>r.width)continue;const y=plotH-p.soc/100*plotH;if(!open){c.moveTo(x,y);open=true}else c.lineTo(x,y)}c.stroke();c.restore()}}
     }
     if(isChezReference()){
