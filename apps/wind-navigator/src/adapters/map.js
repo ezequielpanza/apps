@@ -2,7 +2,7 @@ export const map = L.map('map', { zoomControl:false, rotate:true, dragRotate:fal
 
 // Use the rotation-aware pinch handler for zoom anchoring, without enabling
 // rotation by gesture. Leaflet's stock TouchZoom does not compensate for bearing.
-if (map.options.rotate && map.touchGestures && map.touchZoom) {
+if (map.options?.rotate && map.touchGestures && map.touchZoom) {
   map.touchZoom.disable();
   map.touchGestures.enable();
 }
