@@ -12,44 +12,86 @@
 <link rel="apple-touch-icon" href="./icons/mi7-icon-192.png">
 <title>Monkey Island 7</title>
 <style>
-*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0}body{overflow:hidden;background:#1b2830;display:grid;place-items:center}
-main{width:100vw;height:100vh;height:100dvh;display:grid;place-items:center}
-.character{display:block;width:min(42vw,58vh,520px);height:auto;max-height:68vh;object-fit:contain}
-#install{position:fixed;z-index:2;top:calc(env(safe-area-inset-top,0px) + 14px);right:calc(env(safe-area-inset-right,0px) + 14px);min-height:46px;padding:0 18px;border:2px solid #35271c;border-radius:999px;background:#e2b96d;color:#30271f;font:700 15px/1 system-ui,sans-serif;box-shadow:0 3px 12px #0006;cursor:pointer}
-#install:focus-visible,#close:focus-visible{outline:3px solid #fff;outline-offset:3px}
-dialog{max-width:min(88vw,380px);border:2px solid #e2b96d;border-radius:14px;background:#1b2830;color:#fff;font:16px/1.5 system-ui,sans-serif;padding:22px;box-shadow:0 12px 40px #0009}
-dialog::backdrop{background:#0009}dialog h1{font-size:20px;margin:0 0 10px}dialog p{margin:0 0 16px}#close{border:0;border-radius:8px;padding:10px 16px;background:#e2b96d;color:#30271f;font-weight:700}
-@media(max-width:600px){.character{width:min(68vw,54vh,380px)}#install{min-height:44px;padding:0 15px}}
+:root{color-scheme:dark;--gold:#e2b96d;--ink:#30271f;--deep:#1b2830}
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0}body{overflow:hidden;background:radial-gradient(ellipse at 50% 44%,#264a4a 0,#1b343b 44%,#14252e 100%);font-family:Georgia,"Times New Roman",serif;color:#f5e9cb}
+.screen{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:grid;place-items:center;overflow:hidden}
+.hidden{display:none!important}
+#menu-screen:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 47%,#e2b96d13 0,transparent 42%);pointer-events:none}
+#game-title{position:absolute;z-index:1;top:calc(env(safe-area-inset-top,0px) + clamp(20px,6vh,72px));left:0;width:100%;margin:0;text-align:center;color:#f3d28d;font-size:clamp(30px,5vw,66px);letter-spacing:.045em;text-shadow:0 3px 0 #513b24,0 7px 24px #000a}
+.menu-character{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(35vw,50vh,480px);height:auto;max-height:58vh;object-fit:contain;filter:drop-shadow(0 18px 30px #0008);user-select:none;-webkit-user-drag:none}
+.menu-buttons{position:absolute;z-index:2;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + clamp(22px,5vh,56px));transform:translateX(-50%);display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;width:min(92vw,680px)}
+.menu-button{min-width:164px;min-height:52px;padding:12px 22px;border:2px solid #e9ca8d;border-radius:9px;background:#263b3eeb;color:#fff2d0;font:700 17px/1 system-ui,sans-serif;letter-spacing:.015em;box-shadow:0 5px 16px #0006;cursor:pointer;transition:transform .12s,background .12s}
+.menu-button:hover{background:#365254;transform:translateY(-2px)}
+.menu-button:focus-visible,.small-button:focus-visible,.dialog-button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.menu-button.primary{background:var(--gold);border-color:#f4d899;color:var(--ink);font-weight:800}
+.menu-button.primary:hover{background:#f0cf88}
+#install-status{position:absolute;z-index:2;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);transform:translateX(-50%);min-height:18px;color:#e8d9b4;font:12px/1.4 system-ui,sans-serif;text-align:center}
+#game-screen{background:#1b2830}
+.game-character{display:block;width:min(42vw,58vh,520px);height:auto;max-height:68vh;object-fit:contain;filter:drop-shadow(0 14px 26px #0007);user-select:none;-webkit-user-drag:none}
+.small-button{position:absolute;z-index:2;top:calc(env(safe-area-inset-top,0px) + 14px);left:calc(env(safe-area-inset-left,0px) + 14px);min-height:42px;padding:0 16px;border:1px solid #d7b777;border-radius:8px;background:#1b2830d9;color:#f4e6c6;font:600 14px system-ui,sans-serif;cursor:pointer}
+#options-screen{background:#1b2830}
+#options-title{position:absolute;top:15vh;left:0;width:100%;margin:0;text-align:center;color:#f3d28d;font-size:clamp(28px,5vw,52px)}
+dialog{max-width:min(88vw,390px);border:2px solid var(--gold);border-radius:14px;background:#1b2830;color:#fff2d0;font:16px/1.5 system-ui,sans-serif;padding:22px;box-shadow:0 12px 40px #0009}
+dialog::backdrop{background:#0009}dialog h2{font-size:20px;margin:0 0 10px}dialog p{margin:0 0 16px}.dialog-button{border:0;border-radius:8px;padding:10px 16px;background:var(--gold);color:var(--ink);font-weight:700;cursor:pointer}
+@media(max-width:700px){
+ .menu-character{width:min(67vw,40vh,380px);max-height:45vh;top:45%}
+ .menu-buttons{bottom:calc(env(safe-area-inset-bottom,0px) + 36px);flex-direction:column;gap:9px;width:min(88vw,380px)}
+ .menu-button{width:100%;min-height:48px}
+ #install-status{bottom:calc(env(safe-area-inset-bottom,0px) + 12px)}
+}
 </style>
 </head>
 <body>
-<button id="install" type="button">Instalar Juego</button>
-<main aria-label="Monkey Island 7, primera habitación">
-<img class="character" src="./assets/concept-art/guybrush-threepwood.webp" alt="Guybrush Threepwood" draggable="false">
-</main>
-<dialog id="install-help" aria-labelledby="install-title">
-<h1 id="install-title">Instalar Monkey Island 7</h1>
+<section id="menu-screen" class="screen" aria-label="Menú principal">
+<h1 id="game-title">Monkey Island 7</h1>
+<img class="menu-character" src="./assets/concept-art/guybrush-threepwood.webp" alt="Guybrush Threepwood" draggable="false">
+<nav class="menu-buttons" aria-label="Menú del juego">
+<button id="install-button" class="menu-button primary" type="button">Instalar Juego</button>
+<button id="play-button" class="menu-button" type="button">Jugar</button>
+<button id="options-button" class="menu-button" type="button">Opciones</button>
+</nav>
+<div id="install-status" aria-live="polite"></div>
+</section>
+<section id="game-screen" class="screen hidden" aria-label="Habitación 1">
+<button id="game-back" class="small-button" type="button">Menú</button>
+<img class="game-character" src="./assets/concept-art/guybrush-threepwood.webp" alt="Guybrush Threepwood" draggable="false">
+</section>
+<section id="options-screen" class="screen hidden" aria-label="Opciones">
+<h1 id="options-title">Opciones</h1>
+<button id="options-back" class="small-button" type="button">Volver</button>
+</section>
+<dialog id="install-help" aria-labelledby="install-help-title">
+<h2 id="install-help-title">Instalar Monkey Island 7</h2>
 <p id="install-instructions">Abrí el menú de tu navegador y elegí “Instalar aplicación” o “Agregar a pantalla de inicio”.</p>
-<button id="close" type="button">Entendido</button>
+<button id="close-help" class="dialog-button" type="button">Entendido</button>
 </dialog>
 <script>
-const installButton=document.querySelector("#install");
-const installHelp=document.querySelector("#install-help");
+const menu=document.querySelector("#menu-screen"),game=document.querySelector("#game-screen"),options=document.querySelector("#options-screen");
+const installButton=document.querySelector("#install-button"),installStatus=document.querySelector("#install-status"),installHelp=document.querySelector("#install-help");
 let pendingInstall=null;
-const standalone=window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;
-if(standalone){installButton.textContent="Juego instalado";installButton.disabled=true;}
+function showScreen(name){menu.classList.toggle("hidden",name!=="menu");game.classList.toggle("hidden",name!=="game");options.classList.toggle("hidden",name!=="options");}
+document.querySelector("#play-button").addEventListener("click",()=>showScreen("game"));
+document.querySelector("#options-button").addEventListener("click",()=>showScreen("options"));
+document.querySelector("#game-back").addEventListener("click",()=>showScreen("menu"));
+document.querySelector("#options-back").addEventListener("click",()=>showScreen("menu"));
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();pendingInstall=event;});
-window.addEventListener("appinstalled",()=>{installButton.textContent="Juego instalado";installButton.disabled=true;pendingInstall=null;});
+window.addEventListener("appinstalled",()=>{installStatus.textContent="Juego instalado";installButton.textContent="Juego instalado";installButton.disabled=true;pendingInstall=null;});
 installButton.addEventListener("click",async()=>{
- if(standalone)return;
- if(pendingInstall){pendingInstall.prompt();await pendingInstall.userChoice;pendingInstall=null;return;}
+ if(window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true){installStatus.textContent="El juego ya está abierto como aplicación.";return;}
+ if(pendingInstall){
+  pendingInstall.prompt();
+  const choice=await pendingInstall.userChoice;
+  installStatus.textContent=choice.outcome==="accepted"?"Instalación iniciada":"";
+  pendingInstall=null;
+  return;
+ }
  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
  document.querySelector("#install-instructions").textContent=ios
   ?"En Safari, tocá Compartir y elegí “Agregar a pantalla de inicio”."
   :"Abrí el menú del navegador y elegí “Instalar aplicación” o “Agregar a pantalla de inicio”.";
  installHelp.showModal();
 });
-document.querySelector("#close").addEventListener("click",()=>installHelp.close());
+document.querySelector("#close-help").addEventListener("click",()=>installHelp.close());
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}
 </script>
 </body>
