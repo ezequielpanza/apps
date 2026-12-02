@@ -3,9 +3,9 @@
 export function estimatedRows(history, batchId, description, intervals) {
   if (!/^[a-zA-Z0-9_-]{1,80}$/.test(batchId) || !description || description.length>240 || !Array.isArray(intervals) || !intervals.length || intervals.length>1000) throw Error('Estimación inválida');
   const base=history.filter(p=>!(p?.estimated&&p?.estimateBatchId===batchId));
-  const measured=base.filter(p=>!p?.estimated&&Number.isFinite(Number(p?.time))&&Number.isFinite(Number(p?.currentLast??p?.current)));
+  const measured=base.filter(p=>{const value=p?.currentLast??p?.current;return !p?.estimated&&Number.isFinite(Number(p?.time))&&value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))});
   const result=[];let previousEnd=0;
-  const measuredAt=(target,direction)=>{let low=0,high=measured.length;while(low<high){const mid=(low+high)>>1;if(Number(measured[mid].time)<target)low=mid+1;else high=mid}let i=direction<0?low-1:low;while(i>=0&&i<measured.length){const p=measured[i],time=Number(p.time),value=Number(p.currentLast??p.current);if(Number.isFinite(time)&&Number.isFinite(value))return{time,current:value};i+=direction}return null};
+  const measuredAt=(target,direction)=>{let low=0,high=measured.length;while(low<high){const mid=(low+high)>>1;if(Number(measured[mid].time)<target)low=mid+1;else high=mid}let i=direction<0?low-1:low;while(i>=0&&i<measured.length){const p=measured[i],time=Number(p.time),value=Number(p.currentLast??p.current);if(Number.isFinite(time)&&value!==null&&value!==undefined&&value!==''&&Number.isFinite(value))return{time,current:value};i+=direction}return null};
   for(const item of intervals){
     const start=Number(item.start),end=Number(item.end),fallback=Number(item.current);
     if(!Number.isFinite(start)||!Number.isFinite(end)||!Number.isFinite(fallback)||Math.abs(fallback)>500||end<=start||end-start>3600000||start<previousEnd)throw Error('Intervalo inválido');
