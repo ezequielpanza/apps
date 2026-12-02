@@ -769,6 +769,7 @@ export function createBatteriesModule(requestRender,openManager){
         const estimatedVoltage=Number.isFinite(bankVoltageValue)&&Number.isFinite(bankCurrentValue)?bankVoltageValue-bankCurrentValue*voltageEstimateFactor:null;
         if(Number.isFinite(estimatedVoltage))voltages.push({id:'bank-estimated',name:'Voltaje estimado (Ve)',value:estimatedVoltage});
         return{
+          estimatedCurrent:b.estimatedCurrent,
           parts:[...b.parts.values()].filter(item=>item.n&&(!isOpen||item.last!==null)).map(item=>({id:item.id,name:item.name,value:isOpen?item.last:item.sum/item.n,usedRecorded:!!item.usedRecorded})),
           current:isOpen?b.currentLast:(b.currentN?b.current/b.currentN:null),
           soc:b.socLast,estimatedSoc:estimateSocFromVoltage(estimatedVoltage),
