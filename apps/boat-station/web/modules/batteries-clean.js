@@ -676,7 +676,7 @@ export function createBatteriesModule(requestRender,openManager){
   function chartData(){
     ensureHistoryAh();
     const now=Date.now(),[_,ms]=ZOOMS[zoom],alignedEnd=Math.floor(now/ms)*ms+ms;historyOffset=clampHistoryOffset(historyOffset,ms);const end=alignedEnd-historyOffset*ms,start=end-ms*BARS,openIndex=historyOffset===0?BARS-1:-1,openStart=openIndex>=0?start+openIndex*ms:Infinity;
-    const bars=Array.from({length:BARS},()=>({parts:new Map(),current:0,currentN:0,currentLast:null,currentLastTime:-Infinity,soc:0,socN:0,socLast:null,socLastTime:-Infinity,ah:new Map(),currents:new Map(),voltages:new Map()}));
+    const bars=Array.from({length:BARS},()=>({parts:new Map(),current:0,currentN:0,currentLast:null,currentLastTime:-Infinity,soc:0,socN:0,socLast:null,socLastTime:-Infinity,ah:new Map(),currents:new Map(),voltages:new Map(),estimatedCurrent:[]}));
     let previousTime=null,latestBeforeOpen=null;
     for(const p of state.history){
       const time=Number(p?.time);
@@ -684,7 +684,7 @@ export function createBatteriesModule(requestRender,openManager){
       const i=Math.floor((time-start)/ms),coverage=previousTime!==null&&time>previousTime&&time-previousTime<=MAX_AH_GAP_MS?time-previousTime:0;
       if(openIndex>=0&&time<openStart)latestBeforeOpen=p;
       if(i>=0&&i<BARS){
-        const b=bars[i],current=num(p.current),soc=num(p.soc);
+        const b=bars[i],current=num(p.current),soc=num(p.soc);if(p.estimated&&current!==null)b.estimatedCurrent.push({time,current,description:String(p.estimateDescription||'')});
         if(current!==null){b.current+=current;b.currentN++}
         if(time>=b.currentLastTime){b.currentLast=num(p.currentLast??p.current);b.currentLastTime=time}
         if(soc!==null){b.soc+=soc;b.socN++}
@@ -877,6 +877,7 @@ export function createBatteriesModule(requestRender,openManager){
     });
     const zeroY=plotH/2;
     if(!hiddenSeries['current:bank'])drawCurrentArea(c,bars,{width:r.width,plotH,slot,currentScale,transparency:currentFillTransparency});
+    const estimatedCurrentPoints=bars.flatMap(bar=>bar.estimatedCurrent);if(estimatedCurrentPoints.length){const estimatedKey='current:estimated',estimatedColor='#ffb547';legend.set(estimatedKey,{name:'Corriente estimada (no medida)',color:estimatedColor,kind:'estimated'});if(!hiddenSeries[estimatedKey]){c.save();c.beginPath();c.rect(0,0,r.width,plotH);c.clip();for(const point of estimatedCurrentPoints){const x=((point.time-data.start)/data.ms)*slot,y=Math.max(2,Math.min(plotH-2,zeroY-(point.current/currentScale)*zeroY)),size=Math.max(3.5,Math.min(5,slot*.18));c.beginPath();c.moveTo(x,y-size);c.lineTo(x+size,y);c.lineTo(x,y+size);c.lineTo(x-size,y);c.closePath();c.fillStyle=estimatedColor;c.fill();c.strokeStyle='#071b29';c.lineWidth=1;c.stroke()}c.restore()}}
     c.strokeStyle='#7c9bad';c.lineWidth=1.5;c.beginPath();c.moveTo(0,zeroY+.5);c.lineTo(r.width,zeroY+.5);c.stroke();
     const lineIds=[...new Set(bars.flatMap(bar=>[...bar.ah,...bar.currents].map(item=>item.id)))].sort();
     for(const [field,prefix,scale,kind,unit] of [['ah','ah',ahScale,'line','Ah'],['currents','current',currentScale,'current','A'],['voltages','voltage',voltageScale,'line','V']]){
