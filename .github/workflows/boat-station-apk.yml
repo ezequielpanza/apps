@@ -92,7 +92,6 @@ jobs:
         run: |
           set -euo pipefail
           APK="BoatStation-${{ steps.version.outputs.version }}.apk"
-          LATEST="BoatStation-LastVersion.apk"
           cp "apps/boat-station/core/releases/$APK" "/tmp/$APK"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -100,15 +99,14 @@ jobs:
           git reset --hard origin/main
           mkdir -p apps/boat-station/core/releases apps/boat-station/web
           cp "/tmp/$APK" "apps/boat-station/core/releases/$APK"
+          find apps/boat-station/web -maxdepth 1 -type f -name '*.apk' -delete
           cp "/tmp/$APK" "apps/boat-station/web/$APK"
-          cp "/tmp/$APK" "apps/boat-station/web/$LATEST"
-          cp "/tmp/$APK" "apps/boat-station/web/BoatStation.apk"
           printf '%s\n' "${{ steps.version.outputs.version }}" > apps/boat-station/web/APK_VERSION
-          printf '%s\n' "/BoatStation.apk /$LATEST 302" > apps/boat-station/web/_redirects
+          rm -f apps/boat-station/web/_redirects
           APK_SHA=$(sha256sum "/tmp/$APK" | cut -d' ' -f1)
           APK_URL="https://boat-station.pages.dev/$APK"
           printf '{"version":"%s","available":true,"sha256":"%s","downloadUrl":"%s"}\n' "${{ steps.version.outputs.version }}" "$APK_SHA" "$APK_URL" > apps/boat-station/web/apk-release.json
-          git add "apps/boat-station/core/releases/$APK" "apps/boat-station/web/$APK" "apps/boat-station/web/$LATEST" apps/boat-station/web/BoatStation.apk apps/boat-station/web/APK_VERSION apps/boat-station/web/_redirects apps/boat-station/web/apk-release.json
+          git add "apps/boat-station/core/releases/$APK" apps/boat-station/web
           if ! git diff --cached --quiet; then
             git commit -m "Build Boat Station ${{ steps.version.outputs.version }} APK"
             git push origin HEAD:main
@@ -125,17 +123,15 @@ jobs:
           from pathlib import Path
           root=Path('apps/boat-station/web')
           info=json.loads((root/'apk-release.json').read_text())
-          latest=root/'BoatStation-LastVersion.apk'
           versioned=root/f"BoatStation-{info['version']}.apk"
           published_version=(root/'APK_VERSION').read_text().strip()
-          assert info['available'] is True and latest.is_file() and versioned.is_file()
+          apk_files=list(root.glob('*.apk'))
+          assert info['available'] is True and versioned.is_file()
+          assert apk_files==[versioned], apk_files
           assert info['downloadUrl']==f"https://boat-station.pages.dev/BoatStation-{info['version']}.apk"
           assert published_version==info['version']
-          assert latest.read_bytes()==versioned.read_bytes()
-          assert hashlib.sha256(latest.read_bytes()).hexdigest()==info['sha256']
+          assert hashlib.sha256(versioned.read_bytes()).hexdigest()==info['sha256']
           PYCODE
-          RELEASE_VERSION=$(tr -d '\r\n ' < apps/boat-station/web/APK_VERSION)
-          find apps/boat-station/web -maxdepth 1 -type f -name '*.apk' ! -name 'BoatStation-LastVersion.apk' ! -name "BoatStation-${RELEASE_VERSION}.apk" -delete
 
       - name: Deploy updated Boat Station web to Cloudflare Pages
         if: github.event_name == 'push'

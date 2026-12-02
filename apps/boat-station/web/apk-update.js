@@ -142,25 +142,24 @@
     const staticButton=staticRow?.querySelector('[data-server-apk-button]');
     const blocked=!available||downloadState==='starting'||downloadState==='downloading'||downloadState==='legacy-downloading'||downloadState==='installing'||downloadState==='legacy-opening';
     if(status)status.textContent='Instalada: '+(installed||'desconocida')+' · Disponible: '+(latest||'consultando…')+(downloadState?' · '+stateDetail():'');
-    if(staticButton){staticButton.textContent=buttonLabel('Descargar Última Versión');staticButton.disabled=blocked}
-    if(!available){removeRow();if(staticRow)staticRow.hidden=false;if(status)status.textContent='Descarga no disponible · verificá la conexión e intentá de nuevo';if(staticButton)staticButton.disabled=true;return}
+    if(staticButton){staticButton.textContent=buttonLabel('Descargar Última Versión');if(available&&!blocked){staticButton.href=apkUrl();staticButton.download='BoatStation-'+latest+'.apk';staticButton.removeAttribute('aria-disabled')}else{staticButton.removeAttribute('href');staticButton.setAttribute('aria-disabled','true')}}
+    if(!available){removeRow();if(staticRow)staticRow.hidden=false;if(status)status.textContent='Descarga no disponible · verificá la conexión e intentá de nuevo';if(staticButton){staticButton.removeAttribute('href');staticButton.setAttribute('aria-disabled','true')}return}
     if(!installed||!latest){removeRow();if(staticRow)staticRow.hidden=false;return}
     const updateAvailable=newer(latest,installed);
     if(staticRow)staticRow.hidden=updateAvailable;
-    if(!updateAvailable){removeRow();if(status)status.textContent='Instalada: '+installed+' · Disponible: '+latest+' · Ya tenés la última versión';if(staticButton){staticButton.textContent='Última versión instalada';staticButton.disabled=true}return;}
+    if(!updateAvailable){removeRow();if(status)status.textContent='Instalada: '+installed+' · Disponible: '+latest+' · Ya tenés la última versión';if(staticButton){staticButton.textContent='Última versión instalada';staticButton.removeAttribute('href');staticButton.setAttribute('aria-disabled','true')}return;}
     const inner=menuInner();if(!inner)return;
     let row=inner.querySelector('[data-core-apk-update]');
     if(!row){
       row=document.createElement('div');row.className='option remote-apk-row';row.dataset.coreApkUpdate='1';
       row.style.display='flex';row.style.alignItems='center';row.style.justifyContent='space-between';row.style.gap='12px';
-      row.innerHTML='<span style="min-width:0;flex:1"><span data-apk-heading></span><br><small class="sub" data-apk-detail></small></span><button type="button" class="btn" data-core-apk-download></button>';
-      row.querySelector('[data-core-apk-download]')?.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();download(latest,false)});
+      row.innerHTML='<span style="min-width:0;flex:1"><span data-apk-heading></span><br><small class="sub" data-apk-detail></small></span><a class="btn" data-core-apk-download></a>';
       const title=inner.querySelector('h3');if(title&&title.nextSibling)inner.insertBefore(row,title.nextSibling);else inner.appendChild(row);
     }
     const heading=row.querySelector('[data-apk-heading]'),detail=row.querySelector('[data-apk-detail]'),button=row.querySelector('[data-core-apk-download]');
     if(heading)heading.textContent='Nueva versión '+latest;
     if(detail)detail.textContent='Instalada: '+installed+' · Disponible: '+latest+(downloadState?' · '+stateDetail():'');
-    if(button){button.textContent=buttonLabel('Descargar');button.disabled=blocked}
+    if(button){button.textContent=buttonLabel('Descargar');if(available&&!blocked){button.href=apkUrl(latest);button.download='BoatStation-'+latest+'.apk';button.removeAttribute('aria-disabled')}else{button.removeAttribute('href');button.setAttribute('aria-disabled','true')}}
 
   }
   async function check(force){

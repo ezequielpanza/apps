@@ -58,10 +58,9 @@
     if(inner&&!window.BoatStationApkUpdate){
       const releaseBase='https://boat-station.pages.dev',row=document.createElement('div');
       row.className='option remote-apk-row';row.dataset.serverApkDownload='1';
-      row.innerHTML='<span>Boat Station APK<br><small class="sub">Consultando versión disponible…</small></span><button type="button" class="btn" data-server-apk-button disabled>Descargar</button>';
+      row.innerHTML='<span>Boat Station APK<br><small class="sub">Consultando versión disponible…</small></span><a class="btn" data-server-apk-button aria-disabled="true">Descargar</a>';
       inner.appendChild(row);
       const status=row.querySelector('small'),button=row.querySelector('[data-server-apk-button]');let latest=null;
-      button.addEventListener('click',event=>{event.preventDefault();if(!latest)return;const url=latest.url;if(window.BoatStationRuntime?.isNative?.()){try{if(typeof window.CoreRuntimeBridge?.downloadApk==='function'&&window.CoreRuntimeBridge.downloadApk(url,latest.version)!==false)return}catch(_){}try{if(typeof window.CoreBridge?.downloadApk==='function'){window.CoreBridge.downloadApk(url);return}}catch(_){}window.open(url,'_system');return}window.location.href=url});
       try{
         const response=await fetch(releaseBase+'/apk-release.json?v='+Date.now(),{cache:'no-store',headers:{'Cache-Control':'no-cache'}});
         if(!response.ok)throw new Error('release unavailable');
@@ -69,8 +68,8 @@
         if(!info||info.available!==true||!/^\d+\.\d+\.\d+$/.test(info.version||'')||!/^[a-f0-9]{64}$/i.test(info.sha256||''))throw new Error('release invalid');
         const url=new URL(info.downloadUrl||('/BoatStation-'+info.version+'.apk'),releaseBase);
         if(url.protocol!=='https:'||url.origin!==releaseBase||url.pathname!=='/BoatStation-'+info.version+'.apk')throw new Error('release URL invalid');
-        url.searchParams.set('sha256',info.sha256);latest={version:info.version,url:url.href};status.textContent='Disponible: '+info.version;button.textContent='Descargar '+info.version;button.disabled=false;
-      }catch(err){status.textContent='Descarga no disponible · verificá la conexión';console.warn('Boat Station APK version unavailable',err)}
+        url.searchParams.set('sha256',info.sha256);latest={version:info.version,url:url.href};status.textContent='Disponible: '+info.version;button.textContent='Descargar '+info.version;button.href=url.href;button.download='BoatStation-'+info.version+'.apk';button.removeAttribute('aria-disabled');
+      }catch(err){button.removeAttribute('href');button.setAttribute('aria-disabled','true');status.textContent='Descarga no disponible · verificá la conexión';console.warn('Boat Station APK version unavailable',err)}
     }
     try{await import('./remote-client-ui-v2.js')}catch(err){console.warn('Boat Station Remote UI extras unavailable',err)}
   }

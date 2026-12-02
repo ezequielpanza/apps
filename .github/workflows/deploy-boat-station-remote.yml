@@ -26,16 +26,15 @@ jobs:
           from pathlib import Path
           root=Path('apps/boat-station/web')
           info=json.loads((root/'apk-release.json').read_text())
-          latest=root/'BoatStation-LastVersion.apk'
           versioned=root/f"BoatStation-{info['version']}.apk"
           published_version=(root/'APK_VERSION').read_text().strip()
-          assert info['available'] is True and latest.is_file() and versioned.is_file()
+          apk_files=list(root.glob('*.apk'))
+          assert info['available'] is True and versioned.is_file()
+          assert apk_files==[versioned], apk_files
           assert published_version==info['version']
-          assert latest.read_bytes()==versioned.read_bytes()
-          assert hashlib.sha256(latest.read_bytes()).hexdigest()==info['sha256']
+          assert info['downloadUrl']==f"https://boat-station.pages.dev/BoatStation-{info['version']}.apk"
+          assert hashlib.sha256(versioned.read_bytes()).hexdigest()==info['sha256']
           PYCODE
-          RELEASE_VERSION=$(tr -d '\r\n ' < apps/boat-station/web/APK_VERSION)
-          find apps/boat-station/web -maxdepth 1 -type f -name '*.apk' ! -name 'BoatStation-LastVersion.apk' ! -name "BoatStation-${RELEASE_VERSION}.apk" -delete
 
       - name: Validate canonical Boat Station web
         shell: bash
