@@ -685,7 +685,7 @@ export function createBatteriesModule(requestRender,openManager){
       const i=Math.floor((time-start)/ms),coverage=previousTime!==null&&time>previousTime&&time-previousTime<=MAX_AH_GAP_MS?time-previousTime:0;
       if(openIndex>=0&&time<openStart)latestBeforeOpen=p;
       if(i>=0&&i<BARS){
-        const b=bars[i],current=num(p.current),soc=num(p.soc);if(p.estimated&&current!==null){const charge=num(p.chargeAh)||0,discharge=num(p.dischargeAh)||0,durationMs=Math.abs(current)>0?(charge+discharge)/Math.abs(current)*3600000:0,end=time+1,start=end-durationMs,b.estimatedCurrent.push({time,current,start,end,description:String(p.estimateDescription||'')})}
+        const b=bars[i],current=num(p.current),soc=num(p.soc);if(p.estimated&&current!==null){const charge=num(p.chargeAh)||0,discharge=num(p.dischargeAh)||0,durationMs=Math.abs(current)>0?(charge+discharge)/Math.abs(current)*3600000:0,estimatedEnd=time+1,estimatedStart=estimatedEnd-durationMs;b.estimatedCurrent.push({time,current,start:estimatedStart,end:estimatedEnd,description:String(p.estimateDescription||'')})}
         if(current!==null){b.current+=current;b.currentN++}
         if(time>=b.currentLastTime){b.currentLast=num(p.currentLast??p.current);b.currentLastTime=time}
         if(soc!==null){b.soc+=soc;b.socN++}
