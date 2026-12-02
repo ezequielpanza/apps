@@ -78,7 +78,7 @@ document.querySelector("#options-button").addEventListener("click",()=>showScree
 document.querySelector("#game-back").addEventListener("click",()=>showScreen("menu"));
 document.querySelector("#options-back").addEventListener("click",()=>showScreen("menu"));
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();pendingInstall=event;});
-window.addEventListener("appinstalled",()=>{pendingInstall=null;syncInstallControl();});
+window.addEventListener("appinstalled",()=>{pendingInstall=null;installButton.hidden=true;installStatus.hidden=true;});
 installButton.addEventListener("click",async()=>{
  if(isStandalone()){syncInstallControl();return;}
  if(pendingInstall){
