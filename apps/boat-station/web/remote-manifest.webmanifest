@@ -1,0 +1,18 @@
+{
+  "id": "./?mode=remote&view=sensors",
+  "name": "Boat Station Remote",
+  "short_name": "BS Remote",
+  "start_url": "./?mode=remote&view=sensors",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#071b27",
+  "theme_color": "#071b27",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
