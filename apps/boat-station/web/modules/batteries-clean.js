@@ -923,7 +923,9 @@ export function createBatteriesModule(requestRender,openManager){
       if(points.length){legend.set(key,{name:'SOCc por Ah · aproximado',color,kind:'line'});if(trialVisible[key]){c.save();c.beginPath();c.rect(0,0,r.width,plotH);c.clip();c.strokeStyle=color;c.lineWidth=2.5;c.beginPath();let open=false;for(const p of points){const x=(p.time-data.start)/data.ms*slot;if(x<0||x>r.width)continue;const y=plotH-p.soc/100*plotH;if(!open){c.moveTo(x,y);open=true}else c.lineTo(x,y)}c.stroke();c.restore()}}
     }
     if(isChezReference()){
-      const key='soc:bank-coulomb-adjusted',color='#a88afa',points=adjustedSoccPoints(state.history,stats().cap);
+      const key='soc:bank-coulomb-adjusted',color='#a88afa',adjustedPoints=adjustedSoccPoints(state.history,stats().cap),pointsByInterval=new Map(),now=Date.now();
+      for(const p of adjustedPoints){if(p.time>now)continue;const index=Math.floor((p.time-data.start)/data.ms);if(index>=0&&index<BARS)pointsByInterval.set(index,{time:Math.min(now,data.start+(index+1)*data.ms),soc:p.soc})}
+      const points=[...pointsByInterval.values()];
       if(points.length){legend.set(key,{name:'SOCc ajustado · aproximado',color,kind:'line'});if(trialVisible[key]){c.save();c.beginPath();c.rect(0,0,r.width,plotH);c.clip();c.strokeStyle=color;c.lineWidth=2.5;c.setLineDash([6,4]);c.beginPath();let open=false;for(const p of points){const x=(p.time-data.start)/data.ms*slot;if(x<0||x>r.width)continue;const y=plotH-p.soc/100*plotH;if(!open){c.moveTo(x,y);open=true}else c.lineTo(x,y)}c.stroke();c.restore()}}
     }
     const estimatedSocKey='soc:bank-estimated',estimatedSocColor=getHistorySeriesColor(estimatedSocKey,paletteIds),estimatedSocValues=bars.map(bar=>bar.estimatedSoc);
