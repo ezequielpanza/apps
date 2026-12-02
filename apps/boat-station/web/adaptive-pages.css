@@ -402,3 +402,11 @@
   .battery-overview[data-layout="dial-cards"] .battery-combined-dial{width:min(100%,380px);max-width:380px;max-height:none}
   .battery-overview-details-content{padding:7px}
 }
+
+
+/* Boat Station 1.2.213: let the battery dial use the full module width. */
+.battery-overview[data-layout="dial-cards"]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.battery-overview[data-layout="dial-cards"]>.battery-indicators-panel{grid-column:1;grid-row:1}
+.battery-overview[data-layout="dial-cards"] .battery-combined-dial{width:100%;max-width:none;max-height:none;flex:0 0 auto}
+@container pagecontent (max-width:340px){.battery-overview[data-layout="dial-cards"]{grid-template-columns:minmax(0,1fr)}}
+@container pagecontent (max-width:280px){.battery-overview[data-layout="dial-cards"]{grid-template-columns:minmax(0,1fr)}}
