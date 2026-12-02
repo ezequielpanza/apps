@@ -6843,7 +6843,7 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
         }
         :global(body.route-builder-forecast-open .route-builder-forecast-drawer-host .forecast-drawer) {
             border-radius: 0 !important;
-            padding: 0 5px max(48px, calc(10px + env(safe-area-inset-bottom, 0px))) !important;
+            padding: 0 5px max(10px, calc(10px + env(safe-area-inset-bottom, 0px))) !important;
         }
         :global(body.route-builder-forecast-open .forecast-departure-labels) {
             flex-wrap: wrap;
