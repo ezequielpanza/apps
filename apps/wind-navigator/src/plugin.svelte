@@ -5316,7 +5316,7 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
 
     function renderRouteForecastSettingsControls(extraClass = ''): string {
         const option = (value: number, current: number, label: string) => `<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`;
-        return `<div class="route-forecast-settings${extraClass ? ` ${extraClass}` : ''}"><label>Intervalo de puntos<select data-weather-setting="sample-interval" aria-label="Intervalo temporal de los puntos de pronóstico">${[1, 3, 6, 12].map(value => option(value, routeSampleIntervalHours, `Cada ${value} h`)).join('')}</select></label><label>Ventana de búsqueda<select data-weather-setting="search-days" aria-label="Días de anticipación de búsqueda">${[3, 5, 7, 10, 15].map(value => option(value, weatherSearchDays, `${value} días`)).join('')}</select></label><label>Intervalo de salidas<select data-weather-setting="departure-interval" aria-label="Intervalo entre horas de salida">${[1, 2, 3, 6, 12, 24].map(value => option(value, departureIntervalHours, `Cada ${value} h`)).join('')}</select></label><label class="forecast-drawer-height-setting">Alto máximo del panel <span data-forecast-drawer-height-value>${forecastDrawerMaxHeightPercent}%</span><input type="range" min="0" max="100" step="1" value="${forecastDrawerMaxHeightPercent}" data-forecast-drawer-height aria-label="Alto máximo del panel en porcentaje de pantalla"></label></div>`;
+        return `<div class="route-forecast-settings${extraClass ? ` ${extraClass}` : ''}"><label>Intervalo de puntos de ruta<select data-weather-setting="sample-interval" aria-label="Intervalo temporal de los puntos de pronóstico en ruta">${[1, 3, 6, 12].map(value => option(value, routeSampleIntervalHours, `Cada ${value} h`)).join('')}</select></label><label>Ventana de búsqueda<select data-weather-setting="search-days" aria-label="Días de anticipación de búsqueda">${[3, 5, 7, 10, 15].map(value => option(value, weatherSearchDays, `${value} días`)).join('')}</select></label><label>Intervalo de salidas<select data-weather-setting="departure-interval" aria-label="Intervalo entre horas de salida">${[1, 2, 3, 6, 12, 24].map(value => option(value, departureIntervalHours, `Cada ${value} h`)).join('')}</select></label><label class="forecast-drawer-height-setting">Alto máximo del panel <span data-forecast-drawer-height-value>${forecastDrawerMaxHeightPercent}%</span><input type="range" min="0" max="100" step="1" value="${forecastDrawerMaxHeightPercent}" data-forecast-drawer-height aria-label="Alto máximo del panel en porcentaje de pantalla"></label></div>`;
     }
 
     function escapeIndicatorAttribute(value: string): string {
@@ -5393,11 +5393,11 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
         if (!anchor || !hasValidCoordinates(anchor.lat, anchor.lon)) return [];
         const days = Math.max(1, Math.min(15, Math.floor(Number(weatherSearchDays) || 7)));
         const horizonHours = days * 24;
-        const intervalHours = Math.max(1, Number(routeSampleIntervalHours) || 3);
-        const effectiveInterval = Math.max(intervalHours, horizonHours / 119);
-        const intervalCount = Math.max(1, Math.min(119, Math.ceil(horizonHours / effectiveInterval)));
+        // Live Weather at a fixed point follows the forecast's hourly resolution.
+        const intervalHours = 1;
+        const intervalCount = Math.ceil(horizonHours / intervalHours);
         return Array.from({ length: intervalCount + 1 }, (_, index) => {
-            const elapsedHours = index === intervalCount ? horizonHours : Math.min(horizonHours, index * effectiveInterval);
+            const elapsedHours = index === intervalCount ? horizonHours : Math.min(horizonHours, index * intervalHours);
             return {
                 lat: anchor.lat,
                 lon: anchor.lon,
