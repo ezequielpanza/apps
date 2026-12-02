@@ -1,6 +1,11 @@
 name: Deploy Boat Station
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/boat-station/web/**'
+      - '.github/workflows/deploy-boat-station-remote.yml'
   workflow_dispatch:
 
 jobs:
