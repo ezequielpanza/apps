@@ -46,7 +46,7 @@ dialog::backdrop{background:#0009}dialog h2{font-size:20px;margin:0 0 10px}dialo
 <h1 id="game-title">Monkey Island 7</h1>
 <img class="menu-character" src="./assets/concept-art/guybrush-threepwood.webp" alt="Guybrush Threepwood" draggable="false">
 <nav class="menu-buttons" aria-label="Menú del juego">
-<button id="install-button" class="menu-button primary" type="button">Instalar Juego</button>
+<button id="install-button" class="menu-button primary" type="button" hidden>Instalar Juego</button>
 <button id="play-button" class="menu-button" type="button">Jugar</button>
 <button id="options-button" class="menu-button" type="button">Opciones</button>
 </nav>
@@ -69,15 +69,18 @@ dialog::backdrop{background:#0009}dialog h2{font-size:20px;margin:0 0 10px}dialo
 const menu=document.querySelector("#menu-screen"),game=document.querySelector("#game-screen"),options=document.querySelector("#options-screen");
 const installButton=document.querySelector("#install-button"),installStatus=document.querySelector("#install-status"),installHelp=document.querySelector("#install-help");
 let pendingInstall=null;
+const isStandalone=()=>window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;
+function syncInstallControl(){const installed=isStandalone();installButton.hidden=installed;installStatus.hidden=installed;}
+syncInstallControl();
 function showScreen(name){menu.classList.toggle("hidden",name!=="menu");game.classList.toggle("hidden",name!=="game");options.classList.toggle("hidden",name!=="options");}
 document.querySelector("#play-button").addEventListener("click",()=>showScreen("game"));
 document.querySelector("#options-button").addEventListener("click",()=>showScreen("options"));
 document.querySelector("#game-back").addEventListener("click",()=>showScreen("menu"));
 document.querySelector("#options-back").addEventListener("click",()=>showScreen("menu"));
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();pendingInstall=event;});
-window.addEventListener("appinstalled",()=>{installStatus.textContent="Juego instalado";installButton.textContent="Juego instalado";installButton.disabled=true;pendingInstall=null;});
+window.addEventListener("appinstalled",()=>{pendingInstall=null;syncInstallControl();});
 installButton.addEventListener("click",async()=>{
- if(window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true){installStatus.textContent="El juego ya está abierto como aplicación.";return;}
+ if(isStandalone()){syncInstallControl();return;}
  if(pendingInstall){
   pendingInstall.prompt();
   const choice=await pendingInstall.userChoice;
