@@ -8,6 +8,7 @@ const CORRECTION_WINDOW_MIN_MS=5000,CORRECTION_WINDOW_MAX_MS=12000;
 const ZOOMS=[['1 min',60000],['5 min',5*60000],['10 min',10*60000],['15 min',15*60000],['30 min',30*60000],['1 h',3600000],['3 h',3*3600000],['6 h',6*3600000],['12 h',12*3600000],['1 día',86400000],['7 días',7*86400000],['28 días',28*86400000]];
 export const CURRENT_HISTORY_SCALE_AMPS=40;
 const CURRENT_FILL_TRANSPARENCY_KEY='bs.batteries.currentFillTransparency.v1';
+  let overviewDetailsOpen=false;
 const CURRENT_LINE_COLORS=['#20d7e5','#ffc857','#c5a1ff','#ff8294','#65dda5','#ff9d54','#76a9ff'];
 const num=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
@@ -246,7 +247,7 @@ export function createBatteriesModule(requestRender,openManager){
     })
   }
   function sunsetIcon(){return '<svg class="battery-sunset-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 16h18M7 15a5 5 0 0 1 10 0M12 3v3M5.6 7.2l2.1 2.1M18.4 7.2l-2.1 2.1M4 20h6m4 0h6"/></svg>'}
-  function chargeScheduleMarkup(s){const items=chargeScheduleItems(s);return `<div class="battery-charge-schedule" aria-label="Horarios y SOC teórico de carga neta">${items.map(item=>`<span class="battery-charge-schedule-item" title="${item.kind==='start'?'Inicio':'Fin'} de carga neta · SOC teórico proyectado">${item.kind==='start'?'<span class="battery-charge-schedule-icon" aria-hidden="true">☀️</span>':`<span class="battery-charge-schedule-icon" aria-hidden="true">${sunsetIcon()}</span>`}<span class="battery-charge-schedule-soc">${item.soc===null?'—':Math.round(item.soc)+'%'}</span><span class="battery-charge-schedule-time">${item.time===null?'—':clockText(item.minutes)+(item.nextDay?' (+1d)':'')}</span></span>`).join('')}</div>`}
+  function chargeScheduleMarkup(s){const items=chargeScheduleItems(s);return `<div class="battery-charge-schedule" aria-label="Horarios y SOC teórico de carga neta">${items.map(item=>`<span class="battery-charge-schedule-item" title="${item.kind==='start'?'Inicio':'Fin'} de carga neta · SOC teórico proyectado">${item.kind==='start'?'<span class="battery-charge-schedule-icon" aria-hidden="true">☀️</span>':`<span class="battery-charge-schedule-icon" aria-hidden="true">${sunsetIcon()}</span>`}<span class="battery-charge-schedule-time">${item.time===null?'—':clockText(item.minutes)+(item.nextDay?' (+1d)':'')}</span><span class="battery-charge-schedule-soc">${item.soc===null?'—':Math.round(item.soc)+'%'}</span></span>`).join('')}</div>`}
   function chargeScheduleArc(s){
     const items=chargeScheduleItems(s),start=items[0],end=items[1];
     if(!start||!end||start.soc===null||end.soc===null)return '';
@@ -316,8 +317,8 @@ export function createBatteriesModule(requestRender,openManager){
     return `<div class="battery-bank-estimate"><span>${label}</span><strong>${esc(value)}${finish?' · '+esc(finish):''}</strong></div>`;
   }
   function overview(){
-    const s=indicatorStats(),batteryCount=state.batteries.length,minis=batteryCount?state.batteries.map(mini).join(""):'<div class="battery-mini-empty">Sin baterías vinculadas</div>',single=batteryCount===1?" single":"",cardRows=Math.max(1,Math.ceil(batteryCount/2));
-    return '<div class="battery-overview" data-layout="dial-cards"><div class="battery-indicators-panel">'+batteryDial(s)+chargeScheduleMarkup(s)+(s.rem===null&&indicatorSocSource!=='soce'?'<div class="battery-bank-estimate"><span>'+indicatorSocSource.toUpperCase()+' sin datos suficientes</span></div>':bankEstimate(s))+bankEnergyMarkup(s)+'</div><div class="battery-bank-panel"><div class="battery-bank-heading"><div class="battery-bank-name">'+esc(state.bankName)+solarIndicatorMarkup()+'</div><div class="battery-ah">'+(s.rem===null?"—":Math.round(s.rem))+' / '+Math.round(s.cap)+' Ah</div></div><div class="battery-mini-column'+single+'" style="--battery-card-rows:'+cardRows+'">'+minis+'</div></div></div>';
+    const s=indicatorStats(),batteryCount=state.batteries.length,minis=batteryCount?state.batteries.map(mini).join(""):'<div class="battery-mini-empty">Sin baterías vinculadas</div>',single=batteryCount===1?" single":"",cardRows=Math.max(1,Math.ceil(batteryCount/2)),bankAh=(s.rem===null?"—":Math.round(s.rem))+" / "+Math.round(s.cap)+" Ah";
+    return '<div class="battery-overview" data-layout="dial-cards"><div class="battery-indicators-panel">'+batteryDial(s)+'<div class="battery-bank-capacity" aria-label="Carga almacenada en el banco">'+esc(bankAh)+'</div><details class="battery-overview-details" data-battery-overview-details '+(overviewDetailsOpen?'open':'')+'><summary><span class="battery-overview-details-label">Mostrar información de baterías</span></summary><div class="battery-overview-details-content">'+chargeScheduleMarkup(s)+(s.rem===null&&indicatorSocSource!=='soce'?'<div class="battery-bank-estimate"><span>'+indicatorSocSource.toUpperCase()+' sin datos suficientes</span></div>':bankEstimate(s))+bankEnergyMarkup(s)+'<div class="battery-bank-panel"><div class="battery-bank-heading"><div class="battery-bank-name">'+esc(state.bankName)+solarIndicatorMarkup()+'</div></div><div class="battery-mini-column'+single+'" style="--battery-card-rows:'+cardRows+'">'+minis+'</div></div></div></details></div></div>';
   }
 
 
@@ -978,7 +979,7 @@ export function createBatteriesModule(requestRender,openManager){
   function setHistorySeriesVisible(key,visible){key=String(key);if(!/^(soc|ah|current|voltage):.+/.test(key))return;hiddenSeries[key]=!visible;if(Object.prototype.hasOwnProperty.call(trialVisible,key))trialVisible[key]=!!visible;saveHistoryVisibility();queueDraw()}
 
   function afterRender(root){
-    state.root=root;const canvas=root.querySelector('[data-battery-history-chart]'),chart=root.querySelector('.battery-history-chart');
+    state.root=root;const overviewDetails=root.querySelector('[data-battery-overview-details]');overviewDetails?.addEventListener('toggle',()=>{overviewDetailsOpen=overviewDetails.open});const canvas=root.querySelector('[data-battery-history-chart]'),chart=root.querySelector('.battery-history-chart');
     if(canvas){
       state.historyRoot=root;
       if(typeof ResizeObserver==='function'&&chart&&chart!==historyObservedChart){
