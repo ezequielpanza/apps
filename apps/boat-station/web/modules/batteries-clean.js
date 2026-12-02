@@ -897,7 +897,7 @@ export function createBatteriesModule(requestRender,openManager){
         });
         c.strokeStyle=color;c.lineWidth=2;c.lineJoin='round';c.stroke();c.setLineDash([]);
         bars.forEach((bar,index)=>{
-          const value=bar[field].find(item=>item.id===id)?.value;if(!Number.isFinite(value))return;
+          const markerItem=bar[field].find(item=>item.id===id),value=markerItem?.estimatedOnly&&field==='currents'&&id==='bank'?null:markerItem?.value;if(!Number.isFinite(value))return;
           const x=(index+.5)*slot,y=field==='voltages'?Math.max(2,Math.min(plotH-2,plotH-((value-voltageScale.min)/(voltageScale.max-voltageScale.min||1))*plotH)):Math.max(2,Math.min(plotH-2,zeroY-(value/scale)*zeroY)),radius=Math.max(1.5,Math.min(2.5,slot*.1));
           c.globalAlpha=index===data.openIndex ? .72 : 1;c.fillStyle=color;c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.fill();
           if(index===data.openIndex){c.globalAlpha=1;c.strokeStyle=color;c.lineWidth=1;c.beginPath();c.arc(x,y,radius+1,0,Math.PI*2);c.stroke()}
@@ -905,6 +905,7 @@ export function createBatteriesModule(requestRender,openManager){
         c.restore()
       }
     }
+    if(estimatedCurrentPoints.length&&!hiddenSeries['current:estimated']){c.save();c.beginPath();c.rect(0,0,r.width,plotH);c.clip();c.strokeStyle='#ffb547';c.lineWidth=3;c.setLineDash([7,4]);for(const point of estimatedCurrentPoints){const x0=Math.max(0,((point.start??point.time)-data.start)/data.ms*slot),x1=Math.min(r.width,((point.end??point.time)-data.start)/data.ms*slot),y=Math.max(2,Math.min(plotH-2,zeroY-(point.current/currentScale)*zeroY));if(x1>x0){c.beginPath();c.moveTo(x0,y);c.lineTo(x1,y);c.stroke()}}c.restore()}
     const accumulatedKey='ah:bank-remaining',accumulated=accumulatedBankAh(data),accumulatedColor=getHistorySeriesColor(accumulatedKey,paletteIds);
     if(accumulated.values.some(Number.isFinite)){
       legend.set(accumulatedKey,{name:'SOCr retrospectivo por Ah',color:accumulatedColor,kind:'line'});
