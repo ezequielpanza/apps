@@ -678,6 +678,7 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
     let zoomOutButton: HTMLButtonElement | null = null;
     let centerLayoutObserver: ResizeObserver | null = null;
     let centerLayoutFrame: number | null = null;
+    let centerLayoutTimer: number | null = null;
     let centerRequestVersion = 0;
     let routeFitRequestVersion = 0;
     let gpsPositionMarker: L.Marker | null = null;
@@ -3661,11 +3662,20 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
     }
 
     function scheduleCenterForLayoutChange(): void {
-        if (!followBoat || centerLayoutFrame !== null) return;
-        centerLayoutFrame = window.requestAnimationFrame(() => {
+        if (!followBoat) return;
+        if (centerLayoutFrame !== null) {
+            window.cancelAnimationFrame(centerLayoutFrame);
             centerLayoutFrame = null;
-            if (followBoat) centerBoatInVisibleMap();
-        });
+        }
+        if (centerLayoutTimer !== null) window.clearTimeout(centerLayoutTimer);
+        centerLayoutTimer = window.setTimeout(() => {
+            centerLayoutTimer = null;
+            if (!followBoat) return;
+            centerLayoutFrame = window.requestAnimationFrame(() => {
+                centerLayoutFrame = null;
+                if (followBoat) centerBoatInVisibleMap();
+            });
+        }, 220);
     }
 
     function removePoint(key: string): void {
@@ -6092,7 +6102,10 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
         if (liveWaypointTimer !== null) window.clearInterval(liveWaypointTimer);
         if (navigationRefreshTimer !== null) window.clearInterval(navigationRefreshTimer);
         centerLayoutObserver?.disconnect();
+        if (centerLayoutTimer !== null) window.clearTimeout(centerLayoutTimer);
+        centerLayoutTimer = null;
         if (centerLayoutFrame !== null) window.cancelAnimationFrame(centerLayoutFrame);
+        centerLayoutFrame = null;
         navigationPanel?.remove();
         if (gpsWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(gpsWatchId);
         gpsWatchId = null;
