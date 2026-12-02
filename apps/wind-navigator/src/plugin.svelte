@@ -679,6 +679,7 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
     let centerLayoutObserver: ResizeObserver | null = null;
     let centerLayoutFrame: number | null = null;
     let centerLayoutTimer: number | null = null;
+    let centerLayoutLastAt = 0;
     let centerRequestVersion = 0;
     let routeFitRequestVersion = 0;
     let gpsPositionMarker: L.Marker | null = null;
@@ -3443,7 +3444,7 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
         }
     }
 
-    function centerBoatInVisibleMap(): void {
+    function centerBoatInVisibleMap(smooth = false): void {
         const requestVersion = ++centerRequestVersion;
         applyMapFollowOrientation();
         const fix = visualFix();
@@ -3475,14 +3476,20 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
             camera.easeTo({
                 center: [fix.lon, fix.lat],
                 offset: [desiredX - cameraRect.width / 2, desiredY - cameraRect.height / 2],
-                duration: 0,
+                duration: smooth ? 40 : 0,
+                ...(smooth ? { easing: (progress: number) => progress } : {}),
             });
             return;
         }
         const boat = map.latLngToContainerPoint([fix.lat, fix.lon]);
-        if (Math.hypot(boat.x - target.x, boat.y - target.y) < 2) return;
-        // First move the Windy camera directly to GPS, then offset its center
-        // so the boat lands in the unobscured portion of the map.
+        const offsetX = boat.x - target.x;
+        const offsetY = boat.y - target.y;
+        if (Math.hypot(offsetX, offsetY) < 2) return;
+        if (smooth) {
+            map.panBy(L.point(offsetX, offsetY), { animate: true, duration: 0.04, easeLinearity: 1 });
+            return;
+        }
+        // For explicit centering, move to GPS first, then offset to the visible area.
         map.setView([fix.lat, fix.lon], map.getZoom(), { animate: false });
         window.requestAnimationFrame(() => {
             const latestFix = visualFix();
@@ -3662,20 +3669,20 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
     }
 
     function scheduleCenterForLayoutChange(): void {
-        if (!followBoat) return;
-        if (centerLayoutFrame !== null) {
-            window.cancelAnimationFrame(centerLayoutFrame);
-            centerLayoutFrame = null;
-        }
-        if (centerLayoutTimer !== null) window.clearTimeout(centerLayoutTimer);
-        centerLayoutTimer = window.setTimeout(() => {
+        if (!followBoat || centerLayoutFrame !== null || centerLayoutTimer !== null) return;
+        const elapsed = performance.now() - centerLayoutLastAt;
+        const delay = Math.max(0, 40 - elapsed);
+        const scheduleFrame = () => {
             centerLayoutTimer = null;
-            if (!followBoat) return;
             centerLayoutFrame = window.requestAnimationFrame(() => {
                 centerLayoutFrame = null;
-                if (followBoat) centerBoatInVisibleMap();
+                if (!followBoat) return;
+                centerLayoutLastAt = performance.now();
+                centerBoatInVisibleMap(true);
             });
-        }, 220);
+        };
+        if (delay > 0) centerLayoutTimer = window.setTimeout(scheduleFrame, delay);
+        else scheduleFrame();
     }
 
     function removePoint(key: string): void {
