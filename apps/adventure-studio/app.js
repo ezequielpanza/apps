@@ -11,7 +11,7 @@ const els={projectSubtitle:document.getElementById('projectSubtitle'),tree:docum
 const LEGACY_DEMO_KEY='adventureStudioLegacyDemoBackupV1';
 const PROJECT_NAME_KEY='adventureStudioProjectNameV1';
 if(localStorage.getItem('adventureStudioBundledProjectIdV1')==='monkey-island-2-c'){
-  try{localStorage.setItem(LEGACY_DEMO_KEY,JSON.stringify({tree:localStorage.getItem(STORAGE_KEYS.tree),resources:localStorage.getItem(STORAGE_KEYS.resources),name:getCurrentProjectName()}));}catch{}
+  try{const previous=JSON.stringify({tree:localStorage.getItem(STORAGE_KEYS.tree),resources:localStorage.getItem(STORAGE_KEYS.resources),name:getCurrentProjectName()});localStorage.setItem(LEGACY_DEMO_KEY,previous);localStorage.setItem('adventureStudioPreviousProjectV1',previous);}catch{}
   localStorage.removeItem(STORAGE_KEYS.tree);localStorage.removeItem(STORAGE_KEYS.resources);localStorage.removeItem(STORAGE_KEYS.selection);localStorage.removeItem(STORAGE_KEYS.activeEditor);
   localStorage.removeItem('adventureStudioBundledProjectIdV1');localStorage.removeItem('adventureStudioBundledProjectRevisionV1');localStorage.setItem(PROJECT_NAME_KEY,'Untitled Project');
 }
