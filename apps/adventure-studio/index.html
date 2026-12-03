@@ -25,7 +25,7 @@
         </div>
       </div>
       <div class="context-pill" id="contextPill"><span class="dot"></span> Project</div>
-      <div class="topbar-right">
+      <div class="topbar-right"><button class="project-action" id="newProjectButton">New</button><button class="project-action" id="openProjectButton">Open</button><button class="project-action primary" id="saveProjectButton">Save</button><button class="project-action" id="restoreProjectButton" hidden>Restore previous</button>
         <button class="icon-button" title="Deshacer" disabled>↶</button>
         <button class="icon-button" title="Rehacer" disabled>↷</button>
         <div class="save-state">Saved</div>
@@ -80,7 +80,7 @@
           <div class="room-toolbar">
             <button class="room-tool active">↖ Select</button>
             <button class="room-tool">✋ Pan</button>
-            <div class="room-guide-toggles">
+            <button class="room-tool" id="drawWalkAreaButton" title="Draw a polygon the character can walk on">＋ Walk Area</button><button class="room-tool primary" id="finishWalkAreaButton" hidden>Finish area</button><button class="room-tool" id="cancelWalkAreaButton" hidden>Cancel</button><span class="walk-area-count" id="walkAreaCount">0 walk areas</span><div class="room-guide-toggles">
               <label class="room-guide-toggle"><input id="showViewportToggle" type="checkbox" checked /> Viewport</label>
               <label class="room-guide-toggle"><input id="showImageBoundsToggle" type="checkbox" checked /> Image Bounds</label>
             </div>
@@ -97,7 +97,7 @@
                   <span class="room-guide-label image-label" id="roomBackgroundBoundsLabel">Background</span>
                   <img id="roomBackgroundImage" alt="Room background" />
                 </div>
-                <div class="room-viewport-frame" id="roomViewportFrame">
+                <svg class="room-walk-area-layer" id="roomWalkAreaLayer" aria-label="Walk areas"></svg><div class="room-viewport-frame" id="roomViewportFrame">
                   <span class="room-guide-label viewport-label" id="roomViewportLabel">Viewport</span>
                   <span class="room-origin-marker" id="roomOriginMarker"><i></i><b>0,0</b></span>
                 </div>
@@ -151,6 +151,7 @@
     </aside>
   </div>
 
+  <input id="projectFileInput" type="file" accept="application/json,.json" hidden />
   <input id="backgroundFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
   <input id="backgroundStateFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
   <script type="module" src="app.js"></script>
