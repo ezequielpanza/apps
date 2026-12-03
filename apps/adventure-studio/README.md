@@ -4,7 +4,7 @@ Editor web modular para crear aventuras gráficas point & click.
 
 ## Versión actual
 
-`v0.12.0`
+`v0.19.0`
 
 ## Tecnología
 
