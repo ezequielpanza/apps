@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="room-editor.css" />
   <link rel="stylesheet" href="background-editor.css" />
   <link rel="stylesheet" href="game-settings-editor.css" />
+  <link rel="stylesheet" href="runtime-player.css" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -151,6 +152,11 @@
     </aside>
   </div>
 
+  <div class="runtime-overlay" id="runtimeOverlay" hidden>
+    <header class="runtime-toolbar"><div><strong>Play</strong><span id="runtimeStatus">Preparando habitación…</span></div><div class="runtime-actions"><button id="runtimeAreasToggle" aria-pressed="false">Show walk areas</button><button id="runtimeCloseButton" class="runtime-exit">Back to Editor</button></div></header>
+    <main class="runtime-stage-wrap"><div class="runtime-stage" id="runtimeStage"><img id="runtimeBackground" alt="" draggable="false" /><svg id="runtimeWalkLayer" class="runtime-walk-layer" aria-hidden="true"></svg><div id="runtimeActor" class="runtime-actor"></div></div></main>
+    <footer class="runtime-hint">Click inside a walk area to move · Esc returns to the editor</footer>
+  </div>
   <input id="projectFileInput" type="file" accept="application/json,.json" hidden />
   <input id="backgroundFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
   <input id="backgroundStateFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
