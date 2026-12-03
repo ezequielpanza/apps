@@ -45,7 +45,7 @@ modules.solar=createSolarModule(requestRender);
 const batteriesCore=createBatteriesModule(requestModuleGroup,openBatteryManager);
 modules.batteries={...batteriesCore,pages:1,page:()=>batteriesCore.page(0)};
 modules.batteryHistory={id:'batteryHistory',name:'Histórico de carga',pages:1,summary:()=>batteriesCore.summary(),page:()=>batteriesCore.page(1),afterRender:root=>batteriesCore.afterRender(root),state:batteriesCore.state};
-modules.socCalculation={id:'socCalculation',name:'Cálculo de SOC',pages:1,summary:()=>'',page:()=>batteriesCore.socCalculationPage(),afterRender:root=>batteriesCore.afterRender(root),state:batteriesCore.state};
+modules.socCalculation={id:'socCalculation',name:'Cálculo de SOC',pages:1,summary:()=> 'Curva del banco · Ve → SOCe',page:()=>batteriesCore.socCalculationPage?.()||'<div class="soc-calculation-empty-state">Configuración de SOC del banco no disponible. Recargá Boat Station.</div>',afterRender:root=>batteriesCore.afterRender(root),state:batteriesCore.state};
 modules.batteryStats={id:'batteryStats',name:'Campos de estadística',pages:1,summary:()=>batteriesCore.summary(),page:()=>batteriesCore.page(2),afterRender:root=>batteriesCore.afterRender(root),state:batteriesCore.state};
 modules.phone=createPhoneModule(requestRender);
 const seaStateCore=createSeaStateModule(requestModuleGroup);

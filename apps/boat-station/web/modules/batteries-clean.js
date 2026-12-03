@@ -462,7 +462,7 @@ export function createBatteriesModule(requestRender,openManager){
       '<div class="battery-history-legend" data-battery-history-legend></div>'+
       '</div>';
   }
-  function socCalculationPage(){return socCurveEditorMarkup()}
+  function socCalculationPage(){return '<div class="soc-calculation-module">'+socCurveEditorMarkup()+'</div>'}
   function historyCsvCell(value){return'"'+String(value??'').replace(/"/g,'""')+'"'}
   function downloadHistoryCsv(){
     const date=new Date().toISOString().slice(0,10);
@@ -852,8 +852,9 @@ export function createBatteriesModule(requestRender,openManager){
     }
     const chart=root.querySelector('.battery-history-chart');
     if(chart){
-      const changed=chart.classList.contains('hide-ah')===!!ahValues.length||chart.classList.contains('hide-current')===!!currentValues.length||chart.classList.contains('hide-voltage')===!!voltageValues.length;
-      chart.classList.toggle('hide-ah',!ahValues.length);chart.classList.toggle('hide-current',!currentValues.length);chart.classList.toggle('hide-voltage',!voltageValues.length);
+      const voltageAxisVisible=!!(voltageValues.length||estimatedVoltageVisible);
+      const changed=chart.classList.contains('hide-ah')===!!ahValues.length||chart.classList.contains('hide-current')===!!currentValues.length||chart.classList.contains('hide-voltage')===voltageAxisVisible;
+      chart.classList.toggle('hide-ah',!ahValues.length);chart.classList.toggle('hide-current',!currentValues.length);chart.classList.toggle('hide-voltage',!voltageAxisVisible);
       if(changed)queueDraw(root)
     }
     c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,r.width,r.height);
