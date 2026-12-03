@@ -203,6 +203,13 @@
   try{if(window.CoreBridge&&typeof CoreBridge.getApkVersion==='function')installed=String(CoreBridge.getApkVersion()||'').trim()}catch(_){}
   if(!wrapPhone()){const timer=setInterval(()=>{if(wrapPhone())clearInterval(timer)},50);setTimeout(()=>clearInterval(timer),10000)}
   document.getElementById('menuBtn')?.addEventListener('click',()=>{check(true);syncNativeDownloadState()},true);
+  document.addEventListener('click',event=>{
+    const button=event.target?.closest?.('[data-core-apk-download], [data-server-apk-button]');
+    if(!button)return;
+    if(button.getAttribute('aria-disabled')==='true'){event.preventDefault();return}
+    event.preventDefault();
+    download(latest,false);
+  },true);
   window.addEventListener('focus',()=>{
     if(downloadState==='legacy-opening'||downloadState==='legacy-downloading')setDownloadState('legacy-ready');
     check(false);syncNativeDownloadState();
