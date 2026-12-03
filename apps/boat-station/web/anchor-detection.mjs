@@ -9,7 +9,7 @@ const PHONE_TO_BOW_M = 35 * 0.3048;
 const ALARM_MARGIN_M = 10 * 0.3048;
 
 function rad(value) { return value * Math.PI / 180; }
-function finite(value) { const n = Number(value); return Number.isFinite(n) ? n : null; }
+function finite(value) { if (value === null || value === undefined || value === '') return null; const n = Number(value); return Number.isFinite(n) ? n : null; }
 function distanceMeters(a, b) {
   const lat1 = finite(a?.lat), lon1 = finite(a?.lon), lat2 = finite(b?.lat), lon2 = finite(b?.lon);
   if ([lat1, lon1, lat2, lon2].some(v => v === null)) return null;
