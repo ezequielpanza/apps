@@ -15,6 +15,7 @@ if(localStorage.getItem('adventureStudioBundledProjectIdV1')==='monkey-island-2-
   localStorage.removeItem(STORAGE_KEYS.tree);localStorage.removeItem(STORAGE_KEYS.resources);localStorage.removeItem(STORAGE_KEYS.selection);localStorage.removeItem(STORAGE_KEYS.activeEditor);
   localStorage.removeItem('adventureStudioBundledProjectIdV1');localStorage.removeItem('adventureStudioBundledProjectRevisionV1');localStorage.setItem(PROJECT_NAME_KEY,'Untitled Project');
 }
+if(localStorage.getItem(LEGACY_DEMO_KEY)&&!localStorage.getItem('adventureStudioPreviousProjectV1'))localStorage.setItem('adventureStudioPreviousProjectV1',localStorage.getItem(LEGACY_DEMO_KEY));
 let tree=loadTree();
 let resources=loadResources();
 let selectedId=localStorage.getItem(STORAGE_KEYS.selection)||'games';
