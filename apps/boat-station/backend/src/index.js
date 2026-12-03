@@ -59,6 +59,16 @@ export class StationState {
       }
       if (request.method === 'GET') {
         const commands = (await this.state.storage.get('commands')) || [];
+        if (url.searchParams.get('consumer') === 'tts') {
+          const ttsCommands = [];
+          const remainingCommands = [];
+          for (const item of commands) {
+            if (item?.command === 'audio.tts.speak') ttsCommands.push(item);
+            else remainingCommands.push(item);
+          }
+          await this.state.storage.put('commands', remainingCommands);
+          return json({commands: ttsCommands});
+        }
         await this.state.storage.put('commands', []);
         return json({commands});
       }

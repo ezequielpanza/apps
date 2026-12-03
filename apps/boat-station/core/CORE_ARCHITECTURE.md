@@ -13,7 +13,7 @@ Boat Station has one application UI: `apps/boat-station/web/index.html` and the 
 ## Core responsibilities
 
 - Android permissions and hardware access.
-- The persistent foreground service owns server snapshot publishing and client polling for the APK; the PWA supplies and applies snapshot data.
+- The persistent foreground service owns server snapshot publishing, TTS command polling in server mode, and state polling in client mode for the APK; the PWA supplies and applies snapshot data.
 - GPS, phone status, motion/orientation and compass sensors.
 - BLE/BMS access and persistent native battery configuration.
 - Data-folder storage, backup ZIP and GPX import/export.

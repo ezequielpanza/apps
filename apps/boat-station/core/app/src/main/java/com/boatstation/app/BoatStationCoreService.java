@@ -30,6 +30,7 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.util.Log;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -704,8 +705,10 @@ public class BoatStationCoreService extends Service implements LocationListener 
                 Exception failure = null;
                 try {
                     String mode = getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_SYNC_MODE, "");
-                    if (MODE_SERVER.equals(mode)) publishStationState();
-                    else if (MODE_CLIENT.equals(mode)) pollRemoteStation();
+                    if (MODE_SERVER.equals(mode)) {
+                        publishStationState();
+                        pollServerTtsCommands();
+                    } else if (MODE_CLIENT.equals(mode)) pollRemoteStation();
                 } catch (Exception e) {
                     failure = e;
                 }
@@ -807,6 +810,34 @@ public class BoatStationCoreService extends Service implements LocationListener 
                 .put("snapshot", remoteSnapshot);
         String url = trimSlash(backend) + "/api/station/" + Uri.encode(stationId) + "/state";
         request(url, "POST", null, body.toString());
+    }
+
+    private void pollServerTtsCommands() throws Exception {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String stationId = prefs.getString(EXTRA_STATION_ID, "");
+        String token = prefs.getString(EXTRA_TOKEN, "");
+        String backend = prefs.getString(EXTRA_BACKEND, "");
+        if (stationId.isEmpty() || token.isEmpty() || backend.isEmpty()) return;
+
+        String url = trimSlash(backend) + "/api/station/" + Uri.encode(stationId)
+                + "/commands?consumer=tts";
+        JSONObject response = new JSONObject(request(url, "GET", token, null));
+        JSONArray commands = response.optJSONArray("commands");
+        if (commands == null) return;
+        for (int i = 0; i < commands.length(); i++) {
+            JSONObject command = commands.optJSONObject(i);
+            JSONObject payload = command == null ? null : command.optJSONObject("payload");
+            if (payload == null) continue;
+            String text = payload.optString("text",
+                    payload.optString("texto", payload.optString("message", ""))).trim();
+            if (!text.isEmpty()) speakRemoteMessage(text);
+        }
+    }
+
+    private void speakRemoteMessage(String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        Handler handler = syncHandler;
+        if (handler != null) handler.post(() -> speakAlarmText(text.trim()));
     }
 
     private void pollRemoteStation() throws Exception {
