@@ -1,6 +1,7 @@
 import{STORAGE_KEYS,TYPES,bucketFor,ensureGameResource,ensureResource,findNode,loadResources,loadTree,removeReferencesTo,saveProject}from'./project-model.js';
 import{createProjectTreeController}from'./project-tree.js';
 import{createRoomEditor}from'./room-editor.js';
+import{createRuntimePlayer}from'./runtime-player.js';
 import{createBackgroundEditor}from'./background-editor.js';
 import{createGameSettingsEditor}from'./game-settings-editor.js';
 import{roomBackgroundStore}from'./asset-store.js';
@@ -35,6 +36,7 @@ function showInspector(){els.inspectorEmpty.hidden=true;els.inspectorContent.hid
 function hideInspectorSections(){els.resourceSection.hidden=true;els.gameSettingsInspectorSection.hidden=true;els.roomPropertiesSection.hidden=true;els.backgroundInspectorSection.hidden=true;els.genericEditorSection.hidden=true;}
 
 async function renderWorkspace(){
+  runtimePlayer.updateAvailability();
   const active=findNode(tree,activeEditorId);
   if(!active){activeEditorId=null;els.empty.hidden=false;els.workspace.hidden=true;els.inspectorEmpty.hidden=false;els.inspectorContent.hidden=true;els.context.innerHTML=`<span class="dot"></span> ${escapeHtml(findNode(tree,selectedId)?.node.label||'Project')}`;save();return;}
   els.empty.hidden=true;els.workspace.hidden=false;hideAllEditors();showInspector();hideInspectorSections();
@@ -85,6 +87,8 @@ function createResource(node){ensureResource(resources,node);}
 
 const treeController=createProjectTreeController({treeElement:els.tree,menuElement:els.menu,getTree:()=>tree,getSelectedId:()=>selectedId,setSelectedId:id=>{selectedId=id;},save:()=>{save();renderWorkspace();},openEditor,openGameSectionEditor,openRoomSectionEditor,onCreateResource:createResource,onDeleteResource:deleteResourceTree,getRoomSectionCount,getRoomBackgrounds,onOpenBackground:openBackground});
 
+const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton')});
+document.getElementById('playButton').addEventListener('click',()=>runtimePlayer.open());
 const panelLimits={project:{min:170,max:420,key:STORAGE_KEYS.projectWidth,css:'--project-width'},inspector:{min:220,max:480,key:STORAGE_KEYS.inspectorWidth,css:'--inspector-width'}};
 function clamp(value,min,max){return Math.min(Math.max(value,min),max);}
 function restoreWidths(){Object.values(panelLimits).forEach(panel=>{const value=Number(localStorage.getItem(panel.key));if(Number.isFinite(value)&&value>0)document.documentElement.style.setProperty(panel.css,`${clamp(value,panel.min,panel.max)}px`);});}
