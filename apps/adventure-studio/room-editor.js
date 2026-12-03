@@ -7,6 +7,8 @@ export function createRoomEditor({els,getActiveNode,getActiveGameResource,getRes
   let editorZoom=100;
   let centerViewportPending=true;
   let dragState=null;
+  let drawingWalkArea=false;
+  let draftWalkPoints=[];
 
   const activeRoomContext=()=>{const node=getActiveNode();if(node?.itemType!=='room')return null;return{node,resource:ensureResource(getResources(),node),game:getActiveGameResource()};};
   const defaultBackground=room=>room?.backgrounds.find(bg=>bg.id===room.defaultBackgroundId)||room?.backgrounds[0]||null;
@@ -106,6 +108,8 @@ export function createRoomEditor({els,getActiveNode,getActiveGameResource,getRes
     els.roomBackgroundBounds.style.width=`${imageWidth}px`;
     els.roomBackgroundBounds.style.height=`${imageHeight}px`;
     els.roomBackgroundBoundsLabel.textContent=`Background ${bg.width} × ${bg.height}`;
+    els.roomWalkAreaLayer.setAttribute('viewBox',`0 0 ${view.width} ${view.height}`);
+    els.roomWalkAreaLayer.style.left=`${originX}px`;els.roomWalkAreaLayer.style.top=`${originY}px`;els.roomWalkAreaLayer.style.width=`${viewportWidth}px`;els.roomWalkAreaLayer.style.height=`${viewportHeight}px`;
 
     els.roomBackgroundImage.style.width='100%';
     els.roomBackgroundImage.style.height='100%';
@@ -137,6 +141,7 @@ export function createRoomEditor({els,getActiveNode,getActiveGameResource,getRes
     imageUrl=URL.createObjectURL(blob);
     els.roomBackgroundImage.src=imageUrl;
     layoutScene(bg,game);
+    renderWalkAreas(current.resource);
     els.roomCanvasEmpty.hidden=true;
     els.roomCanvasStage.hidden=false;
     if(centerViewportPending){centerViewportPending=false;scheduleViewportCenter();}
@@ -209,8 +214,22 @@ export function createRoomEditor({els,getActiveNode,getActiveGameResource,getRes
     save();render(state.current.resource);
   }
 
+
+  function renderWalkAreas(room){
+    const areas=Array.isArray(room?.walkAreas)?room.walkAreas:[];const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const shapes=areas.map((area,index)=>{const points=(area.points||[]).map(p=>`${Number(p.x)},${Number(p.y)}`).join(' ');if(!points)return'';return`<polygon points="${points}"/><text x="${area.points[0].x+14}" y="${area.points[0].y-12}">${esc(area.name||`Walk area ${index+1}`)}</text>`;}).join('');
+    const draft=draftWalkPoints.map(p=>`${p.x},${p.y}`).join(' ');const draftShape=draftWalkPoints.length?`<polyline class="walk-area-draft" points="${draft}"/>${draftWalkPoints.map(p=>`<circle class="walk-area-point" cx="${p.x}" cy="${p.y}" r="9"/>`).join('')}`:'';
+    els.roomWalkAreaLayer.innerHTML=shapes+draftShape;els.roomWalkAreaLayer.classList.toggle('drawing',drawingWalkArea);
+    els.walkAreaCount.textContent=`${areas.length} walk area${areas.length===1?'':'s'}`;
+  }
+  function beginWalkArea(){const current=activeRoomContext();if(!current||!defaultBackground(current.resource)){alert('Add a background before drawing a walk area.');return;}drawingWalkArea=true;draftWalkPoints=[];els.finishWalkAreaButton.hidden=false;els.cancelWalkAreaButton.hidden=false;els.drawWalkAreaButton.classList.add('active');renderWalkAreas(current.resource);}
+  function finishWalkArea(){const current=activeRoomContext();if(!current||draftWalkPoints.length<3){alert('Add at least three points to close a walk area.');return;}const name=prompt('Walk area name',`Walk area ${(current.resource.walkAreas||[]).length+1}`);if(name===null)return;current.resource.walkAreas??=[];current.resource.walkAreas.push({id:uid('walk-area'),name:name.trim()||`Walk area ${current.resource.walkAreas.length+1}`,points:draftWalkPoints});drawingWalkArea=false;draftWalkPoints=[];els.finishWalkAreaButton.hidden=true;els.cancelWalkAreaButton.hidden=true;els.drawWalkAreaButton.classList.remove('active');save();renderWalkAreas(current.resource);}
+  function cancelWalkArea(){drawingWalkArea=false;draftWalkPoints=[];els.finishWalkAreaButton.hidden=true;els.cancelWalkAreaButton.hidden=true;els.drawWalkAreaButton.classList.remove('active');const current=activeRoomContext();if(current)renderWalkAreas(current.resource);}
+  function addWalkPoint(event){if(!drawingWalkArea)return;const rect=els.roomWalkAreaLayer.getBoundingClientRect(),game=activeRoomContext()?.game,view=viewport(game);if(!rect.width||!rect.height)return;draftWalkPoints.push({x:trimNumber(clamp((event.clientX-rect.left)*view.width/rect.width,0,view.width)),y:trimNumber(clamp((event.clientY-rect.top)*view.height/rect.height,0,view.height))});const current=activeRoomContext();if(current)renderWalkAreas(current.resource);}
+
   function bind(){
     document.addEventListener('click',event=>{if(event.target.closest('.tree-room[data-node-id]'))centerViewportPending=true;},true);
+    els.drawWalkAreaButton.addEventListener('click',beginWalkArea);els.finishWalkAreaButton.addEventListener('click',finishWalkArea);els.cancelWalkAreaButton.addEventListener('click',cancelWalkArea);els.roomWalkAreaLayer.addEventListener('click',addWalkPoint);
     els.importBackgroundButton.addEventListener('click',()=>{delete els.backgroundFileInput.dataset.mode;els.backgroundFileInput.click();});
     els.emptyImportBackgroundButton.addEventListener('click',()=>{delete els.backgroundFileInput.dataset.mode;els.backgroundFileInput.click();});
     els.replaceBackgroundButton.addEventListener('click',()=>{els.backgroundFileInput.dataset.mode='replace';els.backgroundFileInput.click();});
