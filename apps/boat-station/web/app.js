@@ -199,7 +199,7 @@ function chargeCurvePoints(config){
 }
 let chargeCurveViewport=null,chargeCurveViewportBattery=null;
 function bindManualChargeGraph(host,points){
-  const owner=chargeEditorKind==='bank'?'bank':editingBatteryId;if(chargeCurveViewportBattery!==owner){chargeCurveViewport=null;chargeCurveViewportBattery=owner}
+  const owner=typeof chargeEditorKind!=='undefined'&&chargeEditorKind==='bank'?'bank':editingBatteryId;if(chargeCurveViewportBattery!==owner){chargeCurveViewport=null;chargeCurveViewportBattery=owner}
   if(!chargeCurveViewport){const lo=points[0][0],hi=points[points.length-1][0],pad=Math.max(.2,(hi-lo)*.1);chargeCurveViewport={min:lo-pad,max:hi+pad,minY:0,maxY:100}}
   host.innerHTML='<div class="full-label">Curva de correlación Ve → SOCe</div><canvas data-manual-charge-curve aria-label="Curva editable de voltaje estimado y SOC estimado" style="display:block;width:100%;height:220px;border:1px solid #254c63;border-radius:9px;background:#071a27;touch-action:none"></canvas><p class="subtle">Arrastrá un punto para moverlo · Tocá un punto para eliminarlo · Tocá una línea para agregar un punto · Pellizcá para ampliar</p>';
   const canvas=host.querySelector('canvas'),ctx=canvas.getContext('2d');let gesture=null,pinch=null,suppress=false;const touches=new Map();
