@@ -136,7 +136,7 @@ export function createGpsModule(requestRender){
     state.anchorControlPending=false;state.anchorControlMessage=result?.ok?'':result?.error||'No se pudo confirmar el cambio en el Core. Verificá la conexión y que esté actualizado.';requestRender('gps')
   }
   function beginAnchorSelection(){state.anchorSelection=true;requestRender('gps')}
-  function normalizeAutoSample(point){return{lat:Number(point.lat),lon:Number(point.lon),time:Number(point.time)||Date.now(),speedKts:Number.isFinite(Number(point.speedKts))?Number(point.speedKts):null,bearing:Number.isFinite(Number(point.bearing))?Number(point.bearing):null,accuracy:Number.isFinite(Number(point.accuracy))?Number(point.accuracy):null}}
+  function normalizeAutoSample(point){const optional=value=>value===null||value===undefined||value===''?null:Number.isFinite(Number(value))?Number(value):null;return{lat:Number(point.lat),lon:Number(point.lon),time:Number(point.time)||Date.now(),speedKts:optional(point.speedKts),bearing:optional(point.bearing),accuracy:optional(point.accuracy)}}
   function autoSampleList(){return state.anchorDetection.samples}
   function setAnchorAutoDetection(enabled){
     const next=!!enabled;
@@ -144,10 +144,10 @@ export function createGpsModule(requestRender){
       state.anchorDetection={...state.anchorDetection,enabled:next,status:next?'pending':'idle',message:next?'Esperando respuesta del servidor.':'',result:next?null:state.anchorDetection.result};
       requestRender('gps');try{window.BoatStationRemoteCommand?.send?.('gps.anchor.auto',{enabled:next})}catch{state.anchorDetection={...state.anchorDetection,status:'idle',message:'No se pudo enviar el comando al servidor.'};requestRender('gps')}return true;
     }
-    if(!next){state.anchorDetection={enabled:false,status:'idle',message:'',samples:[],result:null};persist('bs.gps.anchorAutoEnabled',false);requestRender('gps');return true}
+    if(!next){state.anchorDetection={enabled:false,status:'idle',message:'',samples:[],result:null};requestRender('gps');return true}
     const cutoff=Date.now()-24*60*60*1000,history=Array.isArray(state.historyRoute)?state.historyRoute:[];
     const seeded=history.filter(point=>Number(point.time)>=cutoff).map(point=>normalizeAutoSample({...point,speedKts:null,bearing:null,accuracy:10}));
-    state.anchorDetection={enabled:true,status:'searching',message:'Buscando la maniobra de fondeo.',samples:seeded,result:null};persist('bs.gps.anchorAutoEnabled',true);
+    state.anchorDetection={enabled:true,status:'searching',message:'Buscando la maniobra de fondeo.',samples:seeded,result:null};
     if(state.fix)appendAutoAnchorSample(state.fix);requestRender('gps');return true;
   }
   function toggleAutoAnchorDetection(){return setAnchorAutoDetection(!state.anchorDetection.enabled)}
