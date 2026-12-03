@@ -10,10 +10,10 @@ import {createNotificationsMenu} from './notifications.js';
 const cards=document.getElementById('cards');
 const menu=document.getElementById('menuSheet');
 const add=document.getElementById('addSheet');
-const ALL_MODULE_IDS=['gps','batteries','solar','batteryHistory','batteryStats','phone','seastate','seastateHistory'];
+const ALL_MODULE_IDS=['gps','batteries','solar','batteryHistory','socCalculation','batteryStats','phone','seastate','seastateHistory'];
 const readJson=(key,fallback)=>{try{const value=JSON.parse(localStorage.getItem(key)||'null');return value??fallback}catch{return fallback}};
 const savedOrder=readJson('bs.ui.order',readJson('bs.clean.order',null));
-function migratedOrder(value){if(!Array.isArray(value))return[...ALL_MODULE_IDS];const order=value.filter(id=>ALL_MODULE_IDS.includes(id)),migrationKey='bs.ui.independentModules.v1';if(localStorage.getItem(migrationKey)==='1')return order;const insertAfter=(after,ids)=>{let at=order.indexOf(after);if(at<0)return;for(const id of ids)if(!order.includes(id))order.splice(++at,0,id)};insertAfter('batteries',['batteryHistory','batteryStats']);insertAfter('seastate',['seastateHistory']);localStorage.setItem(migrationKey,'1');localStorage.setItem('bs.ui.order',JSON.stringify(order));return order}
+function migratedOrder(value){if(!Array.isArray(value))return[...ALL_MODULE_IDS];const order=value.filter(id=>ALL_MODULE_IDS.includes(id)),migrationKey='bs.ui.independentModules.v2';if(localStorage.getItem(migrationKey)==='1')return order;const insertAfter=(after,ids)=>{let at=order.indexOf(after);if(at<0)return;for(const id of ids)if(!order.includes(id))order.splice(++at,0,id)};insertAfter('batteries',['batteryHistory','batteryStats']);insertAfter('batteryHistory',['socCalculation']);insertAfter('seastate',['seastateHistory']);localStorage.setItem(migrationKey,'1');localStorage.setItem('bs.ui.order',JSON.stringify(order));return order}
 const ui={order:migratedOrder(savedOrder),collapsed:{}};
 if(!localStorage.getItem('bs.ui.solar.v1')){if(!ui.order.includes('solar'))ui.order.splice(Math.max(0,ui.order.indexOf('batteries')+1),0,'solar');localStorage.setItem('bs.ui.order',JSON.stringify(ui.order));localStorage.setItem('bs.ui.solar.v1','1')}
 const modules={};
@@ -38,13 +38,14 @@ function flushRenders(){
 }
 function scheduleRenderFlush(){if(renderTimer)return;const interval=document.hidden?HIDDEN_RENDER_MS:ACTIVE_RENDER_MS;const wait=Math.max(0,interval-(performance.now()-lastRenderAt));renderTimer=setTimeout(flushRenders,wait)}
 function requestRender(id){if(!modules[id])return;pendingRenders.add(id);scheduleRenderFlush()}
-function requestModuleGroup(id){if(id==='batteries'){for(const moduleId of ['batteries','batteryHistory','batteryStats'])requestRender(moduleId);return}if(id==='seastate'){for(const moduleId of ['seastate','seastateHistory'])requestRender(moduleId);return}requestRender(id)}
+function requestModuleGroup(id){if(id==='batteries'){for(const moduleId of ['batteries','batteryHistory','socCalculation','batteryStats'])requestRender(moduleId);return}if(id==='seastate'){for(const moduleId of ['seastate','seastateHistory'])requestRender(moduleId);return}requestRender(id)}
 function openBatteryManager(){renderBatteryManager();openSheet(batteryManager)}
 modules.gps=createGpsModule(requestRender);
 modules.solar=createSolarModule(requestRender);
 const batteriesCore=createBatteriesModule(requestModuleGroup,openBatteryManager);
 modules.batteries={...batteriesCore,pages:1,page:()=>batteriesCore.page(0)};
 modules.batteryHistory={id:'batteryHistory',name:'Histórico de carga',pages:1,summary:()=>batteriesCore.summary(),page:()=>batteriesCore.page(1),afterRender:root=>batteriesCore.afterRender(root),state:batteriesCore.state};
+modules.socCalculation={id:'socCalculation',name:'Cálculo de SOC',pages:1,summary:()=>'',page:()=>batteriesCore.socCalculationPage(),afterRender:root=>batteriesCore.afterRender(root),state:batteriesCore.state};
 modules.batteryStats={id:'batteryStats',name:'Campos de estadística',pages:1,summary:()=>batteriesCore.summary(),page:()=>batteriesCore.page(2),afterRender:root=>batteriesCore.afterRender(root),state:batteriesCore.state};
 modules.phone=createPhoneModule(requestRender);
 const seaStateCore=createSeaStateModule(requestModuleGroup);
