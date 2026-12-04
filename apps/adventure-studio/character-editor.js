@@ -37,7 +37,7 @@ export function createCharacterEditor({root,getResource,getActiveNode,save}){
     });
     for(const state of STATES)inputs[state].addEventListener('change',async()=>{
       const file=inputs[state].files?.[0],character=getResource();if(!file||!character)return;
-      if(!/^image\/(gif|png|webp|avif)$/.test(file.type)){alert('Elegí un archivo GIF, PNG o WebP.');inputs[state].value='';return;}
+      if(!/^image\/(gif|png|apng|webp|avif)$/.test(file.type)){alert('Elegí un archivo GIF, PNG o WebP.');inputs[state].value='';return;}
       normalize(character);
       const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);});
       character.animations[state]={name:file.name,type:file.type,dataUrl};
