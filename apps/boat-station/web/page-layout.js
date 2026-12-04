@@ -32,7 +32,11 @@ export function createPageLayoutEngine(cards){
   function hasVerticalClip(el){if(!(el instanceof HTMLElement)||el===document.body)return false;const style=getComputedStyle(el);if(style.display==='none'||style.visibility==='hidden'||isOutOfFlow(style))return false;if(el.tagName==='CANVAS'||el.tagName==='SVG'||isLeafTextElement(el))return false;if(!['hidden','clip','auto','scroll'].includes(style.overflowY))return false;return el.scrollHeight>el.clientHeight+FIT_EPSILON}
   function contentFits(content){const root=content.getBoundingClientRect(),top=root.top-FIT_EPSILON,bottom=root.bottom+FIT_EPSILON;if(content.scrollHeight>content.clientHeight+FIT_EPSILON)return false;for(const el of content.querySelectorAll('*')){const style=getComputedStyle(el);if(style.display==='none'||style.visibility==='hidden'||isOutOfFlow(style))continue;const rect=el.getBoundingClientRect();if(rect.width<=0&&rect.height<=0)continue;if(rect.top<top||rect.bottom>bottom||hasVerticalClip(el))return false}return true}
   function minimumContentHeight(content,force=false){
-    if(!content)return DEFAULT_MIN_CONTENT_HEIGHT;const pageEl=content.closest('.page');if(!pageEl)return DEFAULT_MIN_CONTENT_HEIGHT;const width=Math.round(content.getBoundingClientRect().width),cached=minimumCache.get(content);if(content.closest('.card')?.dataset?.id==='gps'){minimumCache.set(content,{width,height:GPS_MIN_CONTENT_HEIGHT});return GPS_MIN_CONTENT_HEIGHT}if(content.closest('.card')?.dataset?.id==='batteryHistory'){
+    if(!content)return DEFAULT_MIN_CONTENT_HEIGHT;const pageEl=content.closest('.page');if(!pageEl)return DEFAULT_MIN_CONTENT_HEIGHT;const width=Math.round(content.getBoundingClientRect().width),cached=minimumCache.get(content);if(content.closest('.card')?.dataset?.id==='gps'){minimumCache.set(content,{width,height:GPS_MIN_CONTENT_HEIGHT});return GPS_MIN_CONTENT_HEIGHT}if(content.closest('.card')?.dataset?.id==='socCalculation'){
+      const editor=content.querySelector('.soc-calculation-module'),panel=editor?.querySelector('.battery-history-soc-curve');
+      const measured=Math.max(content.scrollHeight||0,editor?.scrollHeight||0,panel?.scrollHeight||0,editor?.getBoundingClientRect().height||0,panel?.getBoundingClientRect().height||0);
+      const minimum=Math.max(DEFAULT_MIN_CONTENT_HEIGHT,Math.ceil(measured+4));minimumCache.set(content,{width,height:minimum});return minimum
+    }if(content.closest('.card')?.dataset?.id==='batteryHistory'){
       const history=content.querySelector('.battery-history-page'),chart=history?.querySelector('.battery-history-chart');
       if(history&&chart){
         const children=[...history.children].filter(el=>getComputedStyle(el).display!=='none'),style=getComputedStyle(history),gap=parseFloat(style.rowGap)||0;
@@ -62,6 +66,8 @@ export function createPageLayoutEngine(cards){
         let migrated=false;try{migrated=localStorage.getItem(compactKey)==='1'}catch{}
         if(!migrated){target=minimumContentHeight(content,true);try{localStorage.setItem(compactKey,'1')}catch{}}
         else target=saved;
+      }else if(id==='socCalculation'){
+        const needed=defaultContentHeight(content,true);target=Number.isFinite(saved)?Math.max(saved,needed):needed;
       }else if(id==='batteryHistory'){
         const compactKey=`${storageBase()}.batteryHistoryCompact.v1`;let migrated=false;
         try{migrated=localStorage.getItem(compactKey)==='1'}catch{}
@@ -71,7 +77,7 @@ export function createPageLayoutEngine(cards){
       if(!Number.isFinite(target))target=defaultContentHeight(content,true);
     }
     if(measure)target=Math.max(minimumContentHeight(content,true),Math.round(target));
-    else target=Math.max(DEFAULT_MIN_CONTENT_HEIGHT,Math.round(target));
+    else target=Math.max(id==='socCalculation'?minimumContentHeight(content):DEFAULT_MIN_CONTENT_HEIGHT,Math.round(target));
     pageEl.style.setProperty('--page-content-height',`${target}px`);
     const persistedTarget=Math.max(DEFAULT_MIN_CONTENT_HEIGHT,target-(Number(card.dataset.layoutTransientExpansion)||0));
     if(savedContentHeight(id,page)!==persistedTarget)saveContentHeight(id,page,persistedTarget);
