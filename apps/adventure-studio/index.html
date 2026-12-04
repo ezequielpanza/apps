@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="project-tree.css" />
   <link rel="stylesheet" href="room-editor.css" />
   <link rel="stylesheet" href="background-editor.css" />
+  <link rel="stylesheet" href="character-editor.css" />
   <link rel="stylesheet" href="game-settings-editor.css" />
   <link rel="stylesheet" href="runtime-player.css" />
 </head>
@@ -77,6 +78,21 @@
             </section>
           </div>
         </div>
+
+        <section class="character-editor" id="characterEditor" hidden aria-label="Character animations">
+          <div class="character-editor-inner">
+            <header class="character-editor-top">
+              <div><h2>Character animations</h2><p>Import separate animated files for the default states. GIF, animated PNG, and WebP are supported.</p></div>
+              <label class="character-mirror-control"><input id="characterMirrorHorizontal" type="checkbox" /> Espejar horizontalmente</label>
+            </header>
+            <div class="character-animation-grid">
+              <article class="character-animation-card"><h3>Stand</h3><div class="character-animation-stage"><img id="characterStandPreview" alt="Stand preview" hidden /><span class="character-animation-empty" id="characterStandEmpty">Sin archivo</span></div><label class="character-animation-file">Cargar Stand<input id="characterStandInput" type="file" accept="image/gif,image/png,image/webp,image/avif" /></label><div class="character-animation-name" id="characterStandName">Sin archivo</div></article>
+              <article class="character-animation-card"><h3>Walk</h3><div class="character-animation-stage"><img id="characterWalkPreview" alt="Walk preview" hidden /><span class="character-animation-empty" id="characterWalkEmpty">Sin archivo</span></div><label class="character-animation-file">Cargar Walk<input id="characterWalkInput" type="file" accept="image/gif,image/png,image/webp,image/avif" /></label><div class="character-animation-name" id="characterWalkName">Sin archivo</div></article>
+              <article class="character-animation-card"><h3>Talk</h3><div class="character-animation-stage"><img id="characterTalkPreview" alt="Talk preview" hidden /><span class="character-animation-empty" id="characterTalkEmpty">Sin archivo</span></div><label class="character-animation-file">Cargar Talk<input id="characterTalkInput" type="file" accept="image/gif,image/png,image/webp,image/avif" /></label><div class="character-animation-name" id="characterTalkName">Sin archivo</div></article>
+            </div>
+            <p class="character-editor-hint">El juego usa Stand al detenerse, Walk al moverse y Talk durante los diálogos. El espejo invierte la orientación de las animaciones en la escena.</p>
+          </div>
+        </section>
 
         <div class="room-editor" id="roomEditor" hidden>
           <div class="room-toolbar">
