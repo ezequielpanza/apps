@@ -1,7 +1,7 @@
 const STATES=['stand','walk','talk'];
 const LABELS={stand:'Stand',walk:'Walk',talk:'Talk'};
 
-export function createCharacterEditor({root,getResource,save}){
+export function createCharacterEditor({root,getResource,getActiveNode,save}){
   const mirror=root.querySelector('#characterMirrorHorizontal');
   const inputs=Object.fromEntries(STATES.map(state=>[state,root.querySelector(`#character${state[0].toUpperCase()+state.slice(1)}Input`)]));
   const previews=Object.fromEntries(STATES.map(state=>[state,root.querySelector(`#character${state[0].toUpperCase()+state.slice(1)}Preview`)]));
@@ -16,6 +16,7 @@ export function createCharacterEditor({root,getResource,save}){
   function render(character){
     if(!character)return;
     normalize(character);
+    if(getActiveNode()?.label==='Guybrush Threepwood')for(const state of STATES)if(!character.animations[state])character.animations[state]={name:`${LABELS[state]}.gif`,url:`/monkeyisland7/assets/animations/${state}.gif`};
     mirror.checked=character.mirrorHorizontal;
     root.classList.toggle('is-mirrored',character.mirrorHorizontal);
     for(const state of STATES){
