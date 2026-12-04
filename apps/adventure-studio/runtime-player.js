@@ -9,7 +9,8 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   const status=document.getElementById('runtimeStatus');
   const closeButton=document.getElementById('runtimeCloseButton');
   const areasToggle=document.getElementById('runtimeAreasToggle');
-  let context=null,blobUrl=null,position={x:0,y:0},target=null,lastFrame=0,frame=0,raf=0,showAreas=false;
+  const talkButton=document.getElementById('runtimeTalkButton');
+  let context=null,blobUrl=null,position={x:0,y:0},target=null,lastFrame=0,frame=0,raf=0,showAreas=false,facing=1,talkUntil=0;
 
   const characterSvg=`<svg viewBox="0 0 100 180" role="img" aria-label="Guybrush"><ellipse cx="51" cy="174" rx="31" ry="5" fill="#000" opacity=".28"/><path d="M24 112 19 161 34 164 45 125 59 164 76 161 69 110Z" fill="#70462f" stroke="#34251e" stroke-width="4"/><path d="m29 152-11 12 5 8 22 1 2-8-8-8Zm36 0-2 13 4 8 24-1 3-8-14-12Z" fill="#3f2d27"/><path d="M25 71Q50 59 75 72L80 120Q52 136 20 120Z" fill="#286486" stroke="#15384d" stroke-width="4"/><path d="m29 84 43 2-2 10-39 1Z" fill="#b58b45"/><path d="M40 65Q39 45 53 40 70 41 72 63L67 83 39 79Z" fill="#f0c39a" stroke="#724a39" stroke-width="3"/><path d="m65 57 20 5-18 7Z" fill="#e9b38b"/><path d="M40 51Q38 34 54 30 70 32 71 48L65 43 60 49 51 43 44 52Z" fill="#d3a34e"/><path d="M30 37Q43 14 73 24L93 34 75 38 65 33 54 39Z" fill="#292b32" stroke="#14161b" stroke-width="4"/><path d="M47 107 57 107 61 117 52 122 44 116Z" fill="#9c3428"/><path d="M45 70h4m12 0h4" stroke="#34251e" stroke-width="3" stroke-linecap="round"/></svg>`;
   actor.innerHTML=characterSvg;
@@ -27,7 +28,9 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
     const game=ensureGameResource(getResources(),gameId),room=ensureResource(getResources(),roomNode);
     const bg=room.backgrounds.find(b=>b.id===room.defaultBackgroundId)||room.backgrounds[0];
     const walkAreas=(room.walkAreas||[]).filter(a=>Array.isArray(a.points)&&a.points.length>=3);
-    return game&&bg&&walkAreas.length?{game,room,roomNode,bg,walkAreas}:null;
+    const placement=(room.characterPlacements||[]).find(item=>item.visible!==false&&game.characters?.[item.characterId]);
+    const character=placement?game.characters[placement.characterId]:Object.values(game.characters||{})[0]||null;
+    return game&&bg&&walkAreas.length?{game,room,roomNode,bg,walkAreas,character}:null;
   }
   function updateAvailability(){const ok=Boolean(activeContext());playButton.disabled=!ok;playButton.title=ok?'Play this room':'Add a background and at least one walk area to enable Play';}
   function sizeStage(width,height){stage.style.aspectRatio=`${width} / ${height}`;stage.style.setProperty('--game-width',width);stage.style.setProperty('--game-height',height);}
@@ -36,7 +39,8 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   function traversable(p){return context.walkAreas.some(a=>pointInPolygon(p,a.points));}
   function pathIsWalkable(a,b){const distance=Math.hypot(b.x-a.x,b.y-a.y),steps=Math.max(2,Math.ceil(distance/18));for(let i=0;i<=steps;i++){const t=i/steps;if(!traversable({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}))return false;}return true;}
   function findSpawn(w,h,areas){const preferred=context?.room.playerStart;if(preferred&&areas.some(a=>pointInPolygon(preferred,a.points)))return{x:preferred.x,y:preferred.y};let best=null;for(const a of areas){const xs=a.points.map(p=>p.x),ys=a.points.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);const cx=(minX+maxX)/2,cy=(minY+maxY)/2;for(let radius=0;radius<Math.max(w,h);radius+=24){for(let oy=-radius;oy<=radius;oy+=24)for(let ox=-radius;ox<=radius;ox+=24){const p={x:Math.max(minX,Math.min(maxX,cx+ox)),y:Math.max(minY,Math.min(maxY,cy+oy))};if(pointInPolygon(p,a.points)){best=p;break;}}if(best)break;}if(best)return best;}return{x:w/2,y:h*.8};}
-  function renderActor(){const {width,height}=context.game.settings;actor.style.left=`${position.x/width*100}%`;actor.style.top=`${position.y/height*100}%`;actor.classList.toggle('walking',Boolean(target));actor.classList.toggle('step',frame%2===1);}
+  function setActorAnimation(name){const value=context?.character?.animations?.[name],src=typeof value==='string'?value:value?.dataUrl||value?.url||'';if(src){if(actor.dataset.animation!==name){const image=document.createElement('img');image.alt='';image.draggable=false;image.src=src;actor.replaceChildren(image);actor.dataset.animation=name;}}else if(actor.dataset.animation!=='fallback'){actor.innerHTML=characterSvg;actor.dataset.animation='fallback';}actor.classList.toggle('walking',name==='walk');actor.classList.toggle('step',frame%2===1);const flip=(context?.character?.mirrorHorizontal?-1:1)*facing;actor.style.transform=`translate(-50%,-100%) scaleX(${flip})`;}
+  function renderActor(){const {width,height}=context.game.settings;actor.style.left=`${position.x/width*100}%`;actor.style.top=`${position.y/height*100}%`;setActorAnimation(target?'walk':performance.now()<talkUntil?'talk':'stand');}
   function renderAreas(){const {width,height}=context.game.settings;walkLayer.setAttribute('viewBox',`0 0 ${width} ${height}`);walkLayer.innerHTML=context.walkAreas.map(a=>`<polygon points="${a.points.map(p=>`${p.x},${p.y}`).join(' ')}"></polygon>`).join('');walkLayer.classList.toggle('show',showAreas);}
   function animate(now){if(!target){raf=0;return;}const dt=Math.min(.05,(now-lastFrame)/1000||0);lastFrame=now;const dx=target.x-position.x,dy=target.y-position.y,d=Math.hypot(dx,dy),step=260*dt;if(d<=step){position={...target};target=null;frame++;renderActor();status.textContent='Guybrush llegó.';raf=0;return;}position.x+=dx/d*step;position.y+=dy/d*step;frame++;renderActor();raf=requestAnimationFrame(animate);}
   async function open(){
@@ -45,13 +49,15 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
     const blob=await assets.get(context.bg.assetKey,context.bg.sourceUrl,context.bg.sourceEncoding,context.bg.type);if(!blob){status.textContent='No pude cargar el fondo de esta habitación.';return;}
     if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl=URL.createObjectURL(blob);bgImage.src=blobUrl;
     const scale=backgroundScale(context.bg,w,h);bgImage.style.left=`${(Number(context.bg.initialX)||0)/w*100}%`;bgImage.style.top=`${(Number(context.bg.initialY)||0)/h*100}%`;bgImage.style.width=`${Number(context.bg.width)*scale/w*100}%`;bgImage.style.height=`${Number(context.bg.height)*scale/h*100}%`;
-    position=findSpawn(w,h,context.walkAreas);target=null;showAreas=false;renderAreas();renderActor();status.textContent='Hacé clic en el piso para caminar.';overlay.hidden=false;document.body.classList.add('runtime-open');closeButton.focus();
+    position=findSpawn(w,h,context.walkAreas);target=null;facing=1;talkUntil=0;showAreas=false;renderAreas();renderActor();status.textContent='Hacé clic en el piso para caminar.';overlay.hidden=false;document.body.classList.add('runtime-open');closeButton.focus();
   }
   function close(){overlay.hidden=true;target=null;if(raf)cancelAnimationFrame(raf);raf=0;document.body.classList.remove('runtime-open');if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null;}}
-  function moveToEvent(event){if(event.target.closest('button'))return;const rect=stage.getBoundingClientRect(),w=Number(context.game.settings.width)||1920,h=Number(context.game.settings.height)||1080;const dest={x:(event.clientX-rect.left)/rect.width*w,y:(event.clientY-rect.top)/rect.height*h};if(!traversable(dest)||!pathIsWalkable(position,dest)){target=null;actor.classList.remove('walking');status.textContent='No llego ahí. Ese tramo queda fuera del camino.';return;}target=dest;lastFrame=performance.now();if(!raf)raf=requestAnimationFrame(animate);status.textContent='Caminando…';}
+  function moveToEvent(event){if(event.target.closest('button'))return;const rect=stage.getBoundingClientRect(),w=Number(context.game.settings.width)||1920,h=Number(context.game.settings.height)||1080;const dest={x:(event.clientX-rect.left)/rect.width*w,y:(event.clientY-rect.top)/rect.height*h};if(!traversable(dest)||!pathIsWalkable(position,dest)){target=null;talkUntil=0;renderActor();status.textContent='No llego ahí. Ese tramo queda fuera del camino.';return;}target=dest;facing=dest.x<position.x?-1:1;talkUntil=0;lastFrame=performance.now();renderActor();if(!raf)raf=requestAnimationFrame(animate);status.textContent='Caminando…';}
   stage.addEventListener('click',moveToEvent);
   closeButton.addEventListener('click',close);
   areasToggle.addEventListener('click',()=>{showAreas=!showAreas;renderAreas();areasToggle.setAttribute('aria-pressed',String(showAreas));});
-  window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!overlay.hidden)close();});
+  const talk=()=>{if(!context)return;target=null;talkUntil=performance.now()+1400;renderActor();status.textContent='Character is talking.';};
+  talkButton.addEventListener('click',talk);
+  window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!overlay.hidden)close();if(event.key.toLowerCase()==='t'&&!overlay.hidden)talk();});
   return{open,close,updateAvailability};
 }
