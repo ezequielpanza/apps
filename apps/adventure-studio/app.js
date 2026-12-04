@@ -3,6 +3,7 @@ import{createProjectTreeController}from'./project-tree.js';
 import{createRoomEditor}from'./room-editor.js';
 import{createRuntimePlayer}from'./runtime-player.js';
 import{createBackgroundEditor}from'./background-editor.js';
+import{createCharacterEditor}from'./character-editor.js';
 import{createGameSettingsEditor}from'./game-settings-editor.js';
 import{roomBackgroundStore}from'./asset-store.js';
 import{getCurrentProjectName}from'./bundled-project.js';
@@ -30,8 +31,9 @@ const getActiveGameResource=()=>{const node=getActiveNode();return node?.gameId?
 const roomEditor=createRoomEditor({els,getActiveNode,getActiveGameResource,getResources:()=>resources,save,renderWorkspace:()=>renderWorkspace(),assets:roomBackgroundStore});
 const backgroundEditor=createBackgroundEditor({els,getTree:()=>tree,getActiveSection:()=>{const node=getActiveNode();return node?.kind==='room-section'?node:null;},getResources:()=>resources,save,assets:roomBackgroundStore,renderWorkspace:()=>renderWorkspace(),renderTree:()=>treeController.render()});
 const gameSettingsEditor=createGameSettingsEditor({els,getGameResource:getActiveGameResource,save,renderWorkspace:()=>renderWorkspace()});
+const characterEditor=createCharacterEditor({root:document.getElementById('characterEditor'),getResource:()=>{const node=getActiveNode();return node?.kind==='item'&&node.itemType==='character'?ensureResource(resources,node):null;},save});
 
-function hideAllEditors(){els.placeholder.hidden=true;els.gameSettingsEditor.hidden=true;els.roomEditor.hidden=true;els.backgroundEditor.hidden=true;}
+function hideAllEditors(){els.placeholder.hidden=true;els.gameSettingsEditor.hidden=true;els.roomEditor.hidden=true;els.backgroundEditor.hidden=true;document.getElementById('characterEditor').hidden=true;}
 function showInspector(){els.inspectorEmpty.hidden=true;els.inspectorContent.hidden=false;}
 function hideInspectorSections(){els.resourceSection.hidden=true;els.gameSettingsInspectorSection.hidden=true;els.roomPropertiesSection.hidden=true;els.backgroundInspectorSection.hidden=true;els.genericEditorSection.hidden=true;}
 
@@ -60,7 +62,7 @@ async function renderWorkspace(){
   const type=TYPES[active.node.itemType],resource=ensureResource(resources,active.node);if(!type||!resource){activeEditorId=null;return renderWorkspace();}
   els.editorIcon.textContent=type.icon;els.editorKind.textContent=type.editor;els.editorTitle.textContent=active.node.label;els.context.innerHTML=`<span class="dot"></span> ${escapeHtml(type.editor)} / ${escapeHtml(active.node.label)}`;
   els.inspectorTitle.textContent=active.node.label;els.inspectorResourceIcon.textContent=type.icon;els.inspectorResourceType.textContent=type.label;els.inspectorResourceState.textContent='Active game resource';els.inspectorResourceId.value=active.node.id;els.inspectorResourceKind.value=active.node.itemType;els.resourceSection.hidden=false;
-  if(active.node.itemType==='room'){els.roomEditor.hidden=false;els.roomPropertiesSection.hidden=false;els.editorStatus.textContent=`${resource.backgrounds.length} background${resource.backgrounds.length===1?'':'s'}`;await roomEditor.render(resource);}else{els.placeholder.hidden=false;els.genericEditorSection.hidden=false;els.placeholderIcon.textContent=type.icon;els.placeholderTitle.textContent=type.editor;els.placeholderText.textContent=`${type.editor} is ready for its specialized tools.`;els.editorStatus.textContent='Editor shell';}
+  if(active.node.itemType==='room'){els.roomEditor.hidden=false;els.roomPropertiesSection.hidden=false;els.editorStatus.textContent=`${resource.backgrounds.length} background${resource.backgrounds.length===1?'':'s'}`;await roomEditor.render(resource);}else if(active.node.itemType==='character'){document.getElementById('characterEditor').hidden=false;characterEditor.render(resource);els.editorStatus.textContent='Stand · Walk · Talk';}else{els.placeholder.hidden=false;els.genericEditorSection.hidden=false;els.placeholderIcon.textContent=type.icon;els.placeholderTitle.textContent=type.editor;els.placeholderText.textContent=`${type.editor} is ready for its specialized tools.`;els.editorStatus.textContent='Editor shell';}
   save();
 }
 
@@ -120,4 +122,4 @@ document.getElementById('saveProjectButton').addEventListener('click',()=>savePr
 document.getElementById('restoreProjectButton').addEventListener('click',()=>{const old=JSON.parse(localStorage.getItem('adventureStudioPreviousProjectV1')||'null');if(!old)return;tree=JSON.parse(old.tree||'[]');resources=JSON.parse(old.resources||'{"games":{}}');selectedId='games';activeEditorId=null;setProjectName(old.name);save();treeController.render();renderWorkspace();});
 document.getElementById('restoreProjectButton').hidden=!localStorage.getItem('adventureStudioPreviousProjectV1');
 projectFileInput.addEventListener('change',()=>{const file=projectFileInput.files?.[0];projectFileInput.value='';if(file)openProjectFile(file).catch(error=>alert('Could not open project: '+error.message));});
-restoreWidths();gameSettingsEditor.bind();roomEditor.bind();backgroundEditor.bind();treeController.bind();treeController.render();renderWorkspace();setupResizer('leftResizer','project');setupResizer('rightResizer','inspector');
+restoreWidths();gameSettingsEditor.bind();characterEditor.bind();roomEditor.bind();backgroundEditor.bind();treeController.bind();treeController.render();renderWorkspace();setupResizer('leftResizer','project');setupResizer('rightResizer','inspector');
