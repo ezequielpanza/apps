@@ -31,7 +31,7 @@ const getActiveGameResource=()=>{const node=getActiveNode();return node?.gameId?
 const roomEditor=createRoomEditor({els,getActiveNode,getActiveGameResource,getResources:()=>resources,save,renderWorkspace:()=>renderWorkspace(),assets:roomBackgroundStore});
 const backgroundEditor=createBackgroundEditor({els,getTree:()=>tree,getActiveSection:()=>{const node=getActiveNode();return node?.kind==='room-section'?node:null;},getResources:()=>resources,save,assets:roomBackgroundStore,renderWorkspace:()=>renderWorkspace(),renderTree:()=>treeController.render()});
 const gameSettingsEditor=createGameSettingsEditor({els,getGameResource:getActiveGameResource,save,renderWorkspace:()=>renderWorkspace()});
-const characterEditor=createCharacterEditor({root:document.getElementById('characterEditor'),getResource:()=>{const node=getActiveNode();return node?.kind==='item'&&node.itemType==='character'?ensureResource(resources,node):null;},save});
+const characterEditor=createCharacterEditor({root:document.getElementById('characterEditor'),getActiveNode,getResource:()=>{const node=getActiveNode();return node?.kind==='item'&&node.itemType==='character'?ensureResource(resources,node):null;},save});
 
 function hideAllEditors(){els.placeholder.hidden=true;els.gameSettingsEditor.hidden=true;els.roomEditor.hidden=true;els.backgroundEditor.hidden=true;document.getElementById('characterEditor').hidden=true;}
 function showInspector(){els.inspectorEmpty.hidden=true;els.inspectorContent.hidden=false;}
