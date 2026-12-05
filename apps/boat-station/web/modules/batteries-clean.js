@@ -1080,7 +1080,7 @@ export function createBatteriesModule(requestRender,openManager){
           let part=record.batteries.find(item=>String(item.id||item.name||'')===batteryId||String(item.name||'')===requestedId);
           if(!part){part={id:batteryId,name:batteryName};record.batteries.push(part)}
           part.fieldEstimates=part.fieldEstimates&&typeof part.fieldEstimates==='object'?part.fieldEstimates:{};
-          for(const [key,item] of Object.entries(battery.campos)){part[key]=item.value;part.fieldEstimates[key]={estimated:item.estimated,batchId,description,updatedAt:Date.now()};fieldCount++;if(item.estimated){record.estimated=true;if(!record.estimateBatchId)record.estimateBatchId=batchId;if(!record.estimateDescription)record.estimateDescription=description}}
+          for(const [key,item] of Object.entries(battery.campos)){part[key]=item.value;part.fieldEstimates[key]={estimated:item.estimated,batchId,description,updatedAt:Date.now()};record.fieldEstimates['batteries.'+encodeURIComponent(batteryId)+'.'+key]=part.fieldEstimates[key];fieldCount++;if(item.estimated){record.estimated=true;if(!record.estimateBatchId)record.estimateBatchId=batchId;if(!record.estimateDescription)record.estimateDescription=description}}
         }
         if(newTime!==time)record.time=newTime;
       }
