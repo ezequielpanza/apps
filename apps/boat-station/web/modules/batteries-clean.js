@@ -74,10 +74,10 @@ export function createBatteriesModule(requestRender,openManager){
     return{chargeAh,dischargeAh,storedAh:chargeAh*CHARGE_EFFICIENCY-dischargeAh};
   }
   function estimateMarker(row,path,part=null){
-    return part?.fieldEstimates?.[path]??row?.fieldEstimates?.[path]??(row?.estimated?{estimated:true,batchId:row.estimateBatchId,description:row.estimateDescription}:null)
+    const field=String(path).split('.').at(-1);return part?.fieldEstimates?.[field]??row?.fieldEstimates?.[path]??(row?.estimated?{estimated:true,batchId:row.estimateBatchId,description:row.estimateDescription}:null)
   }
   function markDerivedEstimate(row,path,part=null){
-    const source=estimateMarker(row,path.startsWith('batteries.')?path.split('.').slice(-1)[0]:path,part);
+    const source=estimateMarker(row,path,part);
     const marker={estimated:true,batchId:source?.batchId||row.estimateBatchId||('derived-'+row.time),description:source?.description||row.estimateDescription||'Derivado de corriente estimada',derived:true};
     row.fieldEstimates=row.fieldEstimates&&typeof row.fieldEstimates==='object'?row.fieldEstimates:{};
     row.fieldEstimates[path]=marker;row.estimated=true;row.estimateBatchId=row.estimateBatchId||marker.batchId;row.estimateDescription=row.estimateDescription||marker.description;
