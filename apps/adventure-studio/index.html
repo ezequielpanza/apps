@@ -23,7 +23,7 @@
         <button class="icon-button" aria-label="Menú">☰</button>
         <div class="brand-mark"><img src="assets/adventure-studio-logo.svg" alt="" aria-hidden="true" /></div>
         <div class="project-title-wrap">
-          <div class="project-title">Adventure Studio · v0.21.0</div>
+          <div class="project-title">Adventure Studio · v0.22.0</div>
           <div class="project-subtitle" id="projectSubtitle">Untitled Project</div>
         </div>
       </div>
@@ -98,7 +98,7 @@
           <div class="room-toolbar">
             <button class="room-tool active">↖ Select</button>
             <button class="room-tool">✋ Pan</button>
-            <button class="room-tool" id="drawWalkAreaButton" title="Draw a polygon the character can walk on">＋ Walk Area</button><button class="room-tool primary" id="finishWalkAreaButton" hidden>Finish area</button><button class="room-tool" id="cancelWalkAreaButton" hidden>Cancel</button><span class="walk-area-count" id="walkAreaCount">0 walk areas</span><div class="room-guide-toggles">
+            <button class="room-tool" id="drawWalkAreaButton" title="Draw a polygon the character can walk on">＋ Walk Area</button><button class="room-tool" id="drawActionZoneButton" title="Draw a clickable object or room exit">＋ Action Zone</button><button class="room-tool primary" id="finishWalkAreaButton" hidden>Finish area</button><button class="room-tool primary" id="finishActionZoneButton" hidden>Finish zone</button><button class="room-tool" id="cancelWalkAreaButton" hidden>Cancel</button><button class="room-tool" id="cancelActionZoneButton" hidden>Cancel zone</button><span class="walk-area-count" id="walkAreaCount">0 walk areas</span><span class="walk-area-count" id="actionZoneCount">0 action zones</span><div class="room-guide-toggles">
               <label class="room-guide-toggle"><input id="showViewportToggle" type="checkbox" checked /> Viewport</label>
               <label class="room-guide-toggle"><input id="showImageBoundsToggle" type="checkbox" checked /> Image Bounds</label>
             </div>
@@ -162,6 +162,18 @@
           <p class="property-help" id="roomTransformHelp">Background transform in game coordinates.</p>
           <button class="inspector-action" id="replaceBackgroundButton">Replace default</button>
           <button class="inspector-action danger" id="removeBackgroundButton">Remove default</button>
+          <div class="property-heading">Character depth</div>
+          <label class="background-inspector-check"><input id="roomDepthScalingEnabled" type="checkbox" /> Scale by depth (top = far, bottom = near)</label>
+          <label>Far scale (%)<input id="roomFarScaleInput" type="number" min="10" max="300" step="1" /></label>
+          <label>Near scale (%)<input id="roomNearScaleInput" type="number" min="10" max="300" step="1" /></label>
+          <p class="property-help">The vertical limits come from this Room's walk areas.</p>
+          <div class="property-heading">Room action zone</div>
+          <label>Action zone<select id="roomActionZoneSelect"></select></label>
+          <label>Object / exit name<input id="roomActionZoneName" /></label>
+          <label>Activation<select id="roomActionZoneTrigger"><option value="click">When clicked</option><option value="enter">When Guybrush enters</option></select></label>
+          <label>When clicked<select id="roomActionZoneClickBehavior"><option value="walk-to">Walk to it, then activate</option><option value="instant">Activate immediately</option></select></label>
+          <label>Go to Room<select id="roomActionZoneTargetRoom"></select></label>
+          <button class="inspector-action danger" id="deleteRoomActionZoneButton">Delete action zone</button>
         </div>
         <div class="property-section" id="backgroundInspectorSection" hidden><div class="property-heading">Background State</div><label>Name<input id="backgroundNameInput" /></label><label>Size<input id="backgroundDimensions" readonly /></label><label class="background-inspector-check"><input id="backgroundDefaultCheck" type="checkbox" /> Default background</label><button class="inspector-action background-delete" id="deleteBackgroundStateButton">Delete background</button></div>
         <div class="property-section muted-section" id="genericEditorSection"><div class="property-heading">Editor</div><p>Detailed properties will be added with each specialized editor.</p></div>
@@ -170,8 +182,8 @@
   </div>
 
   <div class="runtime-overlay" id="runtimeOverlay" hidden>
-    <header class="runtime-toolbar"><div><strong>Play</strong><span id="runtimeStatus">Preparando habitación…</span></div><div class="runtime-actions"><button id="runtimeAreasToggle" aria-pressed="false">Show walk areas</button><button id="runtimeTalkButton">Talk</button><button id="runtimeCloseButton" class="runtime-exit">Back to Editor</button></div></header>
-    <main class="runtime-stage-wrap"><div class="runtime-stage" id="runtimeStage"><img id="runtimeBackground" alt="" draggable="false" /><svg id="runtimeWalkLayer" class="runtime-walk-layer" aria-hidden="true"></svg><div id="runtimeActor" class="runtime-actor"></div></div></main>
+    <header class="runtime-toolbar"><div><strong>Play</strong><span id="runtimeStatus">Preparando habitación…</span></div><div class="runtime-actions"><button id="runtimeAreasToggle" aria-pressed="false">Show walk areas</button><button id="runtimeActionZonesToggle" aria-pressed="false">Show action zones</button><button id="runtimeTalkButton">Talk</button><button id="runtimeCloseButton" class="runtime-exit">Back to Editor</button></div></header>
+    <main class="runtime-stage-wrap"><div class="runtime-stage" id="runtimeStage"><img id="runtimeBackground" alt="" draggable="false" /><svg id="runtimeWalkLayer" class="runtime-walk-layer" aria-hidden="true"></svg><svg id="runtimeActionLayer" class="runtime-interaction-layer" aria-hidden="true"></svg><div id="runtimeActor" class="runtime-actor"></div></div></main>
     <footer class="runtime-hint">Click inside a walk area to move · Esc returns to the editor</footer>
   </div>
   <input id="projectFileInput" type="file" accept="application/json,.json" hidden />

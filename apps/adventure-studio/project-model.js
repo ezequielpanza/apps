@@ -183,10 +183,17 @@ export function ensureResource(resources,node){
   if(node.itemType==='game')return ensureGameResource(resources,node.id);
   const game=ensureGameResource(resources,node.gameId);if(!game)return null;
   const bucket=bucketFor(node.itemType);if(!bucket)return null;
-  if(!game[bucket][node.id])game[bucket][node.id]=node.itemType==='room'?{id:node.id,type:'room',backgrounds:[],defaultBackgroundId:null}:node.itemType==='character'?{id:node.id,type:'character',animations:{stand:null,walk:null,talk:null},mirrorHorizontal:false}:{id:node.id,type:node.itemType};
+  if(!game[bucket][node.id])game[bucket][node.id]=node.itemType==='room'?{id:node.id,type:'room',backgrounds:[],defaultBackgroundId:null,actionZones:[],depthScaling:{enabled:true,farScale:.55,nearScale:1.2}}:node.itemType==='character'?{id:node.id,type:'character',animations:{stand:null,walk:null,talk:null},mirrorHorizontal:false}:{id:node.id,type:node.itemType};
   const resource=game[bucket][node.id];
   if(node.itemType==='character'){resource.animations=resource.animations&&typeof resource.animations==='object'?resource.animations:{};for(const state of ['stand','walk','talk'])if(!(state in resource.animations))resource.animations[state]=null;resource.mirrorHorizontal=Boolean(resource.mirrorHorizontal);}
   if(node.itemType==='room'){
+    resource.actionZones=Array.isArray(resource.actionZones)?resource.actionZones:[];
+    resource.connectedRoomId=typeof resource.connectedRoomId==='string'?resource.connectedRoomId:'';
+    if(!resource.depthScaling||typeof resource.depthScaling!=='object'){
+      const ys=(resource.walkAreas||[]).flatMap(area=>(area.points||[]).map(point=>Number(point.y))).filter(Number.isFinite),range=ys.length?Math.max(...ys)-Math.min(...ys):0;
+      resource.depthScaling={enabled:!ys.length||range>320,farScale:.55,nearScale:1.2};
+    }
+    const depth=resource.depthScaling,far=Number(depth.farScale),near=Number(depth.nearScale);depth.enabled=Boolean(depth.enabled);depth.farScale=Number.isFinite(far)?Math.max(.1,Math.min(3,far)):.55;depth.nearScale=Number.isFinite(near)?Math.max(.1,Math.min(3,near)):1.2;
     resource.backgrounds=Array.isArray(resource.backgrounds)?resource.backgrounds:[];
     if(resource.background&&resource.backgrounds.length===0){
       const legacyId=`${node.id}:background:default`;
