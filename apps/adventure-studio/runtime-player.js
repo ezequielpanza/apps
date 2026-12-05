@@ -57,8 +57,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   function close(){overlay.hidden=true;target=null;pendingActionZoneId=null;if(raf)cancelAnimationFrame(raf);raf=0;document.body.classList.remove('runtime-open');if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null;}}
   function moveToEvent(event){if(event.target.closest('button'))return;const hit=event.target.closest('[data-action-zone-id]');if(hit){const zone=context.actionZones.find(item=>item.id===hit.dataset.actionZoneId);if(zone){event.stopPropagation();clickAction(zone,event);}return;}const rect=stage.getBoundingClientRect(),w=Number(context.game.settings.width)||1920,h=Number(context.game.settings.height)||1080;moveToPoint({x:(event.clientX-rect.left)/rect.width*w,y:(event.clientY-rect.top)/rect.height*h});}
 
-  function close(){overlay.hidden=true;target=null;if(raf)cancelAnimationFrame(raf);raf=0;document.body.classList.remove('runtime-open');if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null;}}
-  function moveToEvent(event){if(event.target.closest('button'))return;const rect=stage.getBoundingClientRect(),w=Number(context.game.settings.width)||1920,h=Number(context.game.settings.height)||1080;const dest={x:(event.clientX-rect.left)/rect.width*w,y:(event.clientY-rect.top)/rect.height*h};if(!traversable(dest)||!pathIsWalkable(position,dest)){target=null;talkUntil=0;renderActor();status.textContent='No llego ahí. Ese tramo queda fuera del camino.';return;}target=dest;facing=dest.x<position.x?-1:1;talkUntil=0;lastFrame=performance.now();renderActor();if(!raf)raf=requestAnimationFrame(animate);status.textContent='Caminando…';}
+
   stage.addEventListener('click',moveToEvent);
   closeButton.addEventListener('click',close);
   areasToggle.addEventListener('click',()=>{showAreas=!showAreas;renderAreas();areasToggle.setAttribute('aria-pressed',String(showAreas));});
