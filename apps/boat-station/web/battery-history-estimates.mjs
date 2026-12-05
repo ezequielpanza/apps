@@ -16,7 +16,7 @@ export function estimatedRows(history, batchId, description, intervals) {
     for(let n=0;n<count;n++){
       const a=start+duration*n/count,b=start+duration*(n+1)/count,u0=Math.max(0,Math.min(1,(a-left.time)/(right.time-left.time))),u1=Math.max(0,Math.min(1,(b-left.time)/(right.time-left.time)));
       const delta=right.current-left.current,avg=left.current+delta*(primitive(u1)-primitive(u0))/(u1-u0),ah=avg*(b-a)/3600000,chargeAh=Math.max(0,ah),dischargeAh=Math.max(0,-ah);
-      result.push({time:Math.round(b-1),current:avg,currentLast:avg,voltage:null,soc:null,batteries:[],chargeAh,dischargeAh,storedAh:chargeAh*.99-dischargeAh,estimated:true,estimateBatchId:batchId,estimateDescription:description});
+      result.push({time:Math.round(b-1),current:avg,currentLast:avg,voltage:null,soc:null,batteries:[],chargeAh,dischargeAh,storedAh:chargeAh*.99-dischargeAh,estimated:true,estimateBatchId:batchId,estimateDescription:description,fieldEstimates:Object.fromEntries(['current','currentLast','chargeAh','dischargeAh','storedAh'].map(field=>[field,{estimated:true,batchId,description}]))});
     }
     previousEnd=end;
   }
