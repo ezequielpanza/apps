@@ -1,10 +1,14 @@
-const CACHE="monkey-island-7-v8";
+const CACHE="monkey-island-7-v9";
 const CORE=["./","./index.html","./monkeyisland7.asproject.json","./app.webmanifest","./icons/mi7-icon-192.png","./icons/mi7-icon-512.png","./icons/mi7-icon-maskable-512.png","./assets/concept-art/guybrush-threepwood.webp","./assets/animations/stand.gif","./assets/animations/walk.gif","./assets/animations/talk.gif","../runtime-player.js","../project-model.js","../runtime-player.css"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener("fetch",event=>{
  const request=event.request;
  if(request.method!=="GET"||new URL(request.url).origin!==self.location.origin)return;
+ if(new URL(request.url).pathname.endsWith("/monkeyisland7.asproject.json")){
+  event.respondWith(fetch(request,{cache:"no-store"}).then(response=>{if(response.ok)caches.open(CACHE).then(cache=>cache.put(request,response.clone()));return response;}).catch(()=>caches.match(request)));
+  return;
+ }
  if(request.mode==="navigate"){
   event.respondWith(fetch(request).then(response=>{const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(request,copy));return response;}).catch(()=>caches.match(request).then(hit=>hit||caches.match("./index.html"))));
   return;
