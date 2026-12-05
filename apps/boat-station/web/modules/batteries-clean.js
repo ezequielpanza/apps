@@ -73,13 +73,23 @@ export function createBatteriesModule(requestRender,openManager){
     else{const fraction=-before/(after-before);dischargeAh=.5*-before*hours*fraction;chargeAh=.5*after*hours*(1-fraction)}
     return{chargeAh,dischargeAh,storedAh:chargeAh*CHARGE_EFFICIENCY-dischargeAh};
   }
+  function estimateMarker(row,path,part=null){
+    return part?.fieldEstimates?.[path]??row?.fieldEstimates?.[path]??(row?.estimated?{estimated:true,batchId:row.estimateBatchId,description:row.estimateDescription}:null)
+  }
+  function markDerivedEstimate(row,path,part=null){
+    const source=estimateMarker(row,path.startsWith('batteries.')?path.split('.').slice(-1)[0]:path,part);
+    const marker={estimated:true,batchId:source?.batchId||row.estimateBatchId||('derived-'+row.time),description:source?.description||row.estimateDescription||'Derivado de corriente estimada',derived:true};
+    row.fieldEstimates=row.fieldEstimates&&typeof row.fieldEstimates==='object'?row.fieldEstimates:{};
+    row.fieldEstimates[path]=marker;row.estimated=true;row.estimateBatchId=row.estimateBatchId||marker.batchId;row.estimateDescription=row.estimateDescription||marker.description;
+    if(part){part.fieldEstimates=part.fieldEstimates&&typeof part.fieldEstimates==='object'?part.fieldEstimates:{};const field=path.split('.').slice(-1)[0];part.fieldEstimates[field]=marker}
+  }
   function ensureHistoryAh(points=state.history){
     const ordered=points.slice().sort((a,b)=>Number(a.time)-Number(b.time));
     for(let i=1;i<ordered.length;i++){
       const before=ordered[i-1],after=ordered[i],dt=Number(after.time)-Number(before.time);if(dt<=0||dt>MAX_AH_GAP_MS)continue;
-      if(num(after.storedAh)===null){const integrated=integrateCurrentPair(num(before.currentLast??before.current),num(after.currentLast??after.current),dt);if(integrated)Object.assign(after,integrated)}
+      if(num(after.storedAh)===null){const integrated=integrateCurrentPair(num(before.currentLast??before.current),num(after.currentLast??after.current),dt);if(integrated){Object.assign(after,integrated);if(estimateMarker(before,'current')?.estimated||estimateMarker(before,'currentLast')?.estimated||estimateMarker(after,'current')?.estimated||estimateMarker(after,'currentLast')?.estimated)for(const field of ['chargeAh','dischargeAh','storedAh'])markDerivedEstimate(after,field)}}
       const previous=new Map((before.batteries||[]).map(p=>[String(p.id||p.name||'battery'),p]));
-      for(const part of after.batteries||[]){if(num(part.storedAh)!==null)continue;const prior=previous.get(String(part.id||part.name||'battery')),integrated=prior&&integrateCurrentPair(num(prior.currentLast??prior.current),num(part.currentLast??part.current),dt);if(integrated)Object.assign(part,integrated)}
+      for(const part of after.batteries||[]){if(num(part.storedAh)!==null)continue;const id=String(part.id||part.name||'battery'),prior=previous.get(id),integrated=prior&&integrateCurrentPair(num(prior.currentLast??prior.current),num(part.currentLast??part.current),dt);if(integrated){Object.assign(part,integrated);const estimated=['current','currentLast'].some(field=>estimateMarker(before,'batteries.'+encodeURIComponent(id)+'.'+field,prior)?.estimated||estimateMarker(after,'batteries.'+encodeURIComponent(id)+'.'+field,part)?.estimated);if(estimated)for(const field of ['chargeAh','dischargeAh','storedAh'])markDerivedEstimate(after,'batteries.'+encodeURIComponent(id)+'.'+field,part)}}
     }
   }
   function compactHistory(){
