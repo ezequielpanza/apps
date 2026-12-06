@@ -92,7 +92,7 @@ function createResource(node){ensureResource(resources,node);}
 
 const treeController=createProjectTreeController({treeElement:els.tree,menuElement:els.menu,getTree:()=>tree,getSelectedId:()=>selectedId,setSelectedId:id=>{selectedId=id;},save:()=>{save();renderWorkspace();},openEditor,openGameSectionEditor,openRoomSectionEditor,onCreateResource:createResource,onDeleteResource:deleteResourceTree,getRoomSectionCount,getRoomBackgrounds,onOpenBackground:openBackground});
 
-const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:()=>save()});
+const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId,walkAreas})=>{save();localStorage.setItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId,JSON.stringify(walkAreas));}});
 document.getElementById('playButton').addEventListener('click',()=>runtimePlayer.open());
 const panelLimits={project:{min:170,max:420,key:STORAGE_KEYS.projectWidth,css:'--project-width'},inspector:{min:220,max:480,key:STORAGE_KEYS.inspectorWidth,css:'--inspector-width'}};
 function clamp(value,min,max){return Math.min(Math.max(value,min),max);}
