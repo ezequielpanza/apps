@@ -101,7 +101,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   window.addEventListener('resize',resizeRuntime,{passive:true});if(window.visualViewport)window.visualViewport.addEventListener('resize',resizeRuntime,{passive:true});
   menuButton.addEventListener('click',toggleMenu);
   resumeButton.addEventListener('click',()=>setMenuOpen(false));
-  liveToggle.addEventListener('change',()=>setLiveMode(liveToggle.checked));
+  liveToggle.addEventListener('change',()=>{setLiveMode(liveToggle.checked);if(liveToggle.checked)setMenuOpen(false);});
   closeButton.addEventListener('click',close);
   areasToggle.addEventListener('click',beginWalkAreaEdit);
   walkSaveButton.addEventListener('click',saveWalkAreaEdit);
