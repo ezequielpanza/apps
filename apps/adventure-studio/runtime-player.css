@@ -10,3 +10,5 @@ body.runtime-open{overflow:hidden}.runtime-overlay{position:fixed;inset:0;z-inde
 .runtime-stage-wrap{display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-start}.runtime-stage{flex:0 0 auto}
 
 .runtime-stage.floor-editing .runtime-interaction-layer polygon{pointer-events:none}
+
+.runtime-hotspot-editor{display:flex;flex-direction:column;gap:5px}.runtime-hotspot-edit-actions{display:flex;gap:5px}.runtime-hotspot-edit-actions[hidden]{display:none}.runtime-hotspot-edit-actions button{flex:1 1 0;min-width:0}.runtime-hotspot-node{fill:#ffbf47;stroke:#fff0c2;stroke-width:2;vector-effect:non-scaling-stroke;filter:drop-shadow(0 1px 3px #000b);pointer-events:all;cursor:grab}.runtime-hotspot-node:active{cursor:grabbing}
