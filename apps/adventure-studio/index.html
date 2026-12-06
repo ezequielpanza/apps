@@ -182,13 +182,13 @@
   </div>
 
   <div class="runtime-overlay" id="runtimeOverlay" hidden>
-    <header class="runtime-toolbar"><div><strong>Modo Live</strong><span id="runtimeStatus">Preparando habitación…</span></div><div class="runtime-actions"><button id="runtimeAreasToggle" aria-pressed="false">Edit walk area</button><button id="runtimeActionZonesToggle" aria-pressed="false">Show action zones</button><button id="runtimeTalkButton">Talk</button><button id="runtimeCloseButton" class="runtime-exit">Back to Editor</button></div></header>
+    <header class="runtime-toolbar"><div><strong>Modo Live</strong><span id="runtimeStatus">Preparando habitación…</span></div><div class="runtime-actions"><div class="runtime-floor-editor"><button id="runtimeAreasToggle" aria-pressed="false">Editar piso</button><div class="runtime-floor-edit-actions" id="runtimeWalkEditActions" hidden><button id="runtimeWalkSaveButton">Guardar</button><button id="runtimeWalkCancelButton">Cancelar</button></div></div><button id="runtimeActionZonesToggle" aria-pressed="false">Show action zones</button><button id="runtimeTalkButton">Talk</button><button id="runtimeCloseButton" class="runtime-exit">Back to Editor</button></div></header>
     <main class="runtime-stage-wrap"><div class="runtime-stage" id="runtimeStage"><img id="runtimeBackground" alt="" draggable="false" /><svg id="runtimeWalkLayer" class="runtime-walk-layer" aria-hidden="true"></svg><svg id="runtimeActionLayer" class="runtime-interaction-layer" aria-hidden="true"></svg><div id="runtimeActor" class="runtime-actor"></div></div></main>
     <footer class="runtime-hint">Tap/click: walk or activate · Drag: pan Room · Esc: back to editor</footer>
   </div>
   <input id="projectFileInput" type="file" accept="application/json,.json" hidden />
   <input id="backgroundFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
   <input id="backgroundStateFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
-  <script type="module" src="app.js?v=live-edit-2"></script>
+  <script type="module" src="app.js?v=live-edit-3"></script>
 </body>
 </html>
