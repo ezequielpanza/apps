@@ -29,6 +29,8 @@ let activeEditorId=localStorage.getItem(STORAGE_KEYS.activeEditor)||null;
 els.projectSubtitle.textContent=getCurrentProjectName();
 const save=()=>saveProject({tree,resources,selectedId,activeEditorId});
 const getActiveNode=()=>findNode(tree,activeEditorId)?.node||null;
+function applyPendingLiveWalkAreas(){let changed=false;for(const[gameId,game]of Object.entries(resources.games||{}))for(const[roomId,room]of Object.entries(game.rooms||{})){const key="adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId;try{const edits=JSON.parse(localStorage.getItem(key)||"null");if(Array.isArray(edits)){room.walkAreas=edits;localStorage.removeItem(key);changed=true;}}catch{}}if(changed)localStorage.setItem(STORAGE_KEYS.resources,JSON.stringify(resources));}
+
 const getActiveGameResource=()=>{const node=getActiveNode();return node?.gameId?ensureGameResource(resources,node.gameId):null;};
 
 const roomEditor=createRoomEditor({els,getTree:()=>tree,getActiveNode,getActiveGameResource,getResources:()=>resources,save,renderWorkspace:()=>renderWorkspace(),assets:roomBackgroundStore});
@@ -92,7 +94,7 @@ function createResource(node){ensureResource(resources,node);}
 
 const treeController=createProjectTreeController({treeElement:els.tree,menuElement:els.menu,getTree:()=>tree,getSelectedId:()=>selectedId,setSelectedId:id=>{selectedId=id;},save:()=>{save();renderWorkspace();},openEditor,openGameSectionEditor,openRoomSectionEditor,onCreateResource:createResource,onDeleteResource:deleteResourceTree,getRoomSectionCount,getRoomBackgrounds,onOpenBackground:openBackground});
 
-const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId,walkAreas})=>{save();localStorage.setItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId,JSON.stringify(walkAreas));}});
+const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId})=>{save();localStorage.removeItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId);}});
 document.getElementById('playButton').addEventListener('click',()=>runtimePlayer.open());
 const panelLimits={project:{min:170,max:420,key:STORAGE_KEYS.projectWidth,css:'--project-width'},inspector:{min:220,max:480,key:STORAGE_KEYS.inspectorWidth,css:'--inspector-width'}};
 function clamp(value,min,max){return Math.min(Math.max(value,min),max);}
@@ -116,7 +118,7 @@ async function openProjectFile(file){
  const project=JSON.parse(await file.text());if(project.format!=='adventure-studio-project'||!Array.isArray(project.tree)||!project.resources?.games)throw new Error('This file is not an Adventure Studio project.');
  for(const asset of project.assets||[])if(asset.assetKey&&asset.dataUrl)await roomBackgroundStore.put(asset.assetKey,fromDataUrl(asset.dataUrl));
  localStorage.setItem(STORAGE_KEYS.tree,JSON.stringify(project.tree));localStorage.setItem(STORAGE_KEYS.resources,JSON.stringify(project.resources));localStorage.setItem(STORAGE_KEYS.selection,project.tree[0]?.id||'games');localStorage.removeItem(STORAGE_KEYS.activeEditor);localStorage.removeItem('adventureStudioBundledProjectIdV1');localStorage.removeItem('adventureStudioBundledProjectRevisionV1');setProjectName(project.name||file.name.replace(/\.asproject\.json$/i,''));
- tree=loadTree();resources=loadResources();selectedId=localStorage.getItem(STORAGE_KEYS.selection)||'games';activeEditorId=null;treeController.render();renderWorkspace();
+ tree=loadTree();resources=loadResources();applyPendingLiveWalkAreas();selectedId=localStorage.getItem(STORAGE_KEYS.selection)||'games';activeEditorId=null;treeController.render();renderWorkspace();
 }
 function newProject(){if(!confirm('Create a new empty project? Your current project remains saved in the browser, but export it first to move it to another device.'))return;tree=loadTree();resources=loadResources();localStorage.setItem('adventureStudioPreviousProjectV1',JSON.stringify({tree:localStorage.getItem(STORAGE_KEYS.tree),resources:localStorage.getItem(STORAGE_KEYS.resources),name:projectName()}));tree=[{id:'games',kind:'root',label:'Games',itemType:'game',open:true,children:[]}];resources={games:{}};selectedId='games';activeEditorId=null;localStorage.removeItem('adventureStudioBundledProjectIdV1');setProjectName('Untitled Project');save();treeController.render();renderWorkspace();document.getElementById('restoreProjectButton').hidden=false;}
 document.getElementById('newProjectButton').addEventListener('click',newProject);
