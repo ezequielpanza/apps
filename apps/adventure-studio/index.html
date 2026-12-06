@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="background-editor.css" />
   <link rel="stylesheet" href="character-editor.css" />
   <link rel="stylesheet" href="game-settings-editor.css" />
-  <link rel="stylesheet" href="runtime-player.css?v=17" />
+  <link rel="stylesheet" href="runtime-player.css?v=18" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -182,9 +182,12 @@
   </div>
 
   <div class="runtime-overlay" id="runtimeOverlay" hidden>
-    <header class="runtime-toolbar"><div><strong>Modo Live</strong><span id="runtimeStatus">Preparando habitación…</span></div><div class="runtime-actions"><div class="runtime-floor-editor"><button id="runtimeAreasToggle" aria-pressed="false">Editar piso</button><div class="runtime-floor-edit-actions" id="runtimeWalkEditActions" hidden><button id="runtimeWalkSaveButton">Guardar</button><button id="runtimeWalkCancelButton">Cancelar</button></div></div><div class="runtime-hotspot-editor"><button id="runtimeActionZonesToggle" aria-pressed="false">Editar Hot Spots</button><div class="runtime-hotspot-edit-actions" id="runtimeHotspotEditActions" hidden><button id="runtimeHotspotAddButton">Agregar</button><button id="runtimeHotspotSaveButton">Guardar</button><button id="runtimeHotspotCancelButton">Cancelar</button></div></div><button id="runtimeTalkButton">Talk</button><button id="runtimeCloseButton" class="runtime-exit">Back to Editor</button></div></header>
+    <button id="runtimeMenuButton" class="menu-button runtime-menu-button" type="button" aria-expanded="false" aria-controls="runtimeMenuPanel">Menú</button>
+    <section class="runtime-menu-panel" id="runtimeMenuPanel" aria-label="Menú del juego" hidden>
+      <strong>Menú</strong><label class="runtime-live-switch"><span>Modo Live</span><input id="runtimeLiveModeToggle" type="checkbox" role="switch"><span class="runtime-switch-track" aria-hidden="true"></span><span id="runtimeLiveModeState">Desactivado</span></label><button id="runtimeMenuResumeButton" class="menu-button runtime-menu-action" type="button">Volver al juego</button><div><strong>Modo Live</strong><span id="runtimeStatus">Preparando habitación…</span></div><div class="runtime-actions"><div class="runtime-floor-editor"><button id="runtimeAreasToggle" aria-pressed="false">Editar piso</button><div class="runtime-floor-edit-actions" id="runtimeWalkEditActions" hidden><button id="runtimeWalkSaveButton">Guardar</button><button id="runtimeWalkCancelButton">Cancelar</button></div></div><div class="runtime-hotspot-editor"><button id="runtimeActionZonesToggle" aria-pressed="false">Editar Hot Spots</button><div class="runtime-hotspot-edit-actions" id="runtimeHotspotEditActions" hidden><button id="runtimeHotspotAddButton">Agregar</button><button id="runtimeHotspotSaveButton">Guardar</button><button id="runtimeHotspotCancelButton">Cancelar</button></div></div><button id="runtimeTalkButton">Talk</button><button id="runtimeCloseButton" class="menu-button runtime-menu-action runtime-exit" type="button">Volver al editor</button>
+    </section></div></header>
     <main class="runtime-stage-wrap"><div class="runtime-stage" id="runtimeStage"><img id="runtimeBackground" alt="" draggable="false" /><svg id="runtimeWalkLayer" class="runtime-walk-layer" aria-hidden="true"></svg><svg id="runtimeActionLayer" class="runtime-interaction-layer" aria-hidden="true"></svg><div id="runtimeActor" class="runtime-actor"></div></div></main>
-    <footer class="runtime-hint">Tap/click: walk or activate · Drag: pan Room · Esc: back to editor</footer>
+    <footer class="runtime-hint" id="runtimeHint" hidden>Tap/click: walk or activate · Drag: pan Room · Esc: back to editor</footer>
   </div>
   <input id="projectFileInput" type="file" accept="application/json,.json" hidden />
   <input id="backgroundFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
