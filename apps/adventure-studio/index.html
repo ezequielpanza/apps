@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="background-editor.css" />
   <link rel="stylesheet" href="character-editor.css" />
   <link rel="stylesheet" href="game-settings-editor.css" />
-  <link rel="stylesheet" href="runtime-player.css?v=24" />
+  <link rel="stylesheet" href="runtime-player.css?v=26" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -49,12 +49,12 @@
         <div class="empty-illustration"><span class="empty-frame"></span><span class="empty-dot"></span></div>
         <h1>No resource selected</h1>
         <p>Click a project item to open it.</p>
-        <div class="empty-types"><span>Game</span><span>Room</span><span>Character</span><span>Inventory</span><span>Dialogue</span><span>Audio</span></div>
+        <div class="empty-types"><span>Game</span><span>Escena</span><span>Character</span><span>Inventory</span><span>Dialogue</span><span>Audio</span></div>
       </section>
 
       <section class="editor-workspace" id="editorWorkspace" hidden>
         <header class="editor-header">
-          <div class="editor-heading"><span class="editor-icon" id="editorIcon">▧</span><div><span class="editor-kind" id="editorKind">Room Editor</span><h1 id="editorTitle">Untitled</h1></div></div>
+          <div class="editor-heading"><span class="editor-icon" id="editorIcon">▧</span><div><span class="editor-kind" id="editorKind">Editor de Escena</span><h1 id="editorTitle">Untitled</h1></div></div>
           <div class="editor-status" id="editorStatus">Editor shell</div>
         </header>
 
@@ -66,7 +66,7 @@
           <div class="game-settings-content">
             <div class="game-settings-intro">
               <span class="game-settings-intro-icon">⚙</span>
-              <div><h2>Game Settings</h2><p>Global configuration shared by every Room and runtime system in this game.</p></div>
+              <div><h2>Game Settings</h2><p>Configuración global compartida por todas las Escenas y el sistema de ejecución.</p></div>
             </div>
             <section class="game-settings-card">
               <div class="game-settings-card-head"><div><h3>Game Resolution</h3><span>Logical viewport for this game</span></div><span class="game-settings-resolution-preview" id="gameSettingsResolutionPreview">1280 × 720</span></div>
@@ -74,7 +74,7 @@
                 <label class="game-settings-field">Width<input id="gameSettingsWidthInput" type="number" min="160" max="7680" step="1" /></label>
                 <label class="game-settings-field">Height<input id="gameSettingsHeightInput" type="number" min="120" max="4320" step="1" /></label>
               </div>
-              <p class="game-settings-note">This defines the logical coordinate system of the active game. A Room and its backgrounds can be larger or smaller than this viewport.</p>
+              <p class="game-settings-note">This defines the logical coordinate system of the active game. An Escena and its backgrounds can be larger or smaller than this viewport.</p>
             </section>
           </div>
         </div>
@@ -98,7 +98,7 @@
           <div class="room-toolbar">
             <button class="room-tool active">↖ Select</button>
             <button class="room-tool">✋ Pan</button>
-            <button class="room-tool" id="drawWalkAreaButton" title="Draw a polygon the character can walk on">＋ Walk Area</button><button class="room-tool" id="drawActionZoneButton" title="Draw a clickable object or room exit">＋ Action Zone</button><button class="room-tool primary" id="finishWalkAreaButton" hidden>Finish area</button><button class="room-tool primary" id="finishActionZoneButton" hidden>Finish zone</button><button class="room-tool" id="cancelWalkAreaButton" hidden>Cancel</button><button class="room-tool" id="cancelActionZoneButton" hidden>Cancel zone</button><span class="walk-area-count" id="walkAreaCount">0 walk areas</span><span class="walk-area-count" id="actionZoneCount">0 action zones</span><div class="room-guide-toggles">
+            <button class="room-tool" id="drawWalkAreaButton" title="Draw a polygon the character can walk on">＋ Walk Area</button><button class="room-tool" id="drawActionZoneButton" title="Dibujar una zona de interacción o salida a otra Escena">＋ Action Zone</button><button class="room-tool primary" id="finishWalkAreaButton" hidden>Finish area</button><button class="room-tool primary" id="finishActionZoneButton" hidden>Finish zone</button><button class="room-tool" id="cancelWalkAreaButton" hidden>Cancel</button><button class="room-tool" id="cancelActionZoneButton" hidden>Cancel zone</button><span class="walk-area-count" id="walkAreaCount">0 walk areas</span><span class="walk-area-count" id="actionZoneCount">0 action zones</span><div class="room-guide-toggles">
               <label class="room-guide-toggle"><input id="showViewportToggle" type="checkbox" checked /> Viewport</label>
               <label class="room-guide-toggle"><input id="showImageBoundsToggle" type="checkbox" checked /> Image Bounds</label>
             </div>
@@ -113,7 +113,7 @@
               <div class="room-scene" id="roomScene">
                 <div class="room-background-bounds" id="roomBackgroundBounds">
                   <span class="room-guide-label image-label" id="roomBackgroundBoundsLabel">Background</span>
-                  <img id="roomBackgroundImage" alt="Room background" />
+                  <img id="roomBackgroundImage" alt="Fondo de Escena" />
                 </div>
                 <svg class="room-walk-area-layer" id="roomWalkAreaLayer" aria-label="Walk areas"></svg><div class="room-viewport-frame" id="roomViewportFrame">
                   <span class="room-guide-label viewport-label" id="roomViewportLabel">Viewport</span>
@@ -134,7 +134,7 @@
           <div class="background-editor-body">
             <div id="backgroundList" hidden></div>
             <div class="background-preview-area">
-              <div class="background-editor-empty" id="backgroundEditorEmpty"><span>▣</span><h2>No backgrounds</h2><p>Import one or more Room states.</p><button class="room-tool primary" id="backgroundEditorImportButton">Import Background</button></div>
+              <div class="background-editor-empty" id="backgroundEditorEmpty"><span>▣</span><h2>No backgrounds</h2><p>Import one or more Escena states.</p><button class="room-tool primary" id="backgroundEditorImportButton">Import Background</button></div>
               <div class="background-preview-pane" id="backgroundPreviewPane" hidden><img id="backgroundPreviewImage" alt="Background preview" /></div>
             </div>
           </div>
@@ -147,7 +147,7 @@
       <div class="inspector-empty" id="inspectorEmpty"><span class="panel-kicker">INSPECTOR</span><div class="inspector-empty-body"><span>◇</span><p>Select or open a resource to inspect it.</p></div></div>
       <div class="inspector-content" id="inspectorContent" hidden>
         <div class="inspector-head"><div><span class="panel-kicker">INSPECTOR</span><h2 id="inspectorTitle">Untitled</h2></div></div>
-        <div class="inspector-resource-card"><span class="inspector-resource-icon" id="inspectorResourceIcon">▧</span><div><strong id="inspectorResourceType">Room</strong><span id="inspectorResourceState">Project resource</span></div></div>
+        <div class="inspector-resource-card"><span class="inspector-resource-icon" id="inspectorResourceIcon">▧</span><div><strong id="inspectorResourceType">Escena</strong><span id="inspectorResourceState">Project resource</span></div></div>
         <div class="property-section" id="resourceSection"><div class="property-heading">Resource</div><label>ID<input id="inspectorResourceId" readonly /></label><label>Type<input id="inspectorResourceKind" readonly /></label></div>
         <div class="property-section" id="gameSettingsInspectorSection" hidden><div class="property-heading">Game Resolution</div><label>Width<input id="gameSettingsInspectorWidth" readonly /></label><label>Height<input id="gameSettingsInspectorHeight" readonly /></label><p class="property-help">Logical viewport for the active game.</p></div>
         <div class="property-section" id="roomPropertiesSection" hidden>
@@ -166,13 +166,13 @@
           <label class="background-inspector-check"><input id="roomDepthScalingEnabled" type="checkbox" /> Scale by depth (top = far, bottom = near)</label>
           <label>Far scale (%)<input id="roomFarScaleInput" type="number" min="10" max="300" step="1" /></label>
           <label>Near scale (%)<input id="roomNearScaleInput" type="number" min="10" max="300" step="1" /></label>
-          <p class="property-help">The vertical limits come from this Room's walk areas.</p>
-          <div class="property-heading">Room action zone</div>
+          <p class="property-help">The vertical limits come from this Escena's walk areas.</p>
+          <div class="property-heading">Acciones del Hot Spot</div>
           <label>Action zone<select id="roomActionZoneSelect"></select></label>
           <label>Object / exit name<input id="roomActionZoneName" /></label>
-          <label>Activation<select id="roomActionZoneTrigger"><option value="click">When clicked</option><option value="enter">When Guybrush enters</option></select></label>
-          <label>When clicked<select id="roomActionZoneClickBehavior"><option value="walk-to">Walk to it, then activate</option><option value="instant">Activate immediately</option></select></label>
-          <label>Go to Room<select id="roomActionZoneTargetRoom"></select></label>
+          <label>Acción<select id="roomActionZoneActionType"><option value="talk">Hablar</option><option value="inventory">Inventario</option><option value="scene">Escena</option></select></label><label>Activar<select id="roomActionZoneTrigger"><option value="click">Al tocar</option><option value="enter">Al entrar en la zona</option></select></label>
+          <label>Al hacer click<select id="roomActionZoneClickBehavior"><option value="walk-to">Caminar hasta la zona</option><option value="instant">Activar al instante</option></select></label>
+          <label>Escena destino<select id="roomActionZoneTargetRoom"></select></label>
           <button class="inspector-action danger" id="deleteRoomActionZoneButton">Delete action zone</button>
         </div>
         <div class="property-section" id="backgroundInspectorSection" hidden><div class="property-heading">Background State</div><label>Name<input id="backgroundNameInput" /></label><label>Size<input id="backgroundDimensions" readonly /></label><label class="background-inspector-check"><input id="backgroundDefaultCheck" type="checkbox" /> Default background</label><button class="inspector-action background-delete" id="deleteBackgroundStateButton">Delete background</button></div>
@@ -189,13 +189,13 @@
       <button id="runtimeMenuResumeButton" class="menu-button runtime-menu-action" type="button">Volver al juego</button>
       <button id="runtimeCloseButton" class="menu-button runtime-menu-action runtime-exit" type="button">Volver al editor</button>
     </section>
-    <header class="runtime-toolbar" id="runtimeToolbar" hidden><div><div class="runtime-title"><strong>Live Edit</strong><span id="runtimeEditModeLabel" hidden></span></div><span id="runtimeStatus">Preparando habitación…</span></div><div class="runtime-actions"><div class="runtime-floor-editor"><button id="runtimeAreasToggle" aria-pressed="false" class="menu-button runtime-live-control">Editar piso</button><div class="runtime-floor-edit-actions" id="runtimeWalkEditActions" hidden><button id="runtimeWalkSaveButton" class="menu-button runtime-live-control">Guardar</button><button id="runtimeWalkCancelButton" class="menu-button runtime-live-control">Cancelar</button></div></div><div class="runtime-hotspot-editor"><button id="runtimeActionZonesToggle" aria-pressed="false" class="menu-button runtime-live-control">Editar Hot Spots</button><div class="runtime-hotspot-edit-actions" id="runtimeHotspotEditActions" hidden><button id="runtimeHotspotAddButton" class="menu-button runtime-live-control">Agregar</button><button id="runtimeHotspotSaveButton" class="menu-button runtime-live-control">Guardar</button><button id="runtimeHotspotCancelButton" class="menu-button runtime-live-control">Cancelar</button></div></div><button id="runtimeTalkButton" class="menu-button runtime-live-control">Talk</button></div></header>
+    <header class="runtime-toolbar" id="runtimeToolbar" hidden><div><div class="runtime-title"><strong>Live Edit</strong><span id="runtimeEditModeLabel" hidden></span></div><span id="runtimeStatus">Preparando habitación…</span></div><div class="runtime-actions"><div class="runtime-floor-editor"><button id="runtimeAreasToggle" aria-pressed="false" class="menu-button runtime-live-control">Editar piso</button><div class="runtime-floor-edit-actions" id="runtimeWalkEditActions" hidden><button id="runtimeWalkSaveButton" class="menu-button runtime-live-control">Guardar</button></div></div><div class="runtime-hotspot-editor"><button id="runtimeActionZonesToggle" aria-pressed="false" class="menu-button runtime-live-control">Editar Hot Spots</button><div class="runtime-hotspot-edit-actions" id="runtimeHotspotEditActions" hidden><button id="runtimeHotspotAddButton" class="menu-button runtime-live-control">Agregar</button><button id="runtimeHotspotSaveButton" class="menu-button runtime-live-control">Guardar</button></div><div class="runtime-hotspot-selected-actions" id="runtimeHotspotSelectedActions" hidden><button id="runtimeHotspotDeleteButton" class="menu-button runtime-live-control">Eliminar</button><button id="runtimeHotspotActionsButton" class="menu-button runtime-live-control">Acciones</button></div><div class="runtime-hotspot-actions-panel" id="runtimeHotspotActionsPanel" hidden><label>Acción<select id="runtimeHotspotActionType"><option value="talk">Hablar</option><option value="inventory">Inventario</option><option value="scene">Escena</option></select></label><label>Al tocar<select id="runtimeHotspotTrigger"><option value="click">Hacer click</option><option value="enter">Entrar en la zona</option></select></label><label>Al hacer click<select id="runtimeHotspotClickBehavior"><option value="walk-to">Caminar hasta la zona</option><option value="instant">Activar al instante</option></select></label><label class="runtime-hotspot-scene-target" id="runtimeHotspotSceneTargetWrap" hidden>Escena destino<select id="runtimeHotspotTargetRoom"><option value="">Elegir Escena</option></select></label></div></div><button id="runtimeCharacterButton" class="menu-button runtime-live-control">Personaje</button><div class="runtime-character-panel" id="runtimeCharacterPanel" hidden><strong id="runtimeCharacterPanelName">Guybrush</strong><span>Personaje seleccionado</span></div><button id="runtimeTalkButton" class="menu-button runtime-live-control">Talk</button></div></header>
     <main class="runtime-stage-wrap"><div class="runtime-stage" id="runtimeStage"><img id="runtimeBackground" alt="" draggable="false" /><svg id="runtimeWalkLayer" class="runtime-walk-layer" aria-hidden="true"></svg><svg id="runtimeActionLayer" class="runtime-interaction-layer" aria-hidden="true"></svg><div id="runtimeActor" class="runtime-actor"></div></div></main>
-    <footer class="runtime-hint" id="runtimeHint" hidden>Tap/click: walk or activate · Drag: pan Room · Esc: back to editor</footer>
+    <footer class="runtime-hint" id="runtimeHint" hidden>Tap/click: walk or activate · Drag: pan Escena · Esc: back to editor</footer>
   </div>
   <input id="projectFileInput" type="file" accept="application/json,.json" hidden />
   <input id="backgroundFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
   <input id="backgroundStateFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
-  <script type="module" src="app.js?v=live-edit-6"></script>
+  <script type="module" src="app.js?v=live-edit-7"></script>
 </body>
 </html>

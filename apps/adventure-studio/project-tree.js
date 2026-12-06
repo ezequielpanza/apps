@@ -1,4 +1,4 @@
-import{GAME_SECTIONS,TYPES,findNode,walk,uid,createGameSections,createRoomSections,createReference}from'./project-model.js';
+import{GAME_SECTIONS,TYPES,findNode,walk,uid,createGameSections,createRoomSections,createReference}from'./project-model.js?v=scene-1';
 
 export function createProjectTreeController({treeElement,menuElement,getTree,getSelectedId,setSelectedId,save,openEditor,openGameSectionEditor,openRoomSectionEditor,onCreateResource,onDeleteResource,getRoomSectionCount,getRoomBackgrounds,onOpenBackground}){
   let activeCreateTargetId=null;

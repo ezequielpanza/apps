@@ -1,5 +1,5 @@
-const CACHE="monkey-island-7-v37";
-const CORE=["./","./index.html","./monkeyisland7.asproject.json","./app.webmanifest","./icons/mi7-icon-192.png","./icons/mi7-icon-512.png","./icons/mi7-icon-maskable-512.png","./assets/concept-art/guybrush-threepwood.webp","./assets/animations/stand.gif","./assets/animations/walk.gif","./assets/animations/talk.gif","../runtime-player.js?v=live-edit-17","../project-model.js","../runtime-player.css?v=24"];
+const CACHE="monkey-island-7-v39";
+const CORE=["./","./index.html","./monkeyisland7.asproject.json","./app.webmanifest","./icons/mi7-icon-192.png","./icons/mi7-icon-512.png","./icons/mi7-icon-maskable-512.png","./assets/concept-art/guybrush-threepwood.webp","./assets/animations/stand.gif","./assets/animations/walk.gif","./assets/animations/talk.gif","../runtime-player.js?v=live-edit-19","../project-model.js?v=scene-1","../runtime-player.css?v=26"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener("fetch",event=>{

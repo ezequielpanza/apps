@@ -6,7 +6,7 @@ const PROJECT_NAME_KEY='adventureStudioProjectNameV1';
 export const ROOTS=[{id:'games',label:'Games',itemType:'game',icon:'◆',fixed:true}];
 export const TYPES={
   game:{label:'Game',editor:'Game',rootId:'games',icon:'◆'},
-  room:{label:'Room',editor:'Room Editor',sectionKey:'rooms',icon:'▧'},
+  room:{label:'Escena',editor:'Editor de Escena',sectionKey:'rooms',icon:'▧'},
   character:{label:'Character',editor:'Character Editor',sectionKey:'characters',icon:'◉'},
   inventory:{label:'Inventory Element',editor:'Inventory Editor',sectionKey:'inventory',icon:'◇'},
   dialogue:{label:'Dialogue',editor:'Dialogue Editor',sectionKey:'dialogues',icon:'◌'},
@@ -14,7 +14,7 @@ export const TYPES={
 };
 export const GAME_SECTIONS=[
   {key:'settings',label:'Settings',icon:'⚙'},
-  {key:'rooms',label:'Rooms',icon:'▧',itemType:'room'},
+  {key:'rooms',label:'Escenas',icon:'▧',itemType:'room'},
   {key:'characters',label:'Characters',icon:'◉',itemType:'character'},
   {key:'inventory',label:'Inventory',icon:'◇',itemType:'inventory'},
   {key:'dialogues',label:'Dialogues',icon:'◌',itemType:'dialogue'},
