@@ -34,3 +34,5 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-floor-edit-actions[hidden],.runtime-hotspot-edit-actions[hidden]{display:none!important}
 .runtime-overlay.live-floor-editing #runtimeMenuButton,.runtime-overlay.live-floor-editing #runtimeMenuPanel,.runtime-overlay.live-floor-editing #runtimeAreasToggle,.runtime-overlay.live-floor-editing .runtime-hotspot-editor,.runtime-overlay.live-floor-editing #runtimeTalkButton{display:none!important}
 .runtime-overlay.live-hotspot-editing #runtimeMenuButton,.runtime-overlay.live-hotspot-editing #runtimeMenuPanel,.runtime-overlay.live-hotspot-editing .runtime-floor-editor,.runtime-overlay.live-hotspot-editing #runtimeActionZonesToggle,.runtime-overlay.live-hotspot-editing #runtimeTalkButton{display:none!important}
+
+.runtime-interaction-layer.show polygon.selected{fill:rgba(206,115,255,.32);stroke:#f0a5ff;stroke-width:6;stroke-dasharray:none;filter:drop-shadow(0 0 8px #d36cff)}
