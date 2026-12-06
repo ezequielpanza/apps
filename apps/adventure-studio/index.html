@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="background-editor.css" />
   <link rel="stylesheet" href="character-editor.css" />
   <link rel="stylesheet" href="game-settings-editor.css" />
-  <link rel="stylesheet" href="runtime-player.css?v=21" />
+  <link rel="stylesheet" href="runtime-player.css?v=22" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -189,7 +189,7 @@
       <button id="runtimeMenuResumeButton" class="menu-button runtime-menu-action" type="button">Volver al juego</button>
       <button id="runtimeCloseButton" class="menu-button runtime-menu-action runtime-exit" type="button">Volver al editor</button>
     </section>
-    <header class="runtime-toolbar" id="runtimeToolbar" hidden><div><strong>Modo Live</strong><span id="runtimeStatus">Preparando habitación…</span></div><div class="runtime-actions"><div class="runtime-floor-editor"><button id="runtimeAreasToggle" aria-pressed="false">Editar piso</button><div class="runtime-floor-edit-actions" id="runtimeWalkEditActions" hidden><button id="runtimeWalkSaveButton">Guardar</button><button id="runtimeWalkCancelButton">Cancelar</button></div></div><div class="runtime-hotspot-editor"><button id="runtimeActionZonesToggle" aria-pressed="false">Editar Hot Spots</button><div class="runtime-hotspot-edit-actions" id="runtimeHotspotEditActions" hidden><button id="runtimeHotspotAddButton">Agregar</button><button id="runtimeHotspotSaveButton">Guardar</button><button id="runtimeHotspotCancelButton">Cancelar</button></div></div><button id="runtimeTalkButton">Talk</button></div></header>
+    <header class="runtime-toolbar" id="runtimeToolbar" hidden><div><strong>Live Edit</strong><span id="runtimeStatus">Preparando habitación…</span></div><div class="runtime-actions"><div class="runtime-floor-editor"><button id="runtimeAreasToggle" aria-pressed="false" class="menu-button runtime-live-control">Editar piso</button><div class="runtime-floor-edit-actions" id="runtimeWalkEditActions" hidden><button id="runtimeWalkSaveButton" class="menu-button runtime-live-control">Guardar</button><button id="runtimeWalkCancelButton" class="menu-button runtime-live-control">Cancelar</button></div></div><div class="runtime-hotspot-editor"><button id="runtimeActionZonesToggle" aria-pressed="false" class="menu-button runtime-live-control">Editar Hot Spots</button><div class="runtime-hotspot-edit-actions" id="runtimeHotspotEditActions" hidden><button id="runtimeHotspotAddButton" class="menu-button runtime-live-control">Agregar</button><button id="runtimeHotspotSaveButton" class="menu-button runtime-live-control">Guardar</button><button id="runtimeHotspotCancelButton" class="menu-button runtime-live-control">Cancelar</button></div></div><button id="runtimeTalkButton" class="menu-button runtime-live-control">Talk</button></div></header>
     <main class="runtime-stage-wrap"><div class="runtime-stage" id="runtimeStage"><img id="runtimeBackground" alt="" draggable="false" /><svg id="runtimeWalkLayer" class="runtime-walk-layer" aria-hidden="true"></svg><svg id="runtimeActionLayer" class="runtime-interaction-layer" aria-hidden="true"></svg><div id="runtimeActor" class="runtime-actor"></div></div></main>
     <footer class="runtime-hint" id="runtimeHint" hidden>Tap/click: walk or activate · Drag: pan Room · Esc: back to editor</footer>
   </div>
