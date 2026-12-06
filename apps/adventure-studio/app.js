@@ -20,6 +20,9 @@ if(localStorage.getItem('adventureStudioBundledProjectIdV1')==='monkey-island-2-
 if(localStorage.getItem(LEGACY_DEMO_KEY)&&!localStorage.getItem('adventureStudioPreviousProjectV1'))localStorage.setItem('adventureStudioPreviousProjectV1',localStorage.getItem(LEGACY_DEMO_KEY));
 let tree=loadTree();
 let resources=loadResources();
+let liveWalkEditsApplied=false;
+for(const[gameId,game]of Object.entries(resources.games||{}))for(const[roomId,room]of Object.entries(game.rooms||{})){const key="adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId;try{const points=JSON.parse(localStorage.getItem(key)||"null");if(Array.isArray(points)&&room){room.walkAreas=points;localStorage.removeItem(key);liveWalkEditsApplied=true;}}catch{}}
+if(liveWalkEditsApplied)localStorage.setItem(STORAGE_KEYS.resources,JSON.stringify(resources));
 let selectedId=localStorage.getItem(STORAGE_KEYS.selection)||'games';
 let activeEditorId=localStorage.getItem(STORAGE_KEYS.activeEditor)||null;
 
@@ -89,7 +92,7 @@ function createResource(node){ensureResource(resources,node);}
 
 const treeController=createProjectTreeController({treeElement:els.tree,menuElement:els.menu,getTree:()=>tree,getSelectedId:()=>selectedId,setSelectedId:id=>{selectedId=id;},save:()=>{save();renderWorkspace();},openEditor,openGameSectionEditor,openRoomSectionEditor,onCreateResource:createResource,onDeleteResource:deleteResourceTree,getRoomSectionCount,getRoomBackgrounds,onOpenBackground:openBackground});
 
-const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton')});
+const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:()=>save()});
 document.getElementById('playButton').addEventListener('click',()=>runtimePlayer.open());
 const panelLimits={project:{min:170,max:420,key:STORAGE_KEYS.projectWidth,css:'--project-width'},inspector:{min:220,max:480,key:STORAGE_KEYS.inspectorWidth,css:'--inspector-width'}};
 function clamp(value,min,max){return Math.min(Math.max(value,min),max);}
