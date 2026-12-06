@@ -28,3 +28,9 @@ body .runtime-menu-button{width:auto;min-width:100px;max-width:max-content}
 .runtime-floor-editor,.runtime-hotspot-editor,.runtime-floor-edit-actions,.runtime-hotspot-edit-actions{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 body .runtime-actions .runtime-live-control{width:auto;min-width:0;max-width:min(88vw,280px);min-height:52px;padding:12px 22px;border:2px solid #e9ca8d;border-radius:9px;background:#263b3eeb;color:#fff2d0;font:700 17px/1 system-ui,sans-serif;letter-spacing:.015em;box-shadow:0 5px 16px #0006;cursor:pointer;transition:transform .12s,background .12s}
 body .runtime-actions .runtime-live-control:hover{background:#365254;transform:translateY(-2px)}
+
+.runtime-title{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+#runtimeEditModeLabel{font:600 15px/1.2 system-ui,sans-serif;color:#e9ca8d}
+.runtime-floor-edit-actions[hidden],.runtime-hotspot-edit-actions[hidden]{display:none!important}
+.runtime-overlay.live-floor-editing #runtimeMenuButton,.runtime-overlay.live-floor-editing #runtimeMenuPanel,.runtime-overlay.live-floor-editing #runtimeAreasToggle,.runtime-overlay.live-floor-editing .runtime-hotspot-editor,.runtime-overlay.live-floor-editing #runtimeTalkButton{display:none!important}
+.runtime-overlay.live-hotspot-editing #runtimeMenuButton,.runtime-overlay.live-hotspot-editing #runtimeMenuPanel,.runtime-overlay.live-hotspot-editing .runtime-floor-editor,.runtime-overlay.live-hotspot-editing #runtimeActionZonesToggle,.runtime-overlay.live-hotspot-editing #runtimeTalkButton{display:none!important}
