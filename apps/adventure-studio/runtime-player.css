@@ -8,3 +8,5 @@ body.runtime-open{overflow:hidden}.runtime-overlay{position:fixed;inset:0;z-inde
 .runtime-floor-editor{display:flex;flex-direction:column;gap:5px}.runtime-floor-edit-actions{display:flex;gap:5px}.runtime-floor-edit-actions[hidden]{display:none}.runtime-floor-edit-actions button{flex:1 1 0;min-width:0}.runtime-walk-layer.show .runtime-walk-node{pointer-events:all;cursor:grab}.runtime-walk-layer.show .runtime-walk-node:active{cursor:grabbing}
 
 .runtime-stage-wrap{display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-start}.runtime-stage{flex:0 0 auto}
+
+.runtime-stage.floor-editing .runtime-interaction-layer polygon{pointer-events:none}
