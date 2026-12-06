@@ -1,7 +1,7 @@
 import{STORAGE_KEYS,TYPES,bucketFor,ensureGameResource,ensureResource,findNode,loadResources,loadTree,removeReferencesTo,saveProject}from'./project-model.js';
 import{createProjectTreeController}from'./project-tree.js';
 import{createRoomEditor}from'./room-editor.js';
-import{createRuntimePlayer}from'./runtime-player.js?v=live-edit-9';
+import{createRuntimePlayer}from'./runtime-player.js?v=live-edit-10';
 import{createBackgroundEditor}from'./background-editor.js';
 import{createCharacterEditor}from'./character-editor.js';
 import{createGameSettingsEditor}from'./game-settings-editor.js';
@@ -29,7 +29,7 @@ let activeEditorId=localStorage.getItem(STORAGE_KEYS.activeEditor)||null;
 els.projectSubtitle.textContent=getCurrentProjectName();
 const save=()=>saveProject({tree,resources,selectedId,activeEditorId});
 const getActiveNode=()=>findNode(tree,activeEditorId)?.node||null;
-function applyPendingLiveWalkAreas(){let changed=false;for(const[gameId,game]of Object.entries(resources.games||{}))for(const[roomId,room]of Object.entries(game.rooms||{})){const key="adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId;try{const edits=JSON.parse(localStorage.getItem(key)||"null");if(Array.isArray(edits)){room.walkAreas=edits;localStorage.removeItem(key);changed=true;}}catch{}}if(changed)localStorage.setItem(STORAGE_KEYS.resources,JSON.stringify(resources));}
+function applyPendingLiveWalkAreas(){let changed=false;for(const[gameId,game]of Object.entries(resources.games||{}))for(const[roomId,room]of Object.entries(game.rooms||{})){const key="adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId,hotspotKey="adventureStudioLiveActionZonesV1:"+gameId+":"+roomId;try{const edits=JSON.parse(localStorage.getItem(key)||"null");if(Array.isArray(edits)){room.walkAreas=edits;localStorage.removeItem(key);changed=true;}const hotspots=JSON.parse(localStorage.getItem(hotspotKey)||"null");if(Array.isArray(hotspots)){room.actionZones=hotspots;localStorage.removeItem(hotspotKey);changed=true;}}catch{}}if(changed)localStorage.setItem(STORAGE_KEYS.resources,JSON.stringify(resources));}
 
 const getActiveGameResource=()=>{const node=getActiveNode();return node?.gameId?ensureGameResource(resources,node.gameId):null;};
 
@@ -94,7 +94,7 @@ function createResource(node){ensureResource(resources,node);}
 
 const treeController=createProjectTreeController({treeElement:els.tree,menuElement:els.menu,getTree:()=>tree,getSelectedId:()=>selectedId,setSelectedId:id=>{selectedId=id;},save:()=>{save();renderWorkspace();},openEditor,openGameSectionEditor,openRoomSectionEditor,onCreateResource:createResource,onDeleteResource:deleteResourceTree,getRoomSectionCount,getRoomBackgrounds,onOpenBackground:openBackground});
 
-const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId})=>{save();localStorage.removeItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId);}});
+const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId})=>{save();localStorage.removeItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId);localStorage.removeItem("adventureStudioLiveActionZonesV1:"+gameId+":"+roomId);}});
 document.getElementById('playButton').addEventListener('click',()=>runtimePlayer.open());
 const panelLimits={project:{min:170,max:420,key:STORAGE_KEYS.projectWidth,css:'--project-width'},inspector:{min:220,max:480,key:STORAGE_KEYS.inspectorWidth,css:'--inspector-width'}};
 function clamp(value,min,max){return Math.min(Math.max(value,min),max);}
