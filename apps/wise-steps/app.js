@@ -45,20 +45,24 @@ async function ensureGoogle(){
   await Promise.all([waitFor(()=>window.google&&google.accounts&&google.accounts.oauth2,'el acceso de Google'),waitFor(()=>window.gapi,'Google API')]);
   if(!state.pickerReady){await new Promise((resolve,reject)=>gapi.load('picker',{callback:resolve,onerror:()=>reject(Error('No se pudo cargar Google Picker')),timeout:15000,ontimeout:()=>reject(Error('Se agotó el tiempo para cargar Google Picker'))}));state.pickerReady=true}
 }
-async function authorize(){
+async function authorize(promptValue){
   await ensureGoogle();
   return new Promise((resolve,reject)=>{
     const client=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:GOOGLE_SCOPE,include_granted_scopes:true,callback:response=>{
       if(response.error){reject(Error(response.error_description||response.error));return}
       state.token=response.access_token;resolve(state.token)
     }});
-    client.requestAccessToken({prompt:state.token?'':'select_account'});
+    client.requestAccessToken({prompt:promptValue===undefined?(state.token?'':'select_account'):promptValue});
   });
 }
-async function googleFetch(url,options={}){
+async function googleFetch(url,options={},retryAuth=true){
   if(!state.token)throw Error('Conectá tu cuenta de Google primero.');
   const response=await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:'Bearer '+state.token,...(options.body?{'Content-Type':'application/json'}:{})}});
   const data=await response.json().catch(()=>({}));
+  if(!response.ok&&response.status===401&&retryAuth){
+    try{state.token=null;await authorize('none');return await googleFetch(url,options,false)}
+    catch{state.token=null;updateSettings();throw Error('La sesión de Google expiró. Tocá Conectar Google para renovar el acceso.')}
+  }
   if(!response.ok)throw Error(data.error?.message||('Error de Google ('+response.status+')'));
   return data;
 }
@@ -111,7 +115,7 @@ async function getSheetData(){
   updateSettings();
 }
 async function load(){
-  if(!state.token){state.rows=[];$('#connection').textContent=state.fileId?'Google desconectado':'Planilla sin conectar';render();updateSettings();return}
+  if(!state.token){state.rows=[];$('#connection').textContent=state.fileId?'Google requiere conexión':'Planilla sin conectar';render();updateSettings();return}
   if(!state.fileId){state.rows=[];$('#connection').textContent='Elegí una planilla';render();return}
   try{await getSheetData();$('#connection').textContent='Drive conectado';render()}
   catch(e){state.rows=[];$('#connection').textContent='Error de conexión';render();toast(e.message)}
@@ -173,4 +177,11 @@ $('#chooseSheet').onclick=async()=>{try{if(!state.token)await authorize();await 
 $('#googleDisconnect').onclick=()=>{state.token=null;state.fileId='';state.fileName='';state.rows=[];localStorage.removeItem('wiseStepsSheetId');localStorage.removeItem('wiseStepsSheetName');$('#settingsShade').classList.remove('open');$('#connection').textContent='Planilla sin conectar';render();updateSettings()};
 $('#taskForm').onsubmit=async e=>{e.preventDefault();const values=Object.fromEntries(new FormData(e.currentTarget).entries());const old=state.rows.find(t=>String(t.ID)===String(values.ID));const task={...(old||{}),...values};task.Estado=legacyState(task.Etapa);task.Actualizado=new Intl.DateTimeFormat('es-PR').format(new Date());if(await write(task))$('#shade').classList.remove('open')};
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-updateSettings();load();
+async function restoreGoogleSession(){
+  updateSettings();
+  if(!state.fileId){await load();return}
+  $('#connection').textContent='Conectando Google…';
+  try{await authorize('none');await load()}
+  catch{state.token=null;await load()}
+}
+updateSettings();restoreGoogleSession();
