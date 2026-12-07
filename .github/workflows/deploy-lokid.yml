@@ -1,0 +1,47 @@
+name: Deploy Lokid
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/lokid/**'
+      - '.github/workflows/deploy-lokid.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify static source
+        run: |
+          test -f apps/lokid/index.html
+          test -f apps/lokid/styles.css
+          test -f apps/lokid/app.js
+          test -f apps/lokid/manifest.webmanifest
+      - name: Ensure Cloudflare Pages project exists
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          response=$(curl --silent --show-error --fail-with-body \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects?per_page=1000")
+          echo "$response" | jq -e '.success == true' >/dev/null
+          if ! echo "$response" | jq -e '.result[] | select(.name == "lokid")' >/dev/null; then
+            curl --silent --show-error --fail-with-body \
+              -X POST \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H 'Content-Type: application/json' \
+              --data '{"name":"lokid","production_branch":"main"}' \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects" \
+              | jq -e '.success == true' >/dev/null
+          fi
+      - name: Deploy Lokid to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@latest pages deploy apps/lokid --project-name=lokid
