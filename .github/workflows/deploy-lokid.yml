@@ -29,7 +29,7 @@ jobs:
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           response=$(curl --silent --show-error --fail-with-body \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects?per_page=1000")
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects?per_page=100")
           echo "$response" | jq -e '.success == true' >/dev/null
           if ! echo "$response" | jq -e '.result[] | select(.name == "lokid")' >/dev/null; then
             curl --silent --show-error --fail-with-body \
