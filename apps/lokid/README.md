@@ -1,12 +1,14 @@
 # Lokid
 
-PWA estática para Samsung Galaxy S24 y otros móviles. Incluye la interfaz de tareas, agrupación por columna `Padre`, filtros, búsqueda, edición y completado; logotipo SVG y service worker que cachea únicamente la carcasa de la app (nunca el contenido de tareas).
+PWA de seguimiento de tareas pensada para móvil. Presenta tarjetas agrupadas por proyecto, con búsqueda, filtro por etapa, edición rápida y resumen compacto. Incluye logotipo, soporte de instalación y caché local de la interfaz.
+
+Cada tarea usa las columnas `Etapa` (`Por Hacer`, `Esperando`, `En Progreso`, `Hecho`) y `Prioridad` (`Wish`, `Baja`, `Media`, `Alta`, `ASAP`). Las etapas anteriores de `Estado` se migran a `Etapa` al preparar la planilla. La app mantiene sincronizado `Estado` por compatibilidad con filas y herramientas existentes.
 
 ## Conexión con la planilla
 
-En la app, abrí el engranaje y pegá la URL de implementación de Apps Script. La dirección queda guardada en el navegador. La app consulta `GET ?action=list` y manda `POST` JSON para actualizar filas por ID.
+Abrí el engranaje y pegá la URL de implementación de Apps Script. La dirección queda guardada en el navegador. La app consulta `GET ?action=list` y manda `POST` JSON para actualizar filas por ID.
 
-**Importante:** la PWA solo funcionará en modo conectado cuando el Apps Script esté implementado y su configuración de acceso permita las operaciones autorizadas. No desplegar un servicio anónimo que ejecute cambios con los permisos del propietario. Antes de usar escritura desde navegador, verificar la autenticación/autorización y el comportamiento CORS de Google Apps Script.
+La PWA cachea la interfaz, no los datos de la planilla. Antes de habilitar escritura, verificá la autorización del Apps Script.
 
 ## Despliegue
 
