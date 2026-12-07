@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f5f6">
+<meta name="description" content="Wise Steps, seguimiento simple de proyectos y tareas.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/wise-steps.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<title>Wise Steps</title>
+</head>
+<body>
+<main class="shell">
+  <header class="topbar">
+    <div class="brand"><img src="icons/wise-steps.svg" alt=""><span>Wise Steps</span></div>
+    <div class="connection"><i class="dot"></i><span id="connection">Conectando</span><button class="icon-button" id="settings" aria-label="Conexión">⚙</button></div>
+  </header>
+  <section class="toolbar" aria-label="Controles de tareas">
+    <label class="search"><span aria-hidden="true">⌕</span><input id="search" placeholder="Buscar tareas" aria-label="Buscar tareas"></label>
+    <select id="filter" class="filter" aria-label="Filtrar por etapa">
+      <option value="all">Todas</option><option>Por Hacer</option><option>Esperando</option><option>En Progreso</option><option>Hecho</option>
+    </select>
+    <button class="add" id="addTask"><span>＋</span><span class="add-label">Tarea</span></button>
+  </section>
+  <section class="summary" aria-label="Resumen">
+    <span><b id="pendingCount">0</b> pendientes</span><span><b id="doingCount">0</b> en progreso</span><span><b id="doneCount">0</b> hechos</span>
+  </section>
+  <section class="board-wrap" aria-label="Tareas por proyecto">
+    <div class="board" id="tasks"></div>
+  </section>
+</main>
+<div class="shade" id="shade">
+  <form class="dialog" id="taskForm">
+    <div class="dialog-head"><h2 id="formTitle">Nueva tarea</h2><button type="button" class="icon-button close" id="cancel" aria-label="Cerrar">×</button></div>
+    <input type="hidden" name="ID">
+    <label class="field"><span>Proyecto</span><input name="Proyecto" required placeholder="Proyecto"></label>
+    <label class="field"><span>Tarea</span><input name="Tarea o pendiente" required placeholder="¿Qué hay que hacer?"></label>
+    <div class="field-row">
+      <label class="field"><span>Etapa</span><select name="Etapa"><option>Por Hacer</option><option>Esperando</option><option>En Progreso</option><option>Hecho</option></select></label>
+      <label class="field"><span>Prioridad</span><select name="Prioridad"><option value="">Sin prioridad</option><option>Wish</option><option>Baja</option><option>Media</option><option>Alta</option><option>ASAP</option></select></label>
+    </div>
+    <label class="field"><span>Próximo paso</span><textarea name="Próximo paso" rows="2" placeholder="Opcional"></textarea></label>
+    <div class="field-row">
+      <label class="field"><span>Fecha</span><input name="Próximo control / fecha" placeholder="DD/MM/AAAA"></label>
+      <label class="field"><span>Padre (ID)</span><input name="Padre" placeholder="Opcional"></label>
+    </div>
+    <div class="actions"><button type="submit" class="save">Guardar</button></div>
+  </form>
+</div>
+<div class="shade" id="settingsShade">
+  <form class="dialog settings-dialog" id="settingsForm">
+    <div class="dialog-head"><h2>Conectar planilla</h2><button type="button" class="icon-button close" id="settingsCancel" aria-label="Cerrar">×</button></div>
+    <p>URL de implementación de Apps Script</p>
+    <label class="field"><input name="apiUrl" type="url" required placeholder="https://script.google.com/macros/s/.../exec"></label>
+    <div class="actions"><button class="save" type="submit">Conectar</button></div>
+  </form>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="app.js" defer></script>
+</body>
+</html>
