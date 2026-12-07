@@ -1,14 +1,18 @@
 # Wise Steps
 
-PWA de seguimiento de tareas pensada para móvil. Presenta tarjetas agrupadas por proyecto, con búsqueda, filtro por etapa, edición rápida y resumen compacto. Incluye logotipo, soporte de instalación y caché local de la interfaz.
+PWA de seguimiento de tareas para móvil, con tarjetas agrupadas por proyecto, búsqueda, filtros por etapa, edición rápida y resumen compacto. Incluye logotipo, instalación y caché local de la interfaz. Los datos de la planilla se consultan en línea y no se guardan en la caché del navegador.
 
-Cada tarea usa las columnas `Etapa` (`Por Hacer`, `Esperando`, `En Progreso`, `Hecho`) y `Prioridad` (`Wish`, `Baja`, `Media`, `Alta`, `ASAP`). Las etapas anteriores de `Estado` se migran a `Etapa` al preparar la planilla. La app mantiene sincronizado `Estado` por compatibilidad con filas y herramientas existentes.
+## Conexión con Google Drive
 
-## Conexión con la planilla
+Desde el engranaje, iniciá sesión con Google y seleccioná la planilla desde Google Picker. Wise Steps usa OAuth con el permiso `drive.file`, limitado a los archivos que se seleccionan para la app. La pestaña `Pendientes` se usa si existe; si no, se usa la primera pestaña. Si faltan columnas del esquema, la app las añade al encabezado; asigna ID a tareas existentes que no lo tengan.
 
-Abrí el engranaje y pegá la URL de implementación de Apps Script. La dirección queda guardada en el navegador. La app consulta `GET ?action=list` y manda `POST` JSON para actualizar filas por ID.
+La app consulta y actualiza la planilla directamente con Google Sheets API. No necesita URL de Apps Script. Las credenciales web de Google son identificadores públicos restringidos al dominio Wise Steps y a las APIs utilizadas; no se incluye un secreto OAuth en el cliente.
 
-La PWA cachea la interfaz, no los datos de la planilla. Antes de habilitar escritura, verificá la autorización del Apps Script.
+## Columnas
+
+`Proyecto`, `Tarea o pendiente`, `Estado`, `Próximo paso`, `Próximo control / fecha`, `Actualizado`, `Referencia`, `ID`, `Padre`, `Etapa` y `Prioridad`.
+
+Etapas: `Por Hacer`, `Esperando`, `En Progreso`, `Hecho`. Prioridades: `Wish`, `Baja`, `Media`, `Alta`, `ASAP`.
 
 ## Despliegue
 
