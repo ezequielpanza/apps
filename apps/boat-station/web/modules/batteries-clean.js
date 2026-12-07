@@ -29,7 +29,7 @@ export function drawCurrentArea(c,bars,{width,plotH,slot,currentScale,transparen
       c.save();c.beginPath();c.rect(0,0,width,plotH);c.clip();c.globalAlpha=(100-transparency)/100;
       let previous=null;
       const fillSegment=(a,b,color)=>{c.beginPath();c.moveTo(a.x,zeroY);c.lineTo(a.x,a.y);c.lineTo(b.x,b.y);c.lineTo(b.x,zeroY);c.closePath();c.fillStyle=color;c.fill()};
-      bars.forEach((bar,index)=>{const currentItem=bar.currents.find(item=>item.id==='bank'),value=currentItem?.estimatedOnly?null:currentItem?.value;if(!Number.isFinite(value)){previous=null;return}const point={x:(index+.5)*slot,y:Math.max(2,Math.min(plotH-2,zeroY-value/currentScale*zeroY)),value};
+      bars.forEach((bar,index)=>{const currentItem=bar.currents.find(item=>item.id==='bank'),value=currentItem?.value;if(!Number.isFinite(value)){previous=null;return}const point={x:(index+.5)*slot,y:Math.max(2,Math.min(plotH-2,zeroY-value/currentScale*zeroY)),value};
         if(previous){if(previous.value*value<0){const ratio=Math.abs(previous.value)/(Math.abs(previous.value)+Math.abs(value)),cross={x:previous.x+(point.x-previous.x)*ratio,y:zeroY};fillSegment(previous,cross,previous.value>0?'#26c768':'#ef4f59');fillSegment(cross,point,value>0?'#26c768':'#ef4f59')}else fillSegment(previous,point,(previous.value||value)>=0?'#26c768':'#ef4f59')}previous=point});c.restore()
 }
 
@@ -76,6 +76,7 @@ export function createBatteriesModule(requestRender,openManager){
   function estimateMarker(row,path,part=null){
     const field=String(path).split('.').at(-1);return part?.fieldEstimates?.[field]??row?.fieldEstimates?.[path]??(row?.estimated?{estimated:true,batchId:row.estimateBatchId,description:row.estimateDescription}:null)
   }
+  function hasEstimatedFields(row){return row?.estimated===true||Object.values(row?.fieldEstimates||{}).some(marker=>marker?.estimated===true)||(row?.batteries||[]).some(part=>Object.values(part?.fieldEstimates||{}).some(marker=>marker?.estimated===true))}
   function markDerivedEstimate(row,path,part=null){
     const source=estimateMarker(row,path,part);
     const marker={estimated:true,batchId:source?.batchId||row.estimateBatchId||('derived-'+row.time),description:source?.description||row.estimateDescription||'Derivado de corriente estimada',derived:true};
@@ -485,11 +486,11 @@ export function createBatteriesModule(requestRender,openManager){
     const header=['Fecha y hora (UTC)','SOC banco (%)','Corriente banco promedio (A)','Corriente banco última (A)','Voltaje banco (V)','Carga banco (Ah)','Descarga banco (Ah)','Balance banco (Ah)'];
     header.push('Origen','Descripción de estimación');
     for(const [,name] of batteryList)header.push(name+' · aporte al banco (%)',name+' · voltaje (V)',name+' · corriente promedio (A)',name+' · corriente última (A)',name+' · carga (Ah)',name+' · descarga (Ah)',name+' · balance (Ah)');
-    const value=entry=>{const n=num(entry);return n===null?'':String(n)};
+    const value=entry=>{const n=num(entry);return n===null?'':String(n)},markedValue=(entry,marker)=>{const formatted=value(entry);return formatted&&marker?.estimated===true?formatted+' ✓':formatted};
     const rows=[header,...state.history.slice().sort((a,b)=>Number(a.time)-Number(b.time)).filter(sample=>Number.isFinite(Number(sample.time))).map(sample=>{
-      const row=[new Date(Number(sample.time)).toISOString(),value(sample.soc),value(sample.current),value(sample.currentLast??sample.current),value(sample.voltage),value(sample.chargeAh),value(sample.dischargeAh),value(sample.storedAh),sample.estimated?'Estimado':'Medido',sample.estimateDescription||''];
+      const row=[new Date(Number(sample.time)).toISOString(),value(sample.soc),markedValue(sample.current,estimateMarker(sample,'current')),markedValue(sample.currentLast??sample.current,estimateMarker(sample,'currentLast')),value(sample.voltage),value(sample.chargeAh),value(sample.dischargeAh),value(sample.storedAh),hasEstimatedFields(sample)?'Con valores estimados':'Medido',sample.estimateDescription||''];
       const parts=new Map((sample.batteries||[]).map(part=>[String(part.id||part.name||'battery'),part]));
-      for(const [id] of batteryList){const part=parts.get(id)||{};row.push(value(part.contribution),value(part.voltage),value(part.current),value(part.currentLast??part.current),value(part.chargeAh),value(part.dischargeAh),value(part.storedAh))}
+      for(const [id] of batteryList){const part=parts.get(id)||{};row.push(value(part.contribution),value(part.voltage),markedValue(part.current,estimateMarker(sample,'batteries.'+encodeURIComponent(id)+'.current',part)),markedValue(part.currentLast??part.current,estimateMarker(sample,'batteries.'+encodeURIComponent(id)+'.currentLast',part)),value(part.chargeAh),value(part.dischargeAh),value(part.storedAh))}
       return row;
     })];
     const csv='\uFEFF'+rows.map(row=>row.map(historyCsvCell).join(';')).join('\r\n');
@@ -683,7 +684,7 @@ export function createBatteriesModule(requestRender,openManager){
   function chartData(){
     ensureHistoryAh();
     const now=Date.now(),[_,ms]=ZOOMS[zoom],alignedEnd=Math.floor(now/ms)*ms+ms;historyOffset=clampHistoryOffset(historyOffset,ms);const end=alignedEnd-historyOffset*ms,start=end-ms*BARS,openIndex=historyOffset===0?BARS-1:-1,openStart=openIndex>=0?start+openIndex*ms:Infinity;
-    const bars=Array.from({length:BARS},()=>({parts:new Map(),current:0,currentN:0,currentLast:null,currentLastTime:-Infinity,soc:0,socN:0,socLast:null,socLastTime:-Infinity,ah:new Map(),currents:new Map(),voltages:new Map(),estimatedCurrent:[]}));
+    const bars=Array.from({length:BARS},()=>({parts:new Map(),current:0,currentN:0,currentLast:null,currentLastTime:-Infinity,soc:0,socN:0,socLast:null,socLastTime:-Infinity,ah:new Map(),currents:new Map(),voltages:new Map()}));
     let previousTime=null,latestBeforeOpen=null;
     
     for(const p of state.history){
@@ -692,13 +693,13 @@ export function createBatteriesModule(requestRender,openManager){
       const i=Math.floor((time-start)/ms),coverage=previousTime!==null&&time>previousTime&&time-previousTime<=MAX_AH_GAP_MS?time-previousTime:0;
       if(openIndex>=0&&time<openStart)latestBeforeOpen=p;
       if(i>=0&&i<BARS){
-        const b=bars[i],current=num(p.current),soc=num(p.soc);if(p.estimated&&current!==null){const charge=num(p.chargeAh)||0,discharge=num(p.dischargeAh)||0,durationMs=Math.abs(current)>0?(charge+discharge)/Math.abs(current)*3600000:0,estimatedEnd=time+1,estimatedStart=estimatedEnd-durationMs;b.estimatedCurrent.push({time,current,start:estimatedStart,end:estimatedEnd,description:String(p.estimateDescription||'')})}
+        const b=bars[i],current=num(p.current),soc=num(p.soc);
         if(current!==null){b.current+=current;b.currentN++}
         if(time>=b.currentLastTime){b.currentLast=num(p.currentLast??p.current);b.currentLastTime=time}
         if(soc!==null){b.soc+=soc;b.socN++}
         if(time>=b.socLastTime){b.socLast=soc;b.socLastTime=time}
-        const bankCurrent=b.currents.get('bank')||{id:'bank',name:'Banco',sum:0,n:0,last:null,lastTime:-Infinity,estimatedN:0,measuredN:0};
-        if(current!==null){bankCurrent.sum+=current;bankCurrent.n++;if(p.estimated)bankCurrent.estimatedN=(bankCurrent.estimatedN||0)+1;else bankCurrent.measuredN=(bankCurrent.measuredN||0)+1}
+        const bankCurrent=b.currents.get('bank')||{id:'bank',name:'Banco',sum:0,n:0,last:null,lastTime:-Infinity};
+        if(current!==null){bankCurrent.sum+=current;bankCurrent.n++}
         if(time>=bankCurrent.lastTime){bankCurrent.last=num(p.currentLast??p.current);bankCurrent.lastTime=time}
         b.currents.set('bank',bankCurrent);
         const bankVoltage=b.voltages.get('bank')||{id:'bank',name:'Banco',sum:0,n:0,last:null,lastTime:-Infinity},sampleBankVoltage=num(p.voltage);
@@ -754,7 +755,7 @@ export function createBatteriesModule(requestRender,openManager){
     return{
       bars:bars.map((b,index)=>{
         const isOpen=index===openIndex,averageCurrents=new Map([...b.currents.values()].filter(line=>line.n).map(line=>[line.id,line.sum/line.n]));
-        const currents=[...b.currents.values()].filter(line=>line.n).map(line=>({id:line.id,name:line.name,value:isOpen?line.last:line.sum/line.n,estimatedOnly:line.id==='bank'&&(line.estimatedN||0)>0&&(line.measuredN||0)===0})),voltages=[...b.voltages.values()].filter(line=>line.n).map(line=>({id:line.id,name:line.name,value:isOpen?line.last:line.sum/line.n})),ah=new Map();
+        const currents=[...b.currents.values()].filter(line=>line.n).map(line=>({id:line.id,name:line.name,value:isOpen?line.last:line.sum/line.n})),voltages=[...b.voltages.values()].filter(line=>line.n).map(line=>({id:line.id,name:line.name,value:isOpen?line.last:line.sum/line.n})),ah=new Map();
         for(const line of b.ah.values()){
           if(line.id==='bank')continue;
           const currentLine=b.currents.get(line.id),average=averageCurrents.get(line.id);
@@ -890,7 +891,6 @@ export function createBatteriesModule(requestRender,openManager){
     });
     const zeroY=plotH/2;
     if(!hiddenSeries['current:bank'])drawCurrentArea(c,bars,{width:r.width,plotH,slot,currentScale,transparency:currentFillTransparency});
-    const estimatedCurrentPoints=bars.flatMap(bar=>Array.isArray(bar.estimatedCurrent)?bar.estimatedCurrent:[]).filter(point=>point&&Number.isFinite(Number(point.time))&&Number.isFinite(Number(point.current)));if(estimatedCurrentPoints.length){const estimatedKey='current:estimated',estimatedColor='#ffb547';legend.set(estimatedKey,{name:'Corriente estimada (no medida)',color:estimatedColor,kind:'estimated'});if(!hiddenSeries[estimatedKey]){c.save();c.beginPath();c.rect(0,0,r.width,plotH);c.clip();c.strokeStyle=estimatedColor;c.lineWidth=2.5;c.setLineDash([6,4]);const yFor=value=>Math.max(2,Math.min(plotH-2,zeroY-(value/currentScale)*zeroY));for(const point of estimatedCurrentPoints){const x0=Math.max(0,((point.start??point.time)-data.start)/data.ms*slot),x1=Math.min(r.width,((point.end??point.time)-data.start)/data.ms*slot),left=point.left,right=point.right;let y0=yFor(point.current),y1=y0;if(left&&right&&right.time>left.time){const valueAt=time=>{const t=Math.max(0,Math.min(1,(time-left.time)/(right.time-left.time))),smooth=t*t*(3-2*t);return left.current+(right.current-left.current)*smooth};y0=yFor(valueAt(point.start));y1=yFor(valueAt(point.end))}if(x1>x0){c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.stroke()}}c.setLineDash([]);for(const point of estimatedCurrentPoints){const x=((point.time-data.start)/data.ms)*slot,y=yFor(point.current),size=Math.max(3.5,Math.min(5,slot*.18));c.beginPath();c.moveTo(x,y-size);c.lineTo(x+size,y);c.lineTo(x,y+size);c.lineTo(x-size,y);c.closePath();c.fillStyle=estimatedColor;c.fill();c.strokeStyle='#071b29';c.lineWidth=1;c.stroke()}c.restore()}}
     c.strokeStyle='#7c9bad';c.lineWidth=1.5;c.beginPath();c.moveTo(0,zeroY+.5);c.lineTo(r.width,zeroY+.5);c.stroke();
     const lineIds=[...new Set(bars.flatMap(bar=>[...bar.ah,...bar.currents].map(item=>item.id)))].sort();
     for(const [field,prefix,scale,kind,unit] of [['ah','ah',ahScale,'line','Ah'],['currents','current',currentScale,'current','A'],['voltages','voltage',voltageScale,'line','V']]){
@@ -900,13 +900,13 @@ export function createBatteriesModule(requestRender,openManager){
         if(sample)legend.set(key,{name:field==='currents'&&id==='bank'?'Corriente':field==='voltages'?(id==='bank'?'Voltaje del banco':id==='bank-estimated'?'Voltaje estimado (Ve)':sample.name+' · Voltaje'):sample.name+' · '+unit,color,kind:field==='voltages'&&id==='bank-estimated'?'line ve':kind});if(id==='bank-estimated'&&field==='voltages'?!trialVisible['voltage:bank-estimated']:hiddenSeries[key])continue;
         let open=false;c.save();c.setLineDash(field==='currents'?[5,4]:field==='voltages'&&id==='bank-estimated'?[6,4]:[]);c.beginPath();
         bars.forEach((bar,index)=>{
-          const currentItem=bar[field].find(item=>item.id===id),value=currentItem?.estimatedOnly&&field==='currents'&&id==='bank'?null:currentItem?.value;if(!Number.isFinite(value)){open=false;return}
+          const currentItem=bar[field].find(item=>item.id===id),value=currentItem?.value;if(!Number.isFinite(value)){open=false;return}
           const x=(index+.5)*slot,y=field==='voltages'?Math.max(2,Math.min(plotH-2,plotH-((value-voltageScale.min)/(voltageScale.max-voltageScale.min||1))*plotH)):Math.max(2,Math.min(plotH-2,zeroY-(value/scale)*zeroY));
           if(!open){c.moveTo(x,y);open=true}else c.lineTo(x,y)
         });
         c.strokeStyle=color;c.lineWidth=2;c.lineJoin='round';c.stroke();c.setLineDash([]);
         bars.forEach((bar,index)=>{
-          const markerItem=bar[field].find(item=>item.id===id),value=markerItem?.estimatedOnly&&field==='currents'&&id==='bank'?null:markerItem?.value;if(!Number.isFinite(value))return;
+          const markerItem=bar[field].find(item=>item.id===id),value=markerItem?.value;if(!Number.isFinite(value))return;
           const x=(index+.5)*slot,y=field==='voltages'?Math.max(2,Math.min(plotH-2,plotH-((value-voltageScale.min)/(voltageScale.max-voltageScale.min||1))*plotH)):Math.max(2,Math.min(plotH-2,zeroY-(value/scale)*zeroY)),radius=Math.max(1.5,Math.min(2.5,slot*.1));
           c.globalAlpha=index===data.openIndex ? .72 : 1;c.fillStyle=color;c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.fill();
           if(index===data.openIndex){c.globalAlpha=1;c.strokeStyle=color;c.lineWidth=1;c.beginPath();c.arc(x,y,radius+1,0,Math.PI*2);c.stroke()}
@@ -914,7 +914,6 @@ export function createBatteriesModule(requestRender,openManager){
         c.restore()
       }
     }
-    if(estimatedCurrentPoints.length&&!hiddenSeries['current:estimated']){c.save();c.beginPath();c.rect(0,0,r.width,plotH);c.clip();c.strokeStyle='#ffb547';c.lineWidth=3;c.setLineDash([7,4]);for(const point of estimatedCurrentPoints){const x0=Math.max(0,((point.start??point.time)-data.start)/data.ms*slot),x1=Math.min(r.width,((point.end??point.time)-data.start)/data.ms*slot),y=Math.max(2,Math.min(plotH-2,zeroY-(point.current/currentScale)*zeroY));if(x1>x0){c.beginPath();c.moveTo(x0,y);c.lineTo(x1,y);c.stroke()}}c.restore()}
     const accumulatedKey='ah:bank-remaining',accumulated=accumulatedBankAh(data),accumulatedColor=getHistorySeriesColor(accumulatedKey,paletteIds);
     if(accumulated.values.some(Number.isFinite)){
       legend.set(accumulatedKey,{name:'SOCr retrospectivo por Ah',color:accumulatedColor,kind:'line'});
