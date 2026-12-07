@@ -5,7 +5,7 @@ const GOOGLE_CLIENT_ID='200469392420-a3882fdi4jg1u9iommp5o9e5vv0ts5u2.apps.googl
 const PICKER_KEY='AIzaSyBscT_6Xrjjn0SOUvc1NLmXOKFbPL09YSs';
 const GOOGLE_PROJECT_NUMBER='200469392420';
 const GOOGLE_SCOPE='https://www.googleapis.com/auth/drive.file';
-const state={rows:[],headers:[],token:null,fileId:localStorage.getItem('wiseStepsSheetId')||'',fileName:localStorage.getItem('wiseStepsSheetName')||'',tabName:'',pickerReady:false};
+const state={rows:[],headers:[],token:null,fileId:localStorage.getItem('wiseStepsSheetId')||'',fileName:localStorage.getItem('wiseStepsSheetName')||'',tabName:'',pickerReady:false,filterOff:{stage:new Set(),priority:new Set()}};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function stageOf(t){if(STAGES.includes(t.Etapa))return t.Etapa;const s=String(t.Estado||'').toLowerCase();if(/listo|completad/.test(s))return'Hecho';if(/curso/.test(s))return'En Progreso';if(/pendiente/.test(s))return'Por Hacer';return'Esperando'}
@@ -15,10 +15,7 @@ function priorityClass(s){return s==='ASAP'?'asap':String(s||'').toLowerCase()}
 function render(){
   const q=$('#search').value.trim().toLowerCase(),filter=$('#filter').value;
   const rows=state.rows.map(t=>({...t,_stage:stageOf(t)}));
-  const filtered=rows.filter(t=>(filter==='all'||t._stage===filter)&&`${t.Proyecto||''} ${t['Tarea o pendiente']||''} ${t['Próximo paso']||''} ${t.Prioridad||''}`.toLowerCase().includes(q));
-  $('#pendingCount').textContent=rows.filter(t=>t._stage!=='Hecho').length;
-  $('#doingCount').textContent=rows.filter(t=>t._stage==='En Progreso').length;
-  $('#doneCount').textContent=rows.filter(t=>t._stage==='Hecho').length;
+  const filtered=rows.filter(t=>(filter==='all'||t._stage===filter)&&!state.filterOff.stage.has(t._stage)&&!state.filterOff.priority.has(t.Prioridad||'Media')&&`${t.Proyecto||''} ${t['Tarea o pendiente']||''} ${t['Próximo paso']||''} ${t.Prioridad||'Media'}`.toLowerCase().includes(q));
   if(!filtered.length){$('#tasks').innerHTML='<div class="empty">'+(q?'No hay coincidencias':'No hay tareas para mostrar')+'</div>';return}
   const projects=[],groups=new Map();
   filtered.forEach(t=>{const name=t.Proyecto||'Sin proyecto';if(!groups.has(name)){groups.set(name,[]);projects.push(name)}groups.get(name).push(t)});
@@ -90,18 +87,18 @@ async function getSheetData(){
       toast('Se agregaron las columnas que faltaban a la planilla.');
     }
   }
-  const idCol=headers.indexOf('ID')+1,updates=[];
+  const idCol=headers.indexOf('ID')+1,priorityCol=headers.indexOf('Prioridad')+1,updates=[];let assignedIds=0,assignedPriorities=0;
   for(let i=1;i<values.length;i++){
     const row=values[i]||[];
-    if(row.some(v=>String(v??'')!== '')&&!row[idCol-1]){
-      const id=crypto.randomUUID();
-      updates.push({range:quoteTab(state.tabName)+'!'+colName(idCol)+(i+1),values:[[id]]});
+    if(row.some(v=>String(v??'')!=='')){
+      if(!row[idCol-1]){updates.push({range:quoteTab(state.tabName)+'!'+colName(idCol)+(i+1),values:[[crypto.randomUUID()]]});assignedIds++}
+      if(!row[priorityCol-1]){updates.push({range:quoteTab(state.tabName)+'!'+colName(priorityCol)+(i+1),values:[['Media']]});assignedPriorities++}
     }
   }
   if(updates.length){
     await googleFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(state.fileId)+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data:updates})});
     result=await googleFetch(valuesUrl(state.fileId,range));values=result.values||[];headers=(values[0]||[]).map(v=>String(v||'').trim());
-    toast('Se asignaron ID a las tareas que no tenían uno.');
+    const messages=[];if(assignedIds)messages.push('Se asignaron ID a tareas que no tenían uno.');if(assignedPriorities)messages.push('Las tareas sin prioridad quedaron en Media.');toast(messages.join(' '));
   }
   state.headers=headers;
   state.rows=values.slice(1).map((row,index)=>{
@@ -137,7 +134,7 @@ async function connectGoogle(){
 async function write(task){
   if(!state.token||!state.fileId){toast('Conectá Google y elegí una planilla para guardar cambios');return false}
   try{
-    task.ID=task.ID||crypto.randomUUID();
+    task.ID=task.ID||crypto.randomUUID();task.Prioridad=task.Prioridad||'Media';
     const old=state.rows.find(x=>String(x.ID)===String(task.ID));
     const row=state.headers.map(h=>task[h]??'');
     const end=colName(state.headers.length);
@@ -154,7 +151,8 @@ async function write(task){
 function openForm(task){
   const form=$('#taskForm');form.reset();const f=form.elements;
   f.ID.value=task?.ID||'';
-  for(const key of ['Proyecto','Tarea o pendiente','Próximo paso','Próximo control / fecha','Padre','Prioridad'])f[key].value=task?.[key]||'';
+  for(const key of ['Proyecto','Tarea o pendiente','Próximo paso','Próximo control / fecha','Padre'])f[key].value=task?.[key]||'';
+  f.Prioridad.value=task?.Prioridad||'Media';
   f.Etapa.value=task?stageOf(task):'Por Hacer';
   $('#formTitle').textContent=task?'Editar tarea':'Nueva tarea';$('#shade').classList.add('open');
 }
@@ -164,6 +162,7 @@ $('#addTask').onclick=()=>openForm(null);
 $('#cancel').onclick=()=>$('#shade').classList.remove('open');
 $('#shade').onclick=e=>{if(e.target.id==='shade')$('#shade').classList.remove('open')};
 $('#search').oninput=render;$('#filter').onchange=render;
+document.querySelectorAll('.filter-chip').forEach(button=>button.onclick=()=>{const group=button.dataset.filterGroup,value=button.dataset.filterValue,off=state.filterOff[group],turnOff=button.getAttribute('aria-pressed')==='true';if(turnOff){off.add(value);button.setAttribute('aria-pressed','false');button.classList.add('off')}else{off.delete(value);button.setAttribute('aria-pressed','true');button.classList.remove('off')}render()});
 $('#settings').onclick=()=>{$('#settingsShade').classList.add('open');updateSettings()};
 $('#settingsCancel').onclick=()=>$('#settingsShade').classList.remove('open');
 $('#settingsShade').onclick=e=>{if(e.target.id==='settingsShade')$('#settingsShade').classList.remove('open')};

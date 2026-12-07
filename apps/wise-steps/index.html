@@ -23,8 +23,20 @@
     </select>
     <button class="add" id="addTask"><span>＋</span><span class="add-label">Tarea</span></button>
   </section>
-  <section class="summary" aria-label="Resumen">
-    <span><b id="pendingCount">0</b> pendientes</span><span><b id="doingCount">0</b> en progreso</span><span><b id="doneCount">0</b> hechos</span>
+  <section class="filter-panel" aria-label="Filtros de tareas">
+    <div class="filter-row"><span class="filter-label">Etapa</span><div class="filter-options">
+      <button type="button" class="filter-chip stage por-hacer" data-filter-group="stage" data-filter-value="Por Hacer" aria-pressed="true">Por Hacer</button>
+      <button type="button" class="filter-chip stage esperando" data-filter-group="stage" data-filter-value="Esperando" aria-pressed="true">Esperando</button>
+      <button type="button" class="filter-chip stage en-progreso" data-filter-group="stage" data-filter-value="En Progreso" aria-pressed="true">En Progreso</button>
+      <button type="button" class="filter-chip stage hecho" data-filter-group="stage" data-filter-value="Hecho" aria-pressed="true">Hecho</button>
+    </div></div>
+    <div class="filter-row"><span class="filter-label">Prioridad</span><div class="filter-options">
+      <button type="button" class="filter-chip priority wish" data-filter-group="priority" data-filter-value="Wish" aria-pressed="true">Wish</button>
+      <button type="button" class="filter-chip priority baja" data-filter-group="priority" data-filter-value="Baja" aria-pressed="true">Baja</button>
+      <button type="button" class="filter-chip priority media" data-filter-group="priority" data-filter-value="Media" aria-pressed="true">Media</button>
+      <button type="button" class="filter-chip priority alta" data-filter-group="priority" data-filter-value="Alta" aria-pressed="true">Alta</button>
+      <button type="button" class="filter-chip priority asap" data-filter-group="priority" data-filter-value="ASAP" aria-pressed="true">ASAP</button>
+    </div></div>
   </section>
   <section class="board-wrap" aria-label="Tareas por proyecto"><div class="board" id="tasks"></div></section>
 </main>
@@ -36,7 +48,7 @@
     <label class="field"><span>Tarea</span><input name="Tarea o pendiente" required placeholder="¿Qué hay que hacer?"></label>
     <div class="field-row">
       <label class="field"><span>Etapa</span><select name="Etapa"><option>Por Hacer</option><option>Esperando</option><option>En Progreso</option><option>Hecho</option></select></label>
-      <label class="field"><span>Prioridad</span><select name="Prioridad"><option value="">Sin prioridad</option><option>Wish</option><option>Baja</option><option>Media</option><option>Alta</option><option>ASAP</option></select></label>
+      <label class="field"><span>Prioridad</span><select name="Prioridad"><option>Wish</option><option>Baja</option><option>Media</option><option>Alta</option><option>ASAP</option></select></label>
     </div>
     <label class="field"><span>Próximo paso</span><textarea name="Próximo paso" rows="2" placeholder="Opcional"></textarea></label>
     <div class="field-row">
