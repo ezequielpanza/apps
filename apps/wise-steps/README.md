@@ -12,7 +12,7 @@ La app consulta y actualiza la planilla directamente con Google Sheets API. No n
 
 `Proyecto`, `Tarea o pendiente`, `Estado`, `Próximo paso`, `Próximo control / fecha`, `Actualizado`, `Referencia`, `ID`, `Padre`, `Etapa` y `Prioridad`.
 
-Etapas: `Por Hacer`, `Esperando`, `En Progreso`, `Hecho`. Prioridades: `Wish`, `Baja`, `Media`, `Alta`, `ASAP`; `Media` es el valor predeterminado y no se admiten tareas sin prioridad. Los nueve filtros de etapa y prioridad comienzan activos; al destildar uno, queda gris y oculta esa categoría.
+Etapas: `Por Hacer`, `Esperando`, `En Progreso`, `Hecho`. Prioridades: `Wish`, `Baja`, `Media`, `Alta`, `ASAP`; `Media` es el valor predeterminado y no se admiten tareas sin prioridad. Los nueve filtros de etapa y prioridad comienzan activos; al destildar uno, queda gris y oculta esa categoría. El selector de vista permite elegir Cómoda, Compacta (una línea) o Extendida (texto completo).
 
 ## Despliegue
 

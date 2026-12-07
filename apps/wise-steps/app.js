@@ -5,7 +5,7 @@ const GOOGLE_CLIENT_ID='200469392420-a3882fdi4jg1u9iommp5o9e5vv0ts5u2.apps.googl
 const PICKER_KEY='AIzaSyBscT_6Xrjjn0SOUvc1NLmXOKFbPL09YSs';
 const GOOGLE_PROJECT_NUMBER='200469392420';
 const GOOGLE_SCOPE='https://www.googleapis.com/auth/drive.file';
-const state={rows:[],headers:[],token:null,fileId:localStorage.getItem('wiseStepsSheetId')||'',fileName:localStorage.getItem('wiseStepsSheetName')||'',tabName:'',pickerReady:false,filterOff:{stage:new Set(),priority:new Set()}};
+const state={rows:[],headers:[],token:null,fileId:localStorage.getItem('wiseStepsSheetId')||'',fileName:localStorage.getItem('wiseStepsSheetName')||'',tabName:'',pickerReady:false,filterOff:{stage:new Set(),priority:new Set()},viewMode:localStorage.getItem('wiseStepsViewMode')||'comfortable'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function stageOf(t){if(STAGES.includes(t.Etapa))return t.Etapa;const s=String(t.Estado||'').toLowerCase();if(/listo|completad/.test(s))return'Hecho';if(/curso/.test(s))return'En Progreso';if(/pendiente/.test(s))return'Por Hacer';return'Esperando'}
@@ -13,9 +13,10 @@ function legacyState(stage){return({'Por Hacer':'Pendiente','Esperando':'En espe
 function stageClass(s){return s.toLowerCase().replaceAll(' ','-')}
 function priorityClass(s){return s==='ASAP'?'asap':String(s||'').toLowerCase()}
 function render(){
-  const q=$('#search').value.trim().toLowerCase(),filter=$('#filter').value;
+  const q=$('#search').value.trim().toLowerCase();
+  $('#tasks').classList.toggle('view-compact',state.viewMode==='compact');$('#tasks').classList.toggle('view-extended',state.viewMode==='extended');
   const rows=state.rows.map(t=>({...t,_stage:stageOf(t)}));
-  const filtered=rows.filter(t=>(filter==='all'||t._stage===filter)&&!state.filterOff.stage.has(t._stage)&&!state.filterOff.priority.has(t.Prioridad||'Media')&&`${t.Proyecto||''} ${t['Tarea o pendiente']||''} ${t['Próximo paso']||''} ${t.Prioridad||'Media'}`.toLowerCase().includes(q));
+  const filtered=rows.filter(t=>!state.filterOff.stage.has(t._stage)&&!state.filterOff.priority.has(t.Prioridad||'Media')&&`${t.Proyecto||''} ${t['Tarea o pendiente']||''} ${t['Próximo paso']||''} ${t.Prioridad||'Media'}`.toLowerCase().includes(q));
   if(!filtered.length){$('#tasks').innerHTML='<div class="empty">'+(q?'No hay coincidencias':'No hay tareas para mostrar')+'</div>';return}
   const projects=[],groups=new Map();
   filtered.forEach(t=>{const name=t.Proyecto||'Sin proyecto';if(!groups.has(name)){groups.set(name,[]);projects.push(name)}groups.get(name).push(t)});
@@ -161,7 +162,8 @@ async function complete(id){const t=state.rows.find(x=>String(x.ID)===String(id)
 $('#addTask').onclick=()=>openForm(null);
 $('#cancel').onclick=()=>$('#shade').classList.remove('open');
 $('#shade').onclick=e=>{if(e.target.id==='shade')$('#shade').classList.remove('open')};
-$('#search').oninput=render;$('#filter').onchange=render;
+$('#search').oninput=render;
+$('#viewMode').value=state.viewMode;$('#viewMode').onchange=e=>{state.viewMode=e.target.value;localStorage.setItem('wiseStepsViewMode',state.viewMode);render()};
 document.querySelectorAll('.filter-chip').forEach(button=>button.onclick=()=>{const group=button.dataset.filterGroup,value=button.dataset.filterValue,off=state.filterOff[group],turnOff=button.getAttribute('aria-pressed')==='true';if(turnOff){off.add(value);button.setAttribute('aria-pressed','false');button.classList.add('off')}else{off.delete(value);button.setAttribute('aria-pressed','true');button.classList.remove('off')}render()});
 $('#settings').onclick=()=>{$('#settingsShade').classList.add('open');updateSettings()};
 $('#settingsCancel').onclick=()=>$('#settingsShade').classList.remove('open');
