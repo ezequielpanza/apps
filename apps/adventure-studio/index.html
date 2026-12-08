@@ -170,8 +170,7 @@
           <div class="property-heading">Acciones del Hot Spot</div>
           <label>Action zone<select id="roomActionZoneSelect"></select></label>
           <label>Object / exit name<input id="roomActionZoneName" /></label>
-          <label>Acción<select id="roomActionZoneActionType"><option value="talk">Hablar</option><option value="inventory">Inventario</option><option value="scene">Escena</option></select></label><label>Activar<select id="roomActionZoneTrigger"><option value="click">Al hacer click</option><option value="enter">Al entrar en la zona</option></select></label>
-          <label>Al hacer click<select id="roomActionZoneClickBehavior"><option value="walk-to">Caminar hasta la zona</option><option value="instant">Activar al instante</option></select></label>
+          <label>Acción<select id="roomActionZoneActionType"><option value="talk">Hablar</option><option value="inventory">Inventario</option><option value="scene">Escena</option></select></label><label>Activar<select id="roomActionZoneTrigger"><option value="enter">Al entrar en la zona</option><option value="click-walk">Al hacer click (moviéndose al lugar)</option><option value="click-instant">Al hacer click (al instante)</option></select></label>
           <label>Escena destino<select id="roomActionZoneTargetRoom"></select></label>
           <button class="inspector-action danger" id="deleteRoomActionZoneButton">Delete action zone</button>
         </div>
@@ -196,6 +195,6 @@
   <input id="projectFileInput" type="file" accept="application/json,.json" hidden />
   <input id="backgroundFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
   <input id="backgroundStateFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
-  <script type="module" src="app.js?v=live-edit-8"></script>
+  <script type="module" src="app.js?v=live-edit-9"></script>
 </body>
 </html>
