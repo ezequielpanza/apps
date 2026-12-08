@@ -430,12 +430,12 @@
 .battery-charge-time-marker-percent{font-size:17px!important;font-weight:850!important}
 
 
-/* Boat Station 1.2.227: four-corner battery overview with a centered circular dial. */
+/* Boat Station 1.2.228: four-corner battery overview with a centered circular dial. */
 .card[data-id="batteries"] .page{padding-top:0}
 .battery-overview[data-layout="dial-cards"]{display:flex;flex:0 0 auto;align-items:center;justify-content:center;width:100%;height:auto;min-width:0;min-height:0;margin:0 auto;overflow:visible}
-.page-content>.battery-overview[data-layout="dial-cards"]{flex:0 0 auto;align-self:center;width:100%;height:min(100cqh,180cqw)}
+.page-content>.battery-overview[data-layout="dial-cards"]{flex:0 0 auto;align-self:stretch;width:100%;height:100%}
 .battery-overview[data-layout="dial-cards"]>.battery-indicators-panel{display:block;flex:none;width:100%;height:100%;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:transparent}
-.battery-corner-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.6fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"sunrise eta-top sunset" "gauge gauge gauge" "battery-left eta-bottom battery-right";align-items:stretch;gap:clamp(5px,1.5cqw,12px);box-sizing:border-box;width:100%;height:100%;padding:12px;}
+.battery-corner-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.6fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"sunrise eta-top sunset" "gauge gauge gauge" "battery-left eta-bottom battery-right";align-items:stretch;gap:clamp(5px,1.5cqw,12px);box-sizing:border-box;width:100%;height:100%;padding:20px;}
 .battery-solar-card{grid-area:sunrise}.battery-solar-card:last-of-type{grid-area:sunset}
 .battery-corner-card{display:flex;align-items:center;justify-content:center;gap:clamp(5px,1cqw,10px);box-sizing:border-box;min-width:0;min-height:0;aspect-ratio:1.9/1;padding:clamp(5px,1.2cqw,12px);border:1px solid #087ba0;border-radius:13px;background:rgba(5,29,44,.72);color:#f4f8fb;text-align:center}
 .battery-solar-card{grid-area:sunrise}.battery-corner-layout>.battery-solar-card:nth-child(3){grid-area:sunset}
@@ -453,4 +453,4 @@
 .battery-connection-dot{flex:0 0 auto;width:clamp(8px,1.5cqw,13px);height:clamp(8px,1.5cqw,13px);border-radius:50%;background:#68d45d;box-shadow:0 0 7px #68d45d88}.battery-corner-battery.disconnected .battery-connection-dot{background:#ff4c45;box-shadow:0 0 7px #ff4c4588}
 .battery-corner-metrics{display:flex;align-items:baseline;justify-content:center;gap:clamp(4px,1cqw,10px);min-width:0;max-width:100%;font-size:clamp(9px,2.1cqw,15px);font-variant-numeric:tabular-nums;white-space:nowrap}.battery-corner-metrics>*{min-width:0}.battery-corner-metrics .battery-corner-percent{font-size:clamp(13px,3cqw,22px);font-weight:850}
 .battery-corner-empty{grid-area:battery-left;color:#9cb2bf;font-size:12px}
-@media(max-width:430px){.battery-corner-layout{padding:12px;gap:5px}.battery-corner-card{border-radius:10px;padding:4px}.battery-corner-battery-name strong{max-width:90px}.battery-corner-metrics{gap:3px;font-size:clamp(8px,2.3vw,12px)}.battery-corner-metrics .battery-corner-percent{font-size:clamp(12px,3.3vw,18px)}}
+@media(max-width:430px){.battery-corner-layout{padding:20px;gap:5px}.battery-corner-card{border-radius:10px;padding:4px}.battery-corner-battery-name strong{max-width:90px}.battery-corner-metrics{gap:3px;font-size:clamp(8px,2.3vw,12px)}.battery-corner-metrics .battery-corner-percent{font-size:clamp(12px,3.3vw,18px)}}
