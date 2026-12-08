@@ -239,7 +239,7 @@ async function restoreGoogleSession(){
   updateSettings();
   if(!state.fileId){await load();return}
   $('#connection').textContent='Conectando Google…';
-  try{await authorize('none');await load()}
+  try{if(!state.token)await authorize('none');await load()}
   catch{state.token=null;clearStoredToken();await load()}
 }
 updateSettings();restoreGoogleSession();
