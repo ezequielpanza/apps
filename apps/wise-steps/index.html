@@ -51,14 +51,14 @@
   <form class="dialog" id="taskForm">
     <div class="dialog-head"><h2 id="formTitle">Nueva tarea</h2><button type="button" class="icon-button close" id="cancel" aria-label="Cerrar">×</button></div>
     <input type="hidden" name="ID">
-    <label class="field" data-task-field><span>Proyecto</span><select name="Proyecto" id="projectSelect" required></select></label>
+    <label class="field"><span>Proyecto</span><select name="Proyecto" id="projectSelect" required></select></label>
     <label class="field"><span>Nombre</span><input name="Nombre" required placeholder="Nombre"></label>
     <div class="field-row" data-task-field>
       <label class="field"><span>Etapa</span><select name="Etapa"><option>Por Hacer</option><option>Esperando</option><option>En Progreso</option><option>Hecho</option></select></label>
       <label class="field"><span>Prioridad</span><select name="Prioridad"><option>Wish</option><option>Baja</option><option>Media</option><option>Alta</option><option>ASAP</option></select></label>
     </div>
     <label class="field"><span>Notas</span><textarea name="Notas" rows="3" placeholder="Opcional"></textarea></label>
-    <label class="field" data-task-field><span>Fecha</span><input name="Próximo control / fecha" placeholder="DD/MM/AAAA"></label>
+    <label class="field" data-task-field><span>Fecha de Vencimiento</span><input name="Próximo control / fecha" placeholder="DD/MM/AAAA"></label>
     <input type="hidden" name="Padre">
 
     <div class="actions"><button type="submit" class="save">Guardar</button></div>
