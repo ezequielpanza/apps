@@ -12,7 +12,7 @@
 <link rel="manifest" href="./manifest.webmanifest" id="appManifest">
 <link rel="icon" href="./icon.png">
 <link rel="stylesheet" href="./leaflet.css">
-<link rel="stylesheet" href="./styles.css?v=1.2.125">
+<link rel="stylesheet" href="./styles.css?v=1.2.224">
 <link rel="stylesheet" href="./battery-overview.css?v=1.2.164">
 <link rel="stylesheet" href="./stations.css">
 <link rel="stylesheet" href="./remote-client-ui.css">
@@ -23,7 +23,7 @@
 </script>
 </head>
 <body>
-<div class="app"><div class="topbar"><button id="menuBtn" class="iconbtn">☰</button><div class="brand">BOAT <b>STATION</b></div><button id="addBtn" class="iconbtn">＋</button></div><main id="cards" class="content"></main></div>
+<div class="app"><div class="topbar"><button id="menuBtn" class="iconbtn">☰</button><div class="brand">BOAT <b>STATION</b><small id="brandVersion" class="brand-version" aria-label="Versión"></small></div><button id="addBtn" class="iconbtn">＋</button></div><main id="cards" class="content"></main></div>
 <div id="menuSheet" class="sheet"><div class="sheet-inner"><div class="handle"></div><h3>Boat Station</h3></div></div>
 <div id="addSheet" class="sheet"><div class="sheet-inner"><div class="handle"></div><h3>Agregar módulo</h3></div></div>
 <script src="./leaflet.js"></script>
@@ -32,6 +32,7 @@
 <script>
 (async function(){
   const params=new URLSearchParams(location.search),isLocal=window.BoatStationRuntime?.isServer()??(params.get('mode')==='station'||!!window.CoreBridge||!!window.BoatStationCore||!!window.NativeBridge);if(isLocal||window.BoatStationRuntime?.isNative())document.title='Boat Station';const menu=document.getElementById('menuSheet');
+  const brandVersion=document.getElementById('brandVersion');const showBrandVersion=value=>{const version=String(value||'').trim();if(brandVersion&&/^\d+\.\d+\.\d+$/.test(version))brandVersion.textContent=' '+version};showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.());if(brandVersion&&!brandVersion.textContent)fetch('./APK_VERSION?v='+Date.now(),{cache:'no-store'}).then(response=>response.ok?response.text():'').then(showBrandVersion).catch(()=>{});window.addEventListener('boatstation-core-ready',()=>showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.()));
   try{await import('./app.js')}catch(err){console.error('Boat Station UI failed to start',err);return}
   try{await import('./stability-runtime.js')}catch(err){console.warn('Boat Station stability runtime unavailable',err)}
   try{await import('./page-interactions.js')}catch(err){console.warn('Boat Station page interactions unavailable',err)}

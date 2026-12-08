@@ -21,7 +21,7 @@ freshness.innerHTML='<span class="remote-connection-dot" aria-hidden="true"></sp
 if(cards?.parentNode)cards.parentNode.insertBefore(freshness,cards);
 let lastSnapshotAt=0,interactionDepth=0,pendingData=null,pendingApply=null,interactionReleaseTimer=0,lastConnectivity=null,lastConnectivityName='';
 let serverSyncSeconds=5;
-function connectedMaxAge(){const local=Math.max(5,Math.min(60,Number(localStorage.getItem('bs.sync.intervalSeconds'))||5));return Math.max(30000,(local+serverSyncSeconds)*2000+5000)}
+function connectedMaxAge(){const local=Math.max(5,Math.min(600,Number(localStorage.getItem('bs.sync.intervalSeconds'))||5));return Math.max(30000,(local+serverSyncSeconds)*2000+5000)}
 function elapsedLabel(ms){const seconds=Math.max(0,Math.floor(ms/1000));if(seconds<60)return `hace ${seconds} s`;const minutes=Math.floor(seconds/60);if(minutes<60)return `hace ${minutes} min`;const hours=Math.floor(minutes/60);if(hours<24)return `hace ${hours} h`;return `hace ${Math.floor(hours/24)} d`}
 function markUpdated(time){const remoteTime=Number(time);lastSnapshotAt=Number.isFinite(remoteTime)&&remoteTime>0?Math.min(Date.now(),remoteTime):Date.now();renderFreshness()}
 function publishConnectivity(connected){const stationName=activeStationName();if(lastConnectivity===connected&&lastConnectivityName===stationName)return;if(lastConnectivity===null&&!connected)return;lastConnectivity=connected;lastConnectivityName=stationName;window.dispatchEvent(new CustomEvent('boatstation-remote-connection',{detail:{connected,stationName}}))}
@@ -34,7 +34,7 @@ function beginInteraction(){clearTimeout(interactionReleaseTimer);interactionRel
 function flushPending(){if(interactionDepth||!pendingApply)return;const apply=pendingApply,data=pendingData;pendingApply=null;pendingData=null;apply(data)}
 function endInteraction(){interactionDepth=Math.max(0,interactionDepth-1);flushPending()}
 function isBusy(){return interactionDepth>0||!!window.BoatStationPageLayout?.isResizing?.()||[...document.querySelectorAll('#cards .card')].some(card=>card.classList.contains('reordering'))}
-function scheduleData(data,apply){serverSyncSeconds=Math.max(5,Math.min(60,Number(data?.syncIntervalSeconds)||5));markUpdated(data?.time);if(isBusy()){pendingData=data;pendingApply=apply;return false}apply(data);return true}
+function scheduleData(data,apply){serverSyncSeconds=Math.max(5,Math.min(600,Number(data?.syncIntervalSeconds)||5));markUpdated(data?.time);if(isBusy()){pendingData=data;pendingApply=apply;return false}apply(data);return true}
 
 window.addEventListener('boatstation-page-interaction-start',beginInteraction);
 window.addEventListener('boatstation-page-interaction-end',endInteraction);
