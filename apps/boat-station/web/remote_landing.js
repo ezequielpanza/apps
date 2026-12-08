@@ -1,5 +1,6 @@
 (function(){
-  const params=new URLSearchParams(location.search);\n  if(params.get('view')==='sensors')return;
+  const params=new URLSearchParams(location.search);
+  if(params.get('view')==='sensors')return;
   const isLocal=window.BoatStationRuntime?.isServer()??(params.get('mode')==='station'||!!window.CoreBridge||!!window.BoatStationCore||!!window.NativeBridge);
   if(isLocal)return;
   const isNative=window.BoatStationRuntime?.isNative?.()===true;

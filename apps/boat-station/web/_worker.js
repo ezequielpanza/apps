@@ -10,6 +10,14 @@ const corsHeaders = {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if ((url.pathname === "/BoatStation.apk" || url.pathname === "/BoatStation-LastVersion.apk") && (request.method === "GET" || request.method === "HEAD")) {
+      const releaseResponse = await env.ASSETS.fetch(new Request(new URL("/apk-release.json", url.origin), {headers: {"Cache-Control": "no-cache"}}));
+      if (!releaseResponse.ok) return new Response("APK release metadata unavailable", {status: 503, headers: corsHeaders});
+      const release = await releaseResponse.json().catch(() => null);
+      const version = String(release?.version || "");
+      if (release?.available !== true || !/^\d+\.\d+\.\d+$/.test(version)) return new Response("APK download unavailable", {status: 404, headers: corsHeaders});
+      return Response.redirect(new URL(`/BoatStation-${version}.apk`, url.origin), 302);
+    }
     if (url.pathname === "/APK_VERSION" || url.pathname === "/apk-release.json") {
       if (request.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: corsHeaders });

@@ -147,4 +147,5 @@ jobs:
           RELEASE_VERSION=$(tr -d '\r\n ' < apps/boat-station/web/APK_VERSION)
           RELEASE_URL="https://boat-station.pages.dev/BoatStation-${RELEASE_VERSION}.apk"
           curl --fail --silent --show-error --location --retry 12 --retry-delay 5 --retry-all-errors --head "$RELEASE_URL" >/dev/null
+          curl --fail --silent --show-error --location --retry 12 --retry-delay 5 --retry-all-errors --head "https://boat-station.pages.dev/BoatStation.apk" >/dev/null
           python3 -c 'import json,sys; d=json.load(open("apps/boat-station/web/apk-release.json")); assert d.get("downloadUrl") == sys.argv[1]' "$RELEASE_URL"
