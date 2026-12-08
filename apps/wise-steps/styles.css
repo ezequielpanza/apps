@@ -47,3 +47,68 @@ button.chip.inline-select:hover{filter:brightness(.94);box-shadow:0 0 0 2px #263
   .toolbar .filter{font-size:11px;padding:0 6px}
   .toolbar .sort-filter{min-width:0}
 }
+
+/* Wise Steps Kanban: tema oscuro inspirado en la referencia */
+:root{color-scheme:dark;--line:#303030;--muted:#9a9a9a;--blue:#438bc7;--blue-dark:#347ab7;--card:#1b1b1b}
+html,body{background:#171717;color:#e5e5e5}
+.shell{max-width:none;padding:16px 28px 22px}
+.topbar{height:48px;margin-bottom:9px;border-bottom:1px solid #333}
+.brand{color:#f0f0f0}
+.connection{color:#aaa}
+.icon-button{color:#aaa}
+.toolbar{border-color:#393939;padding:7px 0 12px}
+.search{background:#202020;border-color:#383838;color:#a2a2a2}
+.search input{color:#eee}
+.filter{background:#202020;border-color:#383838;color:#dedede}
+.add{background:#438bc7;color:#fff}
+.filter-panel{border-color:#393939;padding-top:10px;padding-bottom:12px}
+.filter-label{color:#aaa}
+.filter-chip.off{background:#303030!important;color:#898989!important;border-color:#3d3d3d!important}
+.board-wrap{margin:0 -28px;padding:0 28px 12px;scrollbar-color:#444 #171717}
+.board{gap:12px}
+.project-column{width:clamp(320px,21vw,430px);background:#191919;border-color:#303030;border-radius:8px;padding:10px;min-height:calc(100vh - 225px)}
+.project-head{padding:4px 3px 12px}
+.project-head h2,.project-name{font-size:16px;font-style:italic;font-weight:450;color:#ddd}
+.project-head>span{color:#8e8e8e}
+.project-tools{display:flex;align-items:center;gap:9px;flex:0 0 auto}
+.project-tools>span{color:#929292;font-size:12px}
+.project-add{width:28px;height:28px;border:0;border-radius:5px;background:transparent;color:#ddd;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer}
+.project-add:hover{background:#303030}
+.project-tasks{gap:6px}
+.task{padding:11px 9px 9px;background:#1c1c1c;border:1px solid #303030;border-radius:7px;box-shadow:none}
+.task.child{border-left:2px solid #323b4a}
+.task-title{font-style:italic;font-weight:400;color:#ddd}
+.task.done .task-title{color:#888}
+.task-next{margin-top:8px;padding:7px 9px;background:#202733;border-radius:4px;color:#c1c3c8;font-style:italic;font-size:12px;line-height:1.35}
+.task-bottom{margin-top:7px}
+.check{border-color:#4284d4;background:#1b1b1b}
+.check.checked{background:#4284d4}
+.stage{background:#438bc7}
+.stage.esperando{background:#174a84}
+.stage.en-progreso{background:#963595}
+.stage.hecho{background:#5aa469}
+.priority{background:#333;color:#eee}
+.priority.wish{background:#4fbce3;color:#112f3d}
+.priority.baja{background:#78cf81;color:#18351c}
+.priority.media{background:#ffd12d;color:#473e08}
+.priority.alta{background:#e94350;color:#fff}
+.priority.asap{background:#9e1626;color:#fff}
+.due{color:#aaa}
+.empty{background:#1b1b1b;border-color:#3b3b3b;color:#999}
+.shade{background:#000b}
+.dialog{background:#202020;color:#eee;border:1px solid #3b3b3b}
+.dialog-head .icon-button{color:#aaa}
+.field{color:#bdbdbd}
+.field input,.field select,.field textarea{background:#171717;border-color:#414141;color:#eee}
+.field input::placeholder,.field textarea::placeholder{color:#777}
+.settings-dialog p{color:#aaa}
+.sheet-state{background:#292929}
+.secondary-action,.disconnect-action{background:#202020;border-color:#444;color:#ddd}
+.toast{background:#303030;color:#f5f5f5}
+.chip-menu{background:#222;border-color:#414141;box-shadow:0 8px 24px #0008}
+.chip-menu-option[aria-checked="true"]{outline-color:#eee}
+@media(max-width:650px){
+  .shell{padding:10px 14px 20px}
+  .board-wrap{margin:0 -14px;padding:0 14px 10px}
+  .project-column{width:min(84vw,350px);min-height:calc(100dvh - 218px)}
+}
