@@ -103,7 +103,12 @@ function render(){
     if(!groups.has(key))groups.set(key,{name:task.Proyecto||'Sin proyecto',project:null,tasks:[]});
     groups.get(key).tasks.push(task);
   });
-  if(!groups.size){$('#tasks').innerHTML='<div class="empty">'+(q?'No hay coincidencias':'No hay proyectos para mostrar')+'</div>';return}
+  const hasFilters=!!q||state.filterOff.stage.size>0||state.filterOff.priority.size>0;
+  if(hasFilters)for(const [key,group] of groups)if(group.project&&!group.tasks.length)groups.delete(key);
+  if(!groups.size){
+    const message=q?'No hay coincidencias':hasFilters?'No hay proyectos con tareas visibles':'No hay proyectos para mostrar';
+    $('#tasks').innerHTML='<div class="empty">'+message+'</div>';return;
+  }
   $('#tasks').innerHTML=Array.from(groups.entries()).map(([key,group])=>{
     const list=sortProjectTasks(group.tasks);
     const heading=group.project
