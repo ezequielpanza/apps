@@ -69,6 +69,22 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   function pointInPolygon(p,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>p.y)!==(b.y>p.y))&&(p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x))inside=!inside;}return inside;}
   function traversable(p){return context.walkAreas.some(a=>pointInPolygon(p,a.points));}
   function pathIsWalkable(a,b){const distance=Math.hypot(b.x-a.x,b.y-a.y),steps=Math.max(2,Math.ceil(distance/18));for(let i=0;i<=steps;i++){const t=i/steps;if(!traversable({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}))return false;}return true;}
+  function nearestReachableRoute(destination){
+    const points=context.walkAreas.flatMap(area=>area.points);
+    const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x)),minY=Math.min(...points.map(p=>p.y)),maxY=Math.max(...points.map(p=>p.y));
+    const spacing=16,cols=Math.max(1,Math.ceil((maxX-minX)/spacing)),rows=Math.max(1,Math.ceil((maxY-minY)/spacing)),count=(cols+1)*(rows+1),coords=new Array(count),valid=new Uint8Array(count),parent=new Int32Array(count);parent.fill(-2);
+    const index=(x,y)=>y*(cols+1)+x;
+    for(let y=0;y<=rows;y++)for(let x=0;x<=cols;x++){const id=index(x,y),p={x:Math.min(maxX,minX+x*spacing),y:Math.min(maxY,minY+y*spacing)};coords[id]=p;if(traversable(p))valid[id]=1;}
+    const queue=new Int32Array(count);let head=0,tail=0;
+    for(let i=0;i<count;i++)if(valid[i]&&Math.hypot(coords[i].x-position.x,coords[i].y-position.y)<=spacing*1.5&&pathIsWalkable(position,coords[i])){parent[i]=-1;queue[tail++]=i;}
+    if(!tail){let nearest=-1,dist=Infinity;for(let i=0;i<count;i++)if(valid[i]){const d=Math.hypot(coords[i].x-position.x,coords[i].y-position.y);if(d<dist&&pathIsWalkable(position,coords[i])){nearest=i;dist=d;}}if(nearest<0)return null;parent[nearest]=-1;queue[tail++]=nearest;}
+    let best=-1,bestDistance=Infinity;
+    while(head<tail){const id=queue[head++],p=coords[id],d=(p.x-destination.x)**2+(p.y-destination.y)**2;if(d<bestDistance){best=id;bestDistance=d;}
+      const x=id%(cols+1),y=Math.floor(id/(cols+1));
+      for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){if(!ox&&!oy)continue;const nx=x+ox,ny=y+oy;if(nx<0||ny<0||nx>cols||ny>rows)continue;const next=index(nx,ny);if(!valid[next]||parent[next]!==-2||!pathIsWalkable(p,coords[next]))continue;parent[next]=id;queue[tail++]=next;}
+    }
+    if(best<0)return null;const result=[];for(let id=best;id>=0;id=parent[id]){result.push(coords[id]);if(parent[id]===-1)break;}result.reverse();if(result.length&&Math.hypot(result[0].x-position.x,result[0].y-position.y)<1)result.shift();return result;
+  }
   function findSpawn(w,h,areas){const preferred=context?.room.playerStart;if(preferred&&areas.some(a=>pointInPolygon(preferred,a.points)))return{x:preferred.x,y:preferred.y};const placed=context?.placement;if(placed&&areas.some(a=>pointInPolygon({x:placed.x,y:placed.y},a.points)))return{x:placed.x,y:placed.y};let best=null;for(const a of areas){const xs=a.points.map(p=>p.x),ys=a.points.map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);const cx=(minX+maxX)/2,cy=(minY+maxY)/2;for(let radius=0;radius<Math.max(w,h);radius+=24){for(let oy=-radius;oy<=radius;oy+=24)for(let ox=-radius;ox<=radius;ox+=24){const p={x:Math.max(minX,Math.min(maxX,cx+ox)),y:Math.max(minY,Math.min(maxY,cy+oy))};if(pointInPolygon(p,a.points)){best=p;break;}}if(best)break;}if(best)return best;}return{x:w/2,y:h*.8};}
   function depthFactorAt(y){const cfg=context?.room?.depthScaling;if(!cfg?.enabled)return 1;const ys=context.walkAreas.flatMap(area=>area.points.map(point=>Number(point.y))).filter(Number.isFinite);if(!ys.length)return 1;const top=Math.min(...ys),bottom=Math.max(...ys),t=bottom>top?Math.max(0,Math.min(1,(y-top)/(bottom-top))):.5,far=Number(cfg.farScale)||.55,near=Number(cfg.nearScale)||1.2;return far+(near-far)*t;}
   function depthScaleAt(y){return(Number(context?.placement?.scale)||1)*depthFactorAt(y);}
