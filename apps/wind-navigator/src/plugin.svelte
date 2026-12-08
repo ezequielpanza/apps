@@ -3084,7 +3084,7 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
         }
     }
 
-    function redrawMapOverlays(): void {
+    function redrawMapOverlays(event?: any): void {
         redrawDistanceLabels(liveDisplayPoints ?? points);
         redrawGpsCourseLine();
         redrawWindIndicator();
@@ -3095,6 +3095,15 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
         redrawRoutePointIndicators();
         applyMapFollowOrientation();
         redrawBoatPositionMarker();
+        // Reproject vector paths on every rotation-aware pinch frame so they
+        // stay aligned with the chart throughout the gesture.
+        if (event?.pinch) {
+            routeLine?.redraw();
+            pastRouteLine?.redraw();
+            upwindLaylineLayers.forEach(layer => layer.redraw());
+            downwindLaylineLayers.forEach(layer => layer.redraw());
+            sailingRouteLayers.forEach(layer => layer.redraw());
+        }
     }
 
     function indicatorValue(field: string, values?: Record<string, number | null>): number | null {
