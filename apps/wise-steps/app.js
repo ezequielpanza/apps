@@ -90,6 +90,18 @@ function sortProjectTasks(tasks){
   const rank=task=>order.indexOf(field==='stage'?stageOf(task):(PRIORITIES.includes(task.Prioridad)?task.Prioridad:'Media'));
   return [...tasks].sort((a,b)=>(rank(a)-rank(b))*(direction==='desc'?-1:1));
 }
+function taskDepth(task){
+  let depth=0,parentId=String(task.Padre||''),seen=new Set();
+  while(parentId&&!seen.has(parentId)){
+    seen.add(parentId);
+    const parent=state.rows.find(row=>String(row.ID)===parentId);
+    if(!parent)break;
+    depth++;
+    if(isProject(parent))break;
+    parentId=String(parent.Padre||'');
+  }
+  return Math.min(depth,6);
+}
 function render(){
   const q=$('#search').value.trim().toLowerCase();
   $('#tasks').classList.toggle('view-compact',state.viewMode==='compact');$('#tasks').classList.toggle('view-extended',state.viewMode==='extended');
@@ -112,14 +124,14 @@ function render(){
   $('#tasks').innerHTML=Array.from(groups.entries()).map(([key,group])=>{
     const list=sortProjectTasks(group.tasks);
     const heading=group.project
-      ?'<button type="button" class="project-name" data-project-id="'+esc(group.project.ID)+'" aria-label="Editar proyecto '+esc(group.name)+'">'+esc(group.name)+'</button>'
+      ?'<button type="button" class="project-name" draggable="true" data-project-id="'+esc(group.project.ID)+'" aria-label="Editar proyecto '+esc(group.name)+'">'+esc(group.name)+'</button>'
       :'<h2>'+esc(group.name)+'</h2>';
     const projectMeta=group.project?'<div class="project-meta"><button type="button" class="chip stage inline-select '+stageClass(projectStageOf(group.project))+'" data-id="'+esc(group.project.ID)+'" data-field="Etapa" aria-label="Cambiar etapa del proyecto '+esc(group.name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(projectStageOf(group.project))+'</button><button type="button" class="chip priority inline-select '+priorityClass(PRIORITIES.includes(group.project.Prioridad)?group.project.Prioridad:'Media')+'" data-id="'+esc(group.project.ID)+'" data-field="Prioridad" aria-label="Cambiar prioridad del proyecto '+esc(group.name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(PRIORITIES.includes(group.project.Prioridad)?group.project.Prioridad:'Media')+'</button></div>':'';
     const cards=list.map(t=>{
       const done=t._stage==='Hecho',priority=PRIORITIES.includes(t.Prioridad)?t.Prioridad:'Media';
       const notes=t.Notas||t['Próximo paso']||'';const next=notes?'<div class="task-next">'+esc(notes)+'</div>':'';
       const date=t['Próximo control / fecha']?'<span class="due">'+esc(t['Próximo control / fecha'])+'</span>':'';
-      return '<article class="task '+(done?'done ':'')+(t.Padre?'child':'')+'" data-id="'+esc(t.ID)+'"><button class="check '+(done?'checked':'')+'" aria-label="'+(done?'Marcar por hacer':'Marcar hecho')+'">'+(done?'✓':'')+'</button><button class="task-main edit" draggable="true" aria-label="Editar o mover '+esc(t._name)+'"><span class="task-title">'+(t.Padre?'<span class="parent-mark">↳</span>':'')+esc(t._name)+'</span>'+next+'</button><div class="task-bottom"><button type="button" class="chip stage inline-select '+stageClass(t._stage)+'" data-id="'+esc(t.ID)+'" data-field="Etapa" aria-label="Cambiar etapa de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(t._stage)+'</button><button type="button" class="chip priority inline-select '+priorityClass(priority)+'" data-id="'+esc(t.ID)+'" data-field="Prioridad" aria-label="Cambiar prioridad de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(priority)+'</button>'+date+'</div></article>';
+      return '<article class="task '+(done?'done ':'')+(t.Padre?'child ':'')+'depth-'+taskDepth(t)+'" data-id="'+esc(t.ID)+'"><button class="check '+(done?'checked':'')+'" aria-label="'+(done?'Marcar por hacer':'Marcar hecho')+'">'+(done?'✓':'')+'</button><button class="task-main edit" draggable="true" aria-label="Editar o mover '+esc(t._name)+'"><span class="task-title">'+(t.Padre?'<span class="parent-mark">↳</span>':'')+esc(t._name)+'</span>'+next+'</button><div class="task-bottom"><button type="button" class="chip stage inline-select '+stageClass(t._stage)+'" data-id="'+esc(t.ID)+'" data-field="Etapa" aria-label="Cambiar etapa de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(t._stage)+'</button><button type="button" class="chip priority inline-select '+priorityClass(priority)+'" data-id="'+esc(t.ID)+'" data-field="Prioridad" aria-label="Cambiar prioridad de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(priority)+'</button>'+date+'</div></article>';
     }).join('');
     return '<section class="project-column"'+(group.project?' data-project-id="'+esc(group.project.ID)+'"':'')+'><header class="project-head">'+heading+'<div class="project-tools"><span>'+list.length+'</span>'+(group.project?'<button type="button" class="project-add" data-project-id="'+esc(group.project.ID)+'" aria-label="Agregar tarea a '+esc(group.name)+'">＋</button>':'')+'</div></header>'+projectMeta+'<div class="project-tasks">'+cards+'</div></section>';
   }).join('');
@@ -128,24 +140,37 @@ function render(){
     el.onclick=()=>{if(Date.now()<(state.ignoreTaskClickUntil||0))return;edit(el.closest('.task').dataset.id)};
     el.addEventListener('dragstart',event=>{
       const id=el.closest('.task').dataset.id;
-      state.draggedTaskId=id;state.ignoreTaskClickUntil=Date.now()+700;
-      event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',id);
+      state.draggedTaskId=id;state.draggedProjectId=null;state.ignoreTaskClickUntil=Date.now()+700;
+      event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',id);event.dataTransfer.setData('application/x-wise-steps-kind','task');
       el.classList.add('dragging-task');
     });
     el.addEventListener('dragend',()=>{
       state.draggedTaskId=null;state.ignoreTaskClickUntil=Date.now()+400;el.classList.remove('dragging-task');
-      document.querySelectorAll('.drop-target,.drop-before,.drop-after').forEach(node=>node.classList.remove('drop-target','drop-before','drop-after'));
+      document.querySelectorAll('.drop-target,.drop-before,.drop-after,.drop-as-subtask').forEach(node=>node.classList.remove('drop-target','drop-before','drop-after','drop-as-subtask'));
     });
   });
-  document.querySelectorAll('.project-name').forEach(el=>el.onclick=()=>editProject(el.dataset.projectId));
+  document.querySelectorAll('.project-name').forEach(el=>{
+    el.onclick=()=>{if(Date.now()<(state.ignoreTaskClickUntil||0))return;editProject(el.dataset.projectId)};
+    el.addEventListener('dragstart',event=>{
+      const id=el.dataset.projectId;
+      state.draggedProjectId=id;state.draggedTaskId=null;state.ignoreTaskClickUntil=Date.now()+700;
+      event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',id);event.dataTransfer.setData('application/x-wise-steps-kind','project');
+      el.classList.add('dragging-project');
+    });
+    el.addEventListener('dragend',()=>{
+      state.draggedProjectId=null;state.ignoreTaskClickUntil=Date.now()+400;el.classList.remove('dragging-project');
+      document.querySelectorAll('.drop-target,.drop-before,.drop-after,.drop-as-subtask').forEach(node=>node.classList.remove('drop-target','drop-before','drop-after','drop-as-subtask'));
+    });
+  });
   document.querySelectorAll('.project-add').forEach(el=>el.onclick=event=>{event.stopPropagation();openForm(null,el.dataset.projectId)});
   document.querySelectorAll('.project-column[data-project-id]').forEach(column=>{
     column.addEventListener('dragover',event=>{
-      if(!state.draggedTaskId&&!event.dataTransfer.types.includes('text/plain'))return;
+      if(!state.draggedTaskId&&!state.draggedProjectId&&!event.dataTransfer.types.includes('text/plain'))return;
       event.preventDefault();event.dataTransfer.dropEffect='move';column.classList.add('drop-target');
-      document.querySelectorAll('.drop-before,.drop-after').forEach(node=>node.classList.remove('drop-before','drop-after'));
+      document.querySelectorAll('.drop-before,.drop-after,.drop-as-subtask').forEach(node=>node.classList.remove('drop-before','drop-after','drop-as-subtask'));
       const target=event.target.closest('.task');
-      if(target&&target.dataset.id!==state.draggedTaskId&&state.sortMode==='manual'){
+      if(target&&state.draggedProjectId)target.classList.add('drop-as-subtask');
+      else if(target&&target.dataset.id!==state.draggedTaskId&&state.sortMode==='manual'){
         const rect=target.getBoundingClientRect();
         target.classList.add(event.clientY>rect.top+rect.height/2?'drop-after':'drop-before');
       }
@@ -153,17 +178,29 @@ function render(){
     column.addEventListener('dragleave',event=>{
       if(!column.contains(event.relatedTarget)){
         column.classList.remove('drop-target');
-        column.querySelectorAll('.drop-before,.drop-after').forEach(node=>node.classList.remove('drop-before','drop-after'));
+        column.querySelectorAll('.drop-before,.drop-after,.drop-as-subtask').forEach(node=>node.classList.remove('drop-before','drop-after','drop-as-subtask'));
       }
     });
     column.addEventListener('drop',async event=>{
       event.preventDefault();event.stopPropagation();column.classList.remove('drop-target');
-      const id=event.dataTransfer.getData('text/plain'),task=state.rows.find(row=>String(row.ID)===String(id));
-      const project=projectRecords().find(row=>String(row.ID)===String(column.dataset.projectId));
+      const id=event.dataTransfer.getData('text/plain'),kind=event.dataTransfer.getData('application/x-wise-steps-kind')||'task';
       const target=event.target.closest('.task'),targetId=target?.dataset.id||'';
+      const project=projectRecords().find(row=>String(row.ID)===String(column.dataset.projectId));
       const after=!!(target&&event.clientY>target.getBoundingClientRect().top+target.getBoundingClientRect().height/2);
-      document.querySelectorAll('.drop-before,.drop-after').forEach(node=>node.classList.remove('drop-before','drop-after'));
-      if(!task||!project||targetId===String(id))return;
+      document.querySelectorAll('.drop-before,.drop-after,.drop-as-subtask').forEach(node=>node.classList.remove('drop-before','drop-after','drop-as-subtask'));
+      if(!project)return;
+      if(kind==='project'){
+        const source=projectRecords().find(row=>String(row.ID)===String(id));
+        const parentTask=target&&state.rows.find(row=>String(row.ID)===String(targetId));
+        if(!source||!parentTask)return;
+        const projects=projectRecords(),targetProject=projectFor(parentTask,projects);
+        if(!targetProject){toast('La tarea destino no pertenece a un proyecto');return}
+        if(String(targetProject.ID)===String(source.ID)){toast('No se puede convertir en subtarea dentro de su propio proyecto');return}
+        if(await persistProjectAsSubtask(source,parentTask,targetProject))toast('Proyecto convertido en subtarea de '+taskName(parentTask));
+        return;
+      }
+      const task=state.rows.find(row=>String(row.ID)===String(id));
+      if(!task||targetId===String(id))return;
       const current=projectFor(task,projectRecords());
       if(state.sortMode==='manual'){
         const ok=await persistManualMove(task,project,targetId,after);
@@ -299,12 +336,12 @@ async function write(task){
     await load();return true;
   }catch(e){toast('No se pudo guardar: '+e.message);return false}
 }
-async function persistManualMove(task,targetProject,targetId='',after=false){
+async function persistManualMove(task,targetProject,targetId='',after=false,newParentId=''){
   if(!state.token||!state.fileId){toast('Conectá Google para guardar el orden');return false}
   try{
     const projects=projectRecords(),currentProject=projectFor(task,projects),sameProject=currentProject&&String(currentProject.ID)===String(targetProject.ID);
-    const moved={...task,Padre:sameProject?task.Padre:targetProject.ID,Proyecto:targetProject._projectName,Actualizado:new Intl.DateTimeFormat('es-PR').format(new Date())};
-    const items=state.rows.filter(row=>!isProject(row)&&taskName(row)&&(String(row.ID)===String(task.ID)||String(projectFor(row,projects)?.ID)===String(targetProject.ID))).map(row=>String(row.ID)===String(task.ID)?moved:row).sort((a,b)=>Number(a._rowNumber)-Number(b._rowNumber));
+    const moved={...task,Padre:newParentId||(sameProject?task.Padre:targetProject.ID),Proyecto:targetProject._projectName,Actualizado:new Intl.DateTimeFormat('es-PR').format(new Date())};
+    const items=state.rows.filter(row=>String(row.ID)===String(task.ID)||(!isProject(row)&&taskName(row)&&String(projectFor(row,projects)?.ID)===String(targetProject.ID))).map(row=>String(row.ID)===String(task.ID)?moved:row).sort((a,b)=>Number(a._rowNumber)-Number(b._rowNumber));
     const oldIndex=items.findIndex(row=>String(row.ID)===String(task.ID));
     if(oldIndex<0)return false;
     const [moving]=items.splice(oldIndex,1);
@@ -319,6 +356,27 @@ async function persistManualMove(task,targetProject,targetId='',after=false){
     await googleFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(state.fileId)+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data})});
     await load();return true;
   }catch(e){toast('No se pudo mover la tarea: '+e.message);return false}
+}
+async function persistProjectAsSubtask(sourceProject,parentTask,targetProject){
+  if(!state.token||!state.fileId){toast('Conectá Google para mover el proyecto');return false}
+  try{
+    const projects=projectRecords(),stage=projectStageOf(sourceProject),priority=PRIORITIES.includes(sourceProject.Prioridad)?sourceProject.Prioridad:'Media';
+    const converted={...sourceProject,Padre:parentTask.ID,Proyecto:targetProject._projectName,Etapa:stage,Prioridad:priority,Estado:legacyState(stage),Actualizado:new Intl.DateTimeFormat('es-PR').format(new Date())};
+    const subtree=[converted],visited=new Set([String(sourceProject.ID)]);
+    const collectChildren=parentId=>{
+      const children=state.rows.filter(row=>String(row.Padre||'')===String(parentId)&&!isProject(row)&&!visited.has(String(row.ID))).sort((a,b)=>Number(a._rowNumber)-Number(b._rowNumber));
+      children.forEach(child=>{visited.add(String(child.ID));subtree.push({...child,Proyecto:targetProject._projectName});collectChildren(child.ID)});
+    };
+    collectChildren(sourceProject.ID);
+    const subtreeIds=new Set(subtree.map(row=>String(row.ID)));
+    const ordered=state.rows.filter(row=>!isProject(row)&&taskName(row)&&String(projectFor(row,projects)?.ID)===String(targetProject.ID)&&!subtreeIds.has(String(row.ID))).sort((a,b)=>Number(a._rowNumber)-Number(b._rowNumber));
+    const parentIndex=ordered.findIndex(row=>String(row.ID)===String(parentTask.ID));
+    ordered.splice(parentIndex>=0?parentIndex+1:ordered.length,0,...subtree);
+    const slots=ordered.map(row=>Number(row._rowNumber)).sort((a,b)=>a-b),end=colName(state.headers.length);
+    const data=ordered.map((row,index)=>({range:quoteTab(state.tabName)+'!A'+slots[index]+':'+end+slots[index],majorDimension:'ROWS',values:[sheetRow(row)]}));
+    await googleFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(state.fileId)+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data})});
+    await load();return true;
+  }catch(e){toast('No se pudo convertir el proyecto: '+e.message);return false}
 }
 function fillProjectOptions(selectedId=''){
   const select=$('#projectSelect'),projects=projectRecords();

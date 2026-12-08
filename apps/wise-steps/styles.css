@@ -125,3 +125,18 @@ html,body{background:#171717;color:#e5e5e5}
 .project-head{margin-bottom:5px}
 .project-meta{display:flex;gap:5px;align-items:center;margin:0 3px 10px}
 .project-meta .chip{font-size:10px;padding:4px 7px}
+
+.project-name[draggable="true"]{cursor:grab}
+.project-name.dragging-project{opacity:.45;cursor:grabbing}
+.task.drop-as-subtask{outline:2px solid #55a0dd;outline-offset:1px;background:#222b35}
+
+.board .task.depth-2{margin-left:24px}
+.board .task.depth-3{margin-left:36px}
+.board .task.depth-4{margin-left:48px}
+.board .task.depth-5{margin-left:60px}
+.board .task.depth-6{margin-left:72px}
+.board.view-compact .task.depth-2{margin-left:20px}
+.board.view-compact .task.depth-3{margin-left:30px}
+.board.view-compact .task.depth-4{margin-left:40px}
+.board.view-compact .task.depth-5{margin-left:50px}
+.board.view-compact .task.depth-6{margin-left:60px}
