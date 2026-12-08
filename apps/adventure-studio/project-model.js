@@ -183,9 +183,9 @@ export function ensureResource(resources,node){
   if(node.itemType==='game')return ensureGameResource(resources,node.id);
   const game=ensureGameResource(resources,node.gameId);if(!game)return null;
   const bucket=bucketFor(node.itemType);if(!bucket)return null;
-  if(!game[bucket][node.id])game[bucket][node.id]=node.itemType==='room'?{id:node.id,type:'room',backgrounds:[],defaultBackgroundId:null,actionZones:[],depthScaling:{enabled:true,farScale:.55,nearScale:1.2}}:node.itemType==='character'?{id:node.id,type:'character',animations:{stand:null,walk:null,talk:null},mirrorHorizontal:false}:node.itemType==='inventory'?{id:node.id,type:'inventory',name:node.label||'Item',visibleInPouch:true}:{id:node.id,type:node.itemType};
+  if(!game[bucket][node.id])game[bucket][node.id]=node.itemType==='room'?{id:node.id,type:'room',backgrounds:[],defaultBackgroundId:null,actionZones:[],depthScaling:{enabled:true,farScale:.55,nearScale:1.2}}:node.itemType==='character'?{id:node.id,type:'character',animations:{stand:null,walk:null,talk:null},mirrorHorizontal:false}:node.itemType==='inventory'?{id:node.id,type:'inventory',name:node.label||'Item',logical:false,visibleInPouch:true}:{id:node.id,type:node.itemType};
   const resource=game[bucket][node.id];
-  if(node.itemType==='inventory'){resource.name=String(resource.name||node.label||'Item');resource.visibleInPouch=resource.visibleInPouch!==false;}
+  if(node.itemType==='inventory'){resource.name=String(resource.name||node.label||'Item');resource.logical=Boolean(resource.logical);resource.visibleInPouch=resource.visibleInPouch!==false;}
   if(node.itemType==='character'){resource.animations=resource.animations&&typeof resource.animations==='object'?resource.animations:{};for(const state of ['stand','walk','talk'])if(!(state in resource.animations))resource.animations[state]=null;resource.mirrorHorizontal=Boolean(resource.mirrorHorizontal);}
   if(node.itemType==='room'){
     resource.actionZones=Array.isArray(resource.actionZones)?resource.actionZones:[];
