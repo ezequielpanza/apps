@@ -1,7 +1,7 @@
 import{STORAGE_KEYS,TYPES,bucketFor,ensureGameResource,ensureResource,findNode,loadResources,loadTree,removeReferencesTo,saveProject}from'./project-model.js?v=scene-1';
 import{createProjectTreeController}from'./project-tree.js?v=scene-1';
-import{createRoomEditor}from'./room-editor.js?v=scene-3';
-import{createRuntimePlayer}from'./runtime-player.js?v=live-edit-28';
+import{createRoomEditor}from'./room-editor.js?v=scene-4';
+import{createRuntimePlayer}from'./runtime-player.js?v=live-edit-29';
 import{createBackgroundEditor}from'./background-editor.js';
 import{createCharacterEditor}from'./character-editor.js';
 import{createGameSettingsEditor}from'./game-settings-editor.js';
