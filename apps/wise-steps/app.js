@@ -71,12 +71,12 @@ function updateSettings(){
   $('#googleDisconnect').hidden=!state.fileId&&!state.token;
 }
 function waitFor(test,label){return new Promise((resolve,reject)=>{const start=Date.now();const poll=()=>{if(test())return resolve();if(Date.now()-start>15000)return reject(Error('No se pudo cargar '+label+'. Revisá la conexión e intentá otra vez.'));setTimeout(poll,100)};poll()})}
-async function ensureGoogle(){
-  await Promise.all([waitFor(()=>window.google&&google.accounts&&google.accounts.oauth2,'el acceso de Google'),waitFor(()=>window.gapi,'Google API')]);
+async function ensurePicker(){
+  await waitFor(()=>window.gapi,'Google API');
   if(!state.pickerReady){await new Promise((resolve,reject)=>gapi.load('picker',{callback:resolve,onerror:()=>reject(Error('No se pudo cargar Google Picker')),timeout:15000,ontimeout:()=>reject(Error('Se agotó el tiempo para cargar Google Picker'))}));state.pickerReady=true}
 }
-async function authorize(promptValue){
-  await ensureGoogle();
+function authorize(promptValue){
+  if(!window.google||!google.accounts||!google.accounts.oauth2)return Promise.reject(Error('No se cargó el acceso de Google. Recargá la página e intentá otra vez.'));
   return new Promise((resolve,reject)=>{
     const client=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:GOOGLE_SCOPE,include_granted_scopes:true,callback:response=>{
       if(response.error){reject(Error(response.error_description||response.error));return}
@@ -151,7 +151,7 @@ async function load(){
   catch(e){state.rows=[];$('#connection').textContent='Error de conexión';render();toast(e.message)}
 }
 async function openPicker(){
-  await ensureGoogle();
+  await ensurePicker();
   const view=new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setSelectFolderEnabled(false);
   const picker=new google.picker.PickerBuilder().addView(view).setOAuthToken(state.token).setDeveloperKey(PICKER_KEY).setAppId(GOOGLE_PROJECT_NUMBER).setTitle('Elegí la planilla de Wise Steps').setCallback(async data=>{
     if(data.action!==google.picker.Action.PICKED)return;
