@@ -26,6 +26,7 @@
   let downloadState='';
   let installError='';
   let downloadPoll=0;
+  let downloadPendingSince=0;
 
   function parts(v){return String(v||'').trim().split('.').map(x=>parseInt(x,10)||0)}
   function newer(a,b){
@@ -55,14 +56,17 @@
   function syncNativeDownloadState(){
     const state=nativeDownloadState();
     if(!state)return;
-    if(state==='downloading'){setDownloadState('downloading');return}
+    if(state==='downloading'){downloadPendingSince=0;setDownloadState('downloading');return}
+    if(state==='pending'){if(!downloadPendingSince)downloadPendingSince=Date.now();if(Date.now()-downloadPendingSince>=20000){installError='Android no inició la descarga. Revisá la conexión y tocá Reintentar.';setDownloadState('error')}else setDownloadState('waiting');return}
+    downloadPendingSince=0;
+    if(state==='paused'||state.startsWith('paused-')){installError=state==='paused-wifi'?'Android dejó la descarga en pausa esperando Wi-Fi.':state==='paused-network'?'Android dejó la descarga en pausa porque no hay conexión.':'Android pausó la descarga mientras espera reintentar.';setDownloadState('error');return}
+    if(state.startsWith('failed')){installError=state==='failed-space'?'No hay espacio libre suficiente para descargar la APK.':state==='failed-storage'?'Android no puede acceder al almacenamiento del dispositivo.':state==='failed-network'?'Falló la conexión durante la descarga. Revisá la red y tocá Reintentar.':'La descarga falló. Revisá la conexión y tocá Reintentar.';setDownloadState('error');return}
     if(state==='ready'){
       const downloaded=nativeDownloadedVersion();
       if(latest&&downloaded&&(newer(latest,downloaded)||(latest===downloaded&&apkSha&&nativeDownloadedSha()!==apkSha))){setDownloadState('');return}
       setDownloadState('ready');return;
     }
-    if(state==='failed'){setDownloadState('error');return}
-    if(state==='none'&&(downloadState==='installing'||downloadState==='ready'))setDownloadState('');
+    if(state==='none'&&['starting','waiting','downloading','installing','ready'].includes(downloadState))setDownloadState('');
   }
   function setDownloadState(state){
     if(downloadState===state)return;
@@ -70,11 +74,12 @@
     render();
     clearInterval(downloadPoll);
     downloadPoll=0;
-    if(state==='starting'||state==='downloading')downloadPoll=setInterval(syncNativeDownloadState,1000);
+    if(state==='starting'||state==='downloading'||state==='waiting')downloadPoll=setInterval(syncNativeDownloadState,1000);
   }
   function stateDetail(){
     if(downloadState==='starting')return'Preparando descarga…';
     if(downloadState==='downloading')return'Descargando…';
+    if(downloadState==='waiting')return'Android está preparando la descarga…';
     if(downloadState==='legacy-downloading')return'Descargando en Android…';
     if(downloadState==='ready')return'Descarga completa · tocá Instalar';
     if(downloadState==='legacy-ready')return'Descarga iniciada · tocá Instalar';
@@ -84,6 +89,7 @@
   }
   function buttonLabel(defaultLabel){
     if(downloadState==='starting'||downloadState==='downloading'||downloadState==='legacy-downloading')return'Descargando…';
+    if(downloadState==='waiting')return'En espera…';
     if(downloadState==='ready'||downloadState==='legacy-ready')return'Instalar';
     if(downloadState==='legacy-opening'||downloadState==='installing')return'Abriendo…';
     if(downloadState==='error')return'Reintentar';
@@ -127,7 +133,7 @@
         return launchLegacyDownload(targetUrl,true);
       }
     }
-    setDownloadState('starting');
+    installError='';downloadPendingSince=0;setDownloadState('starting');
     try{
       if(typeof window.CoreBridge?.startApkDownload==='function'){
         const started=nativeStartApkDownload(targetUrl,targetVersion);
@@ -141,7 +147,7 @@
     const staticRow=document.querySelector('[data-server-apk-download]');
     const status=staticRow?.querySelector('small');
     const staticButton=staticRow?.querySelector('[data-server-apk-button]');
-    const blocked=!available||downloadState==='starting'||downloadState==='downloading'||downloadState==='legacy-downloading'||downloadState==='installing'||downloadState==='legacy-opening';
+    const blocked=!available||downloadState==='starting'||downloadState==='waiting'||downloadState==='downloading'||downloadState==='legacy-downloading'||downloadState==='installing'||downloadState==='legacy-opening';
     if(status)status.textContent='Instalada: '+(installed||'desconocida')+' · Disponible: '+(latest||'consultando…')+(downloadState?' · '+stateDetail():'');
     if(staticButton){staticButton.textContent=buttonLabel('Descargar Última Versión');if(available&&!blocked){staticButton.href=apkUrl();staticButton.download='BoatStation-'+latest+'.apk';staticButton.removeAttribute('aria-disabled')}else{staticButton.removeAttribute('href');staticButton.setAttribute('aria-disabled','true')}}
     if(!available){removeRow();if(staticRow)staticRow.hidden=false;if(status)status.textContent='Descarga no disponible · verificá la conexión e intentá de nuevo';if(staticButton){staticButton.removeAttribute('href');staticButton.setAttribute('aria-disabled','true')}return}
