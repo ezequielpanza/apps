@@ -29,3 +29,5 @@
 .board.view-extended .task-title{overflow-wrap:anywhere}
 .board.view-extended .task-next{display:block;overflow:visible;-webkit-line-clamp:unset;-webkit-box-orient:initial}
 @media(max-width:650px){.board.view-compact .task{gap:5px;padding:6px}.board.view-compact .task-title{font-size:12px}.board.view-compact .task-bottom .chip{font-size:8px;padding:3px 4px}}
+
+@media(min-width:651px){.board-wrap{cursor:grab}.board-wrap.dragging{cursor:grabbing;user-select:none}.board-wrap.dragging *{user-select:none}}

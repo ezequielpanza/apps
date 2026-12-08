@@ -237,6 +237,37 @@ $('#taskForm').onsubmit=async e=>{
   task.Estado=legacyState(task.Etapa);task.Actualizado=updatedAt;
   if(await write(task))$('#shade').classList.remove('open');
 };
+function enableBoardDrag(){
+  const viewport=$('.board-wrap');
+  let drag=null,suppressClickAt=0;
+  viewport.addEventListener('pointerdown',event=>{
+    if(event.pointerType!=='mouse'||event.button!==0)return;
+    drag={pointerId:event.pointerId,startX:event.clientX,startLeft:viewport.scrollLeft,moved:false};
+  });
+  viewport.addEventListener('pointermove',event=>{
+    if(!drag||event.pointerId!==drag.pointerId)return;
+    const dx=event.clientX-drag.startX;
+    if(!drag.moved&&Math.abs(dx)>5){
+      drag.moved=true;viewport.classList.add('dragging');
+      if(viewport.setPointerCapture)viewport.setPointerCapture(event.pointerId);
+    }
+    if(drag.moved){viewport.scrollLeft=drag.startLeft-dx;event.preventDefault()}
+  });
+  const endDrag=event=>{
+    if(!drag||(event.pointerId!==undefined&&event.pointerId!==drag.pointerId))return;
+    if(drag.moved)suppressClickAt=Date.now();
+    drag=null;viewport.classList.remove('dragging');
+  };
+  viewport.addEventListener('pointerup',endDrag);
+  viewport.addEventListener('pointercancel',endDrag);
+  viewport.addEventListener('lostpointercapture',endDrag);
+  viewport.addEventListener('click',event=>{
+    if(suppressClickAt&&Date.now()-suppressClickAt<500){
+      event.preventDefault();event.stopPropagation();suppressClickAt=0;
+    }
+  },true);
+}
+enableBoardDrag();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 async function restoreGoogleSession(){
   updateSettings();
