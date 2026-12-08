@@ -1,12 +1,12 @@
 const STAGES=['Por Hacer','Esperando','En Progreso','Hecho'];
 const PRIORITIES=['Wish','Baja','Media','Alta','ASAP'];
-const REQUIRED_HEADERS=['Proyecto','Nombre','Estado','Próximo paso','Próximo control / fecha','Actualizado','Referencia','ID','Padre','Etapa','Prioridad'];
+const REQUIRED_HEADERS=['Nombre','Estado','Notas','Próximo control / fecha','Actualizado','Referencia','ID','Padre','Etapa','Prioridad'];
 const LEGACY_TITLE_HEADER='Tarea o pendiente';
 const GOOGLE_CLIENT_ID='200469392420-a3882fdi4jg1u9iommp5o9e5vv0ts5u2.apps.googleusercontent.com';
 const PICKER_KEY='AIzaSyBscT_6Xrjjn0SOUvc1NLmXOKFbPL09YSs';
 const GOOGLE_PROJECT_NUMBER='200469392420';
 const GOOGLE_SCOPE='https://www.googleapis.com/auth/drive.file';
-const state={rows:[],headers:[],token:null,fileId:localStorage.getItem('wiseStepsSheetId')||'',fileName:localStorage.getItem('wiseStepsSheetName')||'',tabName:'',pickerReady:false,filterOff:{stage:new Set(),priority:new Set()},viewMode:localStorage.getItem('wiseStepsViewMode')||'comfortable'};
+function getStoredToken(){try{const saved=JSON.parse(localStorage.getItem('wiseStepsAccessToken')||'null');if(saved?.accessToken&&Number(saved.expiresAt)>Date.now()+90000)return saved.accessToken}catch{}localStorage.removeItem('wiseStepsAccessToken');return null}\nfunction storeAccessToken(response){state.token=response.access_token;const seconds=Number(response.expires_in)||3600;localStorage.setItem('wiseStepsAccessToken',JSON.stringify({accessToken:state.token,expiresAt:Date.now()+seconds*1000}))}\nfunction clearStoredToken(){localStorage.removeItem('wiseStepsAccessToken')}\nconst state={rows:[],headers:[],token:getStoredToken(),fileId:localStorage.getItem('wiseStepsSheetId')||'',fileName:localStorage.getItem('wiseStepsSheetName')||'',tabName:'',pickerReady:false,filterOff:{stage:new Set(),priority:new Set()},viewMode:localStorage.getItem('wiseStepsViewMode')||'comfortable'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function stageOf(t){if(STAGES.includes(t.Etapa))return t.Etapa;const s=String(t.Estado||'').toLowerCase();if(/listo|completad/.test(s))return'Hecho';if(/curso/.test(s))return'En Progreso';if(/pendiente/.test(s))return'Por Hacer';return'Esperando'}
@@ -33,7 +33,7 @@ function render(){
   $('#tasks').classList.toggle('view-compact',state.viewMode==='compact');$('#tasks').classList.toggle('view-extended',state.viewMode==='extended');
   const projects=projectRecords();
   const rows=state.rows.filter(t=>!isProject(t)&&taskName(t)).map(t=>({...t,_stage:stageOf(t),_name:taskName(t),_project:projectFor(t,projects)}));
-  const filtered=rows.filter(t=>!state.filterOff.stage.has(t._stage)&&!state.filterOff.priority.has(t.Prioridad||'Media')&&`${t._project?._projectName||t.Proyecto||''} ${t._name} ${t['Próximo paso']||''} ${t.Prioridad||'Media'}`.toLowerCase().includes(q));
+  const filtered=rows.filter(t=>!state.filterOff.stage.has(t._stage)&&!state.filterOff.priority.has(t.Prioridad||'Media')&&`${t._project?._projectName||t.Proyecto||''} ${t._name} ${t.Notas||t['Próximo paso']||''} ${t.Prioridad||'Media'}`.toLowerCase().includes(q));
   const groups=new Map();
   projects.forEach(project=>groups.set(String(project.ID),{name:project._projectName,project,tasks:[]}));
   filtered.forEach(task=>{
@@ -49,7 +49,7 @@ function render(){
       :'<h2>'+esc(group.name)+'</h2>';
     const cards=list.map(t=>{
       const done=t._stage==='Hecho',priority=PRIORITIES.includes(t.Prioridad)?t.Prioridad:'Media';
-      const next=t['Próximo paso']?'<div class="task-next">'+esc(t['Próximo paso'])+'</div>':'';
+      const notes=t.Notas||t['Próximo paso']||'';const next=notes?'<div class="task-next">'+esc(notes)+'</div>':'';
       const date=t['Próximo control / fecha']?'<span class="due">'+esc(t['Próximo control / fecha'])+'</span>':'';
       return '<article class="task '+(done?'done ':'')+(t.Padre?'child':'')+'" data-id="'+esc(t.ID)+'"><button class="check '+(done?'checked':'')+'" aria-label="'+(done?'Marcar por hacer':'Marcar hecho')+'">'+(done?'✓':'')+'</button><button class="task-main edit" aria-label="Editar '+esc(t._name)+'"><span class="task-title">'+(t.Padre?'<span class="parent-mark">↳</span>':'')+esc(t._name)+'</span>'+next+'</button><div class="task-bottom"><span class="chip stage '+stageClass(t._stage)+'">'+esc(t._stage)+'</span><span class="chip priority '+priorityClass(priority)+'">'+esc(priority)+'</span>'+date+'</div></article>';
     }).join('');
@@ -77,7 +77,7 @@ async function authorize(promptValue){
   return new Promise((resolve,reject)=>{
     const client=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:GOOGLE_SCOPE,include_granted_scopes:true,callback:response=>{
       if(response.error){reject(Error(response.error_description||response.error));return}
-      state.token=response.access_token;resolve(state.token)
+      storeAccessToken(response);resolve(state.token)
     }});
     client.requestAccessToken({prompt:promptValue===undefined?(state.token?'':'select_account'):promptValue});
   });
@@ -87,7 +87,7 @@ async function googleFetch(url,options={},retryAuth=true){
   const response=await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:'Bearer '+state.token,...(options.body?{'Content-Type':'application/json'}:{})}});
   const data=await response.json().catch(()=>({}));
   if(!response.ok&&response.status===401&&retryAuth){
-    try{state.token=null;await authorize('none');return await googleFetch(url,options,false)}
+    try{state.token=null;clearStoredToken();await authorize('none');return await googleFetch(url,options,false)}
     catch{state.token=null;updateSettings();throw Error('La sesión de Google expiró. Tocá Conectar Google para renovar el acceso.')}
   }
   if(!response.ok)throw Error(data.error?.message||('Error de Google ('+response.status+')'));
@@ -192,14 +192,14 @@ function openForm(task){
   const form=$('#taskForm');form.reset();state.formMode='task';const f=form.elements,projects=projectRecords();
   f.ID.value=task?.ID||'';f.Nombre.value=task?taskName(task):'';
   const selected=task?projectFor(task,projects):null;fillProjectOptions(selected?.ID||'');
-  for(const key of ['Próximo paso','Próximo control / fecha'])f[key].value=task?.[key]||'';
+  f.Notas.value=task?.Notas||task?.['Próximo paso']||'';f['Próximo control / fecha'].value=task?.['Próximo control / fecha']||'';
   f.Padre.value=selected?.ID||'';
   f.Etapa.value=task?stageOf(task):'Por Hacer';f.Prioridad.value=task?.Prioridad||'Media';
   showTaskFields(true);$('#formTitle').textContent=task?'Editar tarea':'Nueva tarea';$('#shade').classList.add('open');
 }
 function openProjectForm(project){
   const form=$('#taskForm');form.reset();state.formMode='project';const f=form.elements;
-  f.ID.value=project.ID;f.Nombre.value=project._projectName;f.Padre.value='';
+  f.ID.value=project.ID;f.Nombre.value=project._projectName;f.Notas.value=project.Notas||project['Próximo paso']||'';f.Padre.value='';
   showTaskFields(false);$('#formTitle').textContent='Editar proyecto';$('#shade').classList.add('open');
 }
 function editProject(id){const project=projectRecords().find(p=>String(p.ID)===String(id));if(project)openProjectForm(project)}
@@ -216,21 +216,21 @@ $('#settingsCancel').onclick=()=>$('#settingsShade').classList.remove('open');
 $('#settingsShade').onclick=e=>{if(e.target.id==='settingsShade')$('#settingsShade').classList.remove('open')};
 $('#googleConnect').onclick=connectGoogle;
 $('#chooseSheet').onclick=async()=>{try{if(!state.token)await authorize();await openPicker()}catch(e){toast('No se pudo abrir Google Drive: '+e.message)}};
-$('#googleDisconnect').onclick=()=>{state.token=null;state.fileId='';state.fileName='';state.rows=[];localStorage.removeItem('wiseStepsSheetId');localStorage.removeItem('wiseStepsSheetName');$('#settingsShade').classList.remove('open');$('#connection').textContent='Planilla sin conectar';render();updateSettings()};
+$('#googleDisconnect').onclick=()=>{state.token=null;clearStoredToken();state.fileId='';state.fileName='';state.rows=[];localStorage.removeItem('wiseStepsSheetId');localStorage.removeItem('wiseStepsSheetName');$('#settingsShade').classList.remove('open');$('#connection').textContent='Planilla sin conectar';render();updateSettings()};
 $('#taskForm').onsubmit=async e=>{
   e.preventDefault();const values=Object.fromEntries(new FormData(e.currentTarget).entries());
   const old=state.rows.find(t=>String(t.ID)===String(values.ID));
   const updatedAt=new Intl.DateTimeFormat('es-PR').format(new Date());
   if(state.formMode==='project'){
     const name=values.Nombre.trim();
-    const project={...old,Nombre:name,[LEGACY_TITLE_HEADER]:name,Proyecto:name,Actualizado:updatedAt};
+    const project={...old,Nombre:name,Notas:values.Notas||'', [LEGACY_TITLE_HEADER]:name,Proyecto:name,Actualizado:updatedAt};
     if(await write(project))$('#shade').classList.remove('open');
     return;
   }
   const selected=projectRecords().find(p=>String(p.ID)===String(values.Proyecto));
   if(!selected){toast('Elegí un proyecto para la tarea');return}
   const name=values.Nombre.trim();
-  const task={...(old||{}),...values,Nombre:name,[LEGACY_TITLE_HEADER]:name,Proyecto:selected._projectName,Padre:selected.ID};
+  const task={...(old||{}),...values,Nombre:name,Notas:values.Notas||'', [LEGACY_TITLE_HEADER]:name,Proyecto:selected._projectName,Padre:selected.ID};
   task.Estado=legacyState(task.Etapa);task.Actualizado=updatedAt;
   if(await write(task))$('#shade').classList.remove('open');
 };
@@ -240,6 +240,6 @@ async function restoreGoogleSession(){
   if(!state.fileId){await load();return}
   $('#connection').textContent='Conectando Google…';
   try{await authorize('none');await load()}
-  catch{state.token=null;await load()}
+  catch{state.token=null;clearStoredToken();await load()}
 }
 updateSettings();restoreGoogleSession();
