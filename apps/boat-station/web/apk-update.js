@@ -24,6 +24,7 @@
   let checkPromise=null;
   let lastCheck=0;
   let downloadState='';
+  let installError='';
   let downloadPoll=0;
 
   function parts(v){return String(v||'').trim().split('.').map(x=>parseInt(x,10)||0)}
@@ -78,7 +79,7 @@
     if(downloadState==='ready')return'Descarga completa · tocá Instalar';
     if(downloadState==='legacy-ready')return'Descarga iniciada · tocá Instalar';
     if(downloadState==='legacy-opening'||downloadState==='installing')return'Abriendo el instalador de Android…';
-    if(downloadState==='error')return'No se pudo descargar · tocá para reintentar';
+    if(downloadState==='error')return installError||'No se pudo descargar · tocá para reintentar';
     return'Última versión disponible';
   }
   function buttonLabel(defaultLabel){
@@ -221,7 +222,8 @@
     }
   });
   window.addEventListener('boatstation-core-ready',()=>{try{if(window.CoreBridge&&typeof CoreBridge.getApkVersion==='function')installed=String(CoreBridge.getApkVersion()||'').trim()}catch(_){}check(true);syncNativeDownloadState()});
-  window.addEventListener('boatstation-apk-install-error',()=>setDownloadState('ready'));
+  window.addEventListener('boatstation-apk-install-error',event=>{installError=String(event.detail?.message||'No se pudo preparar la instalación. La APK sigue en Descargas.');setDownloadState('error')});
+  window.addEventListener('boatstation-apk-install-result',event=>{const message=String(event.detail?.message||'');if(message){installError='Android rechazó la instalación: '+message+' · La APK sigue en Descargas.';setDownloadState('error')}});
   setTimeout(()=>{check(true);syncNativeDownloadState()},1000);
   window.BoatStationApkUpdate={check:()=>check(true),getInstalled:()=>installed,getLatest:()=>latest,getLatestApkUrl:()=>apkUrl(),downloadLatest:(ask=false)=>download(latest,ask)};
 })();

@@ -14,6 +14,9 @@ import android.widget.Toast;
 public final class PackageInstallStatusReceiver extends BroadcastReceiver {
     public static final String ACTION_INSTALL_STATUS = "com.boatstation.app.ACTION_INSTALL_STATUS";
     public static final String ACTION_USER_CONFIRMATION = "com.boatstation.app.ACTION_INSTALL_USER_CONFIRMATION";
+    public static final String ACTION_CORE_INSTALL_RESULT = "com.boatstation.app.ACTION_CORE_INSTALL_RESULT";
+    public static final String EXTRA_CORE_APK_UPDATE = "core_apk_update";
+    public static final String EXTRA_RESULT_MESSAGE = "result_message";
     public static final String INSTALL_SESSION_ID = "install_session_id";
     public static final String PENDING_CONFIRMATION_URI = "pending_confirmation_uri";
     public static final String PENDING_SESSION_ID = "pending_session_id";
@@ -25,6 +28,7 @@ public final class PackageInstallStatusReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         if (intent == null) return;
         int sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+        boolean coreApkUpdate = intent.getBooleanExtra(EXTRA_CORE_APK_UPDATE, false);
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         String statusMessage = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
         android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -75,6 +79,12 @@ public final class PackageInstallStatusReceiver extends BroadcastReceiver {
             } else {
                 notifyUser(context, "Boat Station", message + " La APK descargada sigue en Descargas.", sessionId, null);
             }
+        }
+        if (coreApkUpdate && BoatStationActivity.isActivityVisible()) {
+            Intent result = new Intent(ACTION_CORE_INSTALL_RESULT).setPackage(context.getPackageName())
+                    .putExtra(EXTRA_RESULT_MESSAGE, status == PackageInstaller.STATUS_SUCCESS ? "" :
+                            (statusMessage == null || statusMessage.trim().isEmpty() ? "Android rechazó la instalación." : statusMessage));
+            context.sendBroadcast(result);
         }
     }
 

@@ -24,6 +24,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import org.json.JSONObject;
 import java.io.InputStream;
 import java.io.OutputStream;
 
@@ -41,7 +42,7 @@ public class BoatStationActivity extends MainActivityCore {
     private static volatile boolean installInProgress=false;
     private boolean waitingForInstallPermission=false;
     private final BroadcastReceiver updateReceiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){if(i!=null&&DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(i.getAction())&&i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID,-1)==getSharedPreferences(UPDATE_PREFS,MODE_PRIVATE).getLong(UPDATE_ID,-1)&&activityVisible)checkUpdateDownload();}};
-    private final BroadcastReceiver installUiReceiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){if(i!=null&&PackageInstallStatusReceiver.ACTION_USER_CONFIRMATION.equals(i.getAction())){Intent confirmation=i.getParcelableExtra(Intent.EXTRA_INTENT);if(confirmation!=null&&activityVisible)launchInstallConfirmation(confirmation);}}};
+    private final BroadcastReceiver installUiReceiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){if(i==null)return;if(PackageInstallStatusReceiver.ACTION_USER_CONFIRMATION.equals(i.getAction())){Intent confirmation=i.getParcelableExtra(Intent.EXTRA_INTENT);if(confirmation!=null&&activityVisible)launchInstallConfirmation(confirmation);}else if(PackageInstallStatusReceiver.ACTION_CORE_INSTALL_RESULT.equals(i.getAction())&&activityVisible){WebView webView=findWebView(getWindow().getDecorView());String message=i.getStringExtra(PackageInstallStatusReceiver.EXTRA_RESULT_MESSAGE);if(webView!=null)webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('boatstation-apk-install-result',{detail:{message:"+JSONObject.quote(message==null?"":message)+"}}));",null);}}};
 
     public static boolean isActivityVisible(){return activityVisible;}
 
@@ -160,7 +161,7 @@ public class BoatStationActivity extends MainActivityCore {
     @Override protected void onPause(){activityVisible=false;super.onPause();}
 
     @Override protected void onCreate(Bundle savedInstanceState){
-        super.onCreate(savedInstanceState);IntentFilter updateFilter=new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);if(Build.VERSION.SDK_INT>=33)registerReceiver(updateReceiver,updateFilter,Context.RECEIVER_EXPORTED);else registerReceiver(updateReceiver,updateFilter);IntentFilter installUiFilter=new IntentFilter(PackageInstallStatusReceiver.ACTION_USER_CONFIRMATION);if(Build.VERSION.SDK_INT>=33)registerReceiver(installUiReceiver,installUiFilter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(installUiReceiver,installUiFilter);startCoreService();WebView webView=findWebView(getWindow().getDecorView());if(webView!=null){webView.addJavascriptInterface(new CoreRuntimeBridge(),"CoreRuntimeBridge");batteryScannerBridge=new BatteryScannerBridge(this,webView);webView.addJavascriptInterface(batteryScannerBridge,"BatteryScannerBridge");solarBridge=new SolarBridge(this,webView);webView.addJavascriptInterface(solarBridge,"SolarBridge");}
+        super.onCreate(savedInstanceState);IntentFilter updateFilter=new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);if(Build.VERSION.SDK_INT>=33)registerReceiver(updateReceiver,updateFilter,Context.RECEIVER_EXPORTED);else registerReceiver(updateReceiver,updateFilter);IntentFilter installUiFilter=new IntentFilter(PackageInstallStatusReceiver.ACTION_USER_CONFIRMATION);installUiFilter.addAction(PackageInstallStatusReceiver.ACTION_CORE_INSTALL_RESULT);if(Build.VERSION.SDK_INT>=33)registerReceiver(installUiReceiver,installUiFilter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(installUiReceiver,installUiFilter);startCoreService();WebView webView=findWebView(getWindow().getDecorView());if(webView!=null){webView.addJavascriptInterface(new CoreRuntimeBridge(),"CoreRuntimeBridge");batteryScannerBridge=new BatteryScannerBridge(this,webView);webView.addJavascriptInterface(batteryScannerBridge,"BatteryScannerBridge");solarBridge=new SolarBridge(this,webView);webView.addJavascriptInterface(solarBridge,"SolarBridge");}
     }
     private void startCoreService(){startCoreServiceIntent(new Intent(this,BoatStationCoreService.class).setAction(BoatStationCoreService.ACTION_START));}
     private void startCoreServiceIntent(Intent intent){if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O)startForegroundService(intent);else startService(intent);}

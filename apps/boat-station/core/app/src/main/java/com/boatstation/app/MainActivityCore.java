@@ -2,6 +2,8 @@ package com.boatstation.app;
 
 import android.content.Context;
 import android.app.DownloadManager;
+import android.app.PendingIntent;
+import android.content.pm.PackageInstaller;
 import android.database.Cursor;
 import android.content.Intent;
 import android.Manifest;
@@ -52,6 +54,7 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
@@ -146,25 +149,42 @@ public class MainActivityCore extends MainActivityV100 {
     private String getApkDownloadVersion(){return apkUpdatePreferences().getString(APK_DOWNLOAD_VERSION,"");}
     private String getApkDownloadSha(){return apkUpdatePreferences().getString(APK_DOWNLOAD_SHA,"");}
     private boolean startApkDownload(String url,String version,String sha){try{Uri uri=Uri.parse(url==null?"":url.trim());if(!"https".equalsIgnoreCase(uri.getScheme())||!"boat-station.pages.dev".equalsIgnoreCase(uri.getHost()))return false;DownloadManager manager=getSystemService(DownloadManager.class);if(manager==null)return false;String target=version==null?"":version.trim(),digest=sha==null?"":sha.trim().toLowerCase(java.util.Locale.ROOT);String savedVersion=getApkDownloadVersion(),savedSha=getApkDownloadSha(),state=getApkDownloadState();if("downloading".equals(state)&&target.equals(savedVersion)&&digest.equals(savedSha))return true;if("ready".equals(state)&&target.equals(savedVersion)&&digest.equals(savedSha))return true;long previous=apkUpdatePreferences().getLong(APK_DOWNLOAD_ID,-1L);if(previous>0)try{manager.remove(previous);}catch(Exception ignored){}String safe=target.isEmpty()?"latest":target.replaceAll("[^A-Za-z0-9._-]","_");DownloadManager.Request request=new DownloadManager.Request(uri).setTitle("Boat Station "+(target.isEmpty()?"APK":target)).setDescription("Descargando la actualización de Boat Station").setMimeType("application/vnd.android.package-archive").setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,"BoatStation-"+safe+"-"+System.currentTimeMillis()+".apk");long id=manager.enqueue(request);if(id<=0)return false;apkUpdatePreferences().edit().putLong(APK_DOWNLOAD_ID,id).putString(APK_DOWNLOAD_VERSION,target).putString(APK_DOWNLOAD_SHA,digest).apply();return true;}catch(Exception ignored){return false;}}
-    private void dispatchApkInstallError(){WebView target=coreWebView;if(target!=null)target.post(()->target.evaluateJavascript("window.dispatchEvent(new Event('boatstation-apk-install-error'));",null));}
+    private void dispatchApkInstallError(String message){WebView target=coreWebView;if(target!=null){String safe=JSONObject.quote(message==null?"No se pudo iniciar la instalación.":message);target.post(()->target.evaluateJavascript("window.dispatchEvent(new CustomEvent('boatstation-apk-install-error',{detail:{message:"+safe+"}}));",null));}}
     private void openDownloadedApk(){
-        try{
-            long id=apkUpdatePreferences().getLong(APK_DOWNLOAD_ID,-1L);
-            DownloadManager manager=getSystemService(DownloadManager.class);
-            if(id<=0||manager==null){dispatchApkInstallError();return;}
-            Uri uri=manager.getUriForDownloadedFile(id);
-            if(uri==null){dispatchApkInstallError();return;}
-            if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O&&!getPackageManager().canRequestPackageInstalls()){
-                Intent settings=new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName()));
-                startActivityForResult(settings,REQ_INSTALL_UNKNOWN_APPS);
-                return;
-            }
-            Intent install=new Intent(Intent.ACTION_VIEW);
-            install.setDataAndType(uri,"application/vnd.android.package-archive");
-            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(install);
-        }catch(Exception ignored){dispatchApkInstallError();}
+        long id=apkUpdatePreferences().getLong(APK_DOWNLOAD_ID,-1L);
+        DownloadManager manager=getSystemService(DownloadManager.class);
+        if(id<=0||manager==null){dispatchApkInstallError("No se encontró la descarga de Boat Station.");return;}
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O&&!getPackageManager().canRequestPackageInstalls()){
+            try{Intent settings=new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName()));startActivityForResult(settings,REQ_INSTALL_UNKNOWN_APPS);}
+            catch(Exception e){dispatchApkInstallError("Android no permitió abrir el permiso para instalar aplicaciones.");}
+            return;
+        }
+        new Thread(()->{
+            try(Cursor cursor=manager.query(new DownloadManager.Query().setFilterById(id))){
+                if(cursor==null||!cursor.moveToFirst())throw new IllegalStateException("Android no encuentra el archivo descargado.");
+                int status=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                if(status!=DownloadManager.STATUS_SUCCESSFUL)throw new IllegalStateException("La descarga todavía no terminó correctamente.");
+                long size=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                Uri uri=manager.getUriForDownloadedFile(id);
+                if(uri==null)throw new IllegalStateException("Android no encuentra la APK en Descargas.");
+                String expected=getApkDownloadSha();
+                if(expected.length()!=64||!expected.equalsIgnoreCase(sha256(uri)))throw new IllegalStateException("La APK descargada está incompleta o no coincide con la versión publicada. Volvé a descargarla.");
+                PackageInstaller installer=getPackageManager().getPackageInstaller();
+                PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                params.setAppPackageName(getPackageName());if(size>0)params.setSize(size);
+                int sessionId=installer.createSession(params);
+                try(PackageInstaller.Session session=installer.openSession(sessionId);InputStream input=getContentResolver().openInputStream(uri)){
+                    if(input==null)throw new IllegalStateException("No se pudo leer la APK guardada en Descargas.");
+                    try(OutputStream output=session.openWrite("BoatStation.apk",0,size>0?size:-1)){
+                        byte[] buffer=new byte[65536];int count;while((count=input.read(buffer))!=-1)output.write(buffer,0,count);session.fsync(output);
+                    }
+                    session.commit(createApkInstallStatusIntent(sessionId).getIntentSender());
+                }catch(Exception e){try{installer.abandonSession(sessionId);}catch(Exception ignored){}throw e;}
+            }catch(Exception e){String message=e.getMessage();if(message==null||message.trim().isEmpty())message="No se pudo preparar la instalación. La APK descargada permanece en Descargas.";dispatchApkInstallError(message);}
+        },"boatstation-apk-install").start();
     }
+    private String sha256(Uri uri)throws Exception{MessageDigest digest=MessageDigest.getInstance("SHA-256");try(InputStream input=getContentResolver().openInputStream(uri)){if(input==null)throw new IllegalStateException("No se pudo leer la APK descargada.");byte[] buffer=new byte[65536];int count;while((count=input.read(buffer))!=-1)digest.update(buffer,0,count);}StringBuilder result=new StringBuilder(64);for(byte value:digest.digest())result.append(String.format(Locale.ROOT,"%02x",value&0xff));return result.toString();}
+    private PendingIntent createApkInstallStatusIntent(int sessionId){Intent status=new Intent(this,PackageInstallStatusReceiver.class).setAction(PackageInstallStatusReceiver.ACTION_INSTALL_STATUS).putExtra(PackageInstaller.EXTRA_SESSION_ID,sessionId).putExtra(PackageInstallStatusReceiver.EXTRA_CORE_APK_UPDATE,true);int flags=PendingIntent.FLAG_UPDATE_CURRENT;if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S)flags|=PendingIntent.FLAG_MUTABLE;return PendingIntent.getBroadcast(this,sessionId,status,flags);}
     private void initTts(){tts=new TextToSpeech(this,status->{if(status==TextToSpeech.SUCCESS&&tts!=null){int result=tts.setLanguage(new Locale("es","AR"));if(result==TextToSpeech.LANG_MISSING_DATA||result==TextToSpeech.LANG_NOT_SUPPORTED)tts.setLanguage(Locale.getDefault());ttsReady=true;applyTtsSettings();WebView target=coreWebView;if(target!=null)target.post(()->target.evaluateJavascript("window.dispatchEvent(new Event('boatstation-tts-voices'));",null));}});}
     private void applyTtsSettings(){if(tts==null)return;try{android.content.SharedPreferences prefs=getSharedPreferences("boat_station_core",MODE_PRIVATE);String selected=prefs.getString("ttsVoice","");float rate=Math.max(.5f,Math.min(2f,prefs.getFloat("ttsRate",1f)));tts.setSpeechRate(rate);if(!selected.isEmpty()&&tts.getVoices()!=null){for(Voice voice:tts.getVoices())if(selected.equals(voice.getName())){tts.setVoice(voice);return;}}tts.setLanguage(new Locale("es","AR"));}catch(Exception ignored){}}
     private String getTtsVoiceList(){JSONArray list=new JSONArray();try{if(tts!=null&&tts.getVoices()!=null)for(Voice voice:tts.getVoices()){if(voice.getLocale()==null||!"es".equalsIgnoreCase(voice.getLocale().getLanguage()))continue;JSONObject item=new JSONObject();item.put("id",voice.getName());item.put("name",voice.getName());item.put("language",voice.getLocale().toLanguageTag());list.put(item);}}catch(Exception ignored){}return list.toString();}
@@ -191,7 +211,7 @@ public class MainActivityCore extends MainActivityV100 {
         }
         if(requestCode==REQ_INSTALL_UNKNOWN_APPS){
             if(Build.VERSION.SDK_INT<Build.VERSION_CODES.O||getPackageManager().canRequestPackageInstalls())openDownloadedApk();
-            else dispatchApkInstallError();
+            else dispatchApkInstallError("Se necesita autorizar a Boat Station para instalar aplicaciones.");
             return;
         }
         if(requestCode==REQ_EXPORT_DIAGNOSTICS_CSV&&(resultCode!=RESULT_OK||data==null||data.getData()==null)){pendingDiagnosticsCsvName="BoatStation-diagnostico-baterias.csv";return;}
