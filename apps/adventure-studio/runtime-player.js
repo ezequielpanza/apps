@@ -69,6 +69,23 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   function pointInPolygon(p,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>p.y)!==(b.y>p.y))&&(p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x))inside=!inside;}return inside;}
   function traversable(p){return context.walkAreas.some(a=>pointInPolygon(p,a.points));}
   function pathIsWalkable(a,b){const distance=Math.hypot(b.x-a.x,b.y-a.y),steps=Math.max(2,Math.ceil(distance/18));for(let i=0;i<=steps;i++){const t=i/steps;if(!traversable({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}))return false;}return true;}
+  function nearestHotspotApproach(zone){
+    const points=zone.points||[],samples=[];
+    for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length],distance=Math.hypot(b.x-a.x,b.y-a.y),steps=Math.max(1,Math.ceil(distance/12));for(let j=0;j<steps;j++){const t=j/steps;samples.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});}}
+    let best=null,bestDistance=Infinity;
+    for(const point of samples){
+      const dx=position.x-point.x,dy=position.y-point.y,length=Math.hypot(dx,dy)||1;
+      for(let offset=0;offset<=24;offset+=4){
+        const candidate={x:point.x+dx/length*offset,y:point.y+dy/length*offset};
+        if(!traversable(candidate))continue;
+        const distance=Math.hypot(candidate.x-position.x,candidate.y-position.y)+offset*.35;
+        if(distance<bestDistance){best=candidate;bestDistance=distance;}
+        break;
+      }
+    }
+    if(best)return best;
+    return samples.reduce((closest,point)=>!closest||Math.hypot(point.x-position.x,point.y-position.y)<Math.hypot(closest.x-position.x,closest.y-position.y)?point:closest,null);
+  }
   function nearestReachableRoute(destination){
     const points=context.walkAreas.flatMap(area=>area.points);
     const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x)),minY=Math.min(...points.map(p=>p.y)),maxY=Math.max(...points.map(p=>p.y));
@@ -109,7 +126,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   async function open(){const selected=activeContext();if(!selected){status.textContent='Elegí una habitación con fondo y área caminable.';return;}if(walkEditSnapshot)cancelWalkAreaEdit(false);showAreas=false;showActionZones=false;updateWalkEditControls(false);setLiveMode(false);setMenuOpen(false);overlay.hidden=false;document.body.classList.add('runtime-open');status.textContent='Preparando habitación…';await new Promise(resolve=>requestAnimationFrame(resolve));const ready=await loadRoom(selected);if(!ready){closeButton.focus();return;}menuButton.focus();}
   async function activateAction(zone){if(!zone)return;const action=zone.actionType==='scene'||zone.actionType==='change-room'||zone.targetRoomId?'scene':zone.actionType==='inventory'?'inventory':'talk';if(action==='talk'){target=null;pendingActionZoneId=null;talkUntil=performance.now()+1400;renderActor();status.textContent='Guybrush habla con '+(zone.name||'el objeto')+'.';return;}if(action==='inventory'){status.textContent='Guybrush revisa el inventario.';return;}if(!zone.targetRoomId){status.textContent='Elegí una Escena de destino para este Hot Spot.';return;}const next=activeContext(zone.targetRoomId);if(!next){status.textContent='La Escena de destino todavía no tiene fondo y área caminable.';return;}await loadRoom(next,'Guybrush pasó a '+next.roomNode.label+'.');}
   function moveToPoint(point,interaction){manualPanActive=false;const direct=traversable(point)&&pathIsWalkable(position,point);const nextRoute=direct?[]:nearestReachableRoute(point);if(!direct&&!nextRoute?.length){status.textContent='No encontré un punto alcanzable en el piso.';return;}route=nextRoute||[];pendingActionZoneId=interaction?.id||null;target=route.length?route.shift():{x:point.x,y:point.y};facing=target.x<position.x?-1:1;talkUntil=0;lastFrame=performance.now();renderActor();if(!raf)raf=requestAnimationFrame(animate);status.textContent=interaction?'Caminando hacia '+interaction.name+'…':'Caminando…';}
-  function clickAction(zone,event){if(zone.trigger==='enter'){const points=zone.points||[],point=zone.walkTo||{x:points.reduce((sum,p)=>sum+p.x,0)/Math.max(1,points.length),y:points.reduce((sum,p)=>sum+p.y,0)/Math.max(1,points.length)};moveToPoint(point,zone);return;}if(zone.trigger!=='click'){const rect=stage.getBoundingClientRect(),w=Number(context.game.settings.width)||1920,h=Number(context.game.settings.height)||1080;moveToPoint({x:(event.clientX-rect.left)/rect.width*w,y:(event.clientY-rect.top)/rect.height*h});return;}if(zone.clickBehavior==='instant'){target=null;pendingActionZoneId=null;activateAction(zone);return;}const points=zone.points||[],point=zone.walkTo||{x:points.reduce((sum,p)=>sum+p.x,0)/Math.max(1,points.length),y:points.reduce((sum,p)=>sum+p.y,0)/Math.max(1,points.length)};moveToPoint(point,zone);}
+  function clickAction(zone,event){if(zone.trigger==='enter'){const point=nearestHotspotApproach(zone);if(point)moveToPoint(point,zone);return;}if(zone.trigger!=='click'){const rect=stage.getBoundingClientRect(),w=Number(context.game.settings.width)||1920,h=Number(context.game.settings.height)||1080;moveToPoint({x:(event.clientX-rect.left)/rect.width*w,y:(event.clientY-rect.top)/rect.height*h});return;}if(zone.clickBehavior==='instant'){target=null;pendingActionZoneId=null;activateAction(zone);return;}const point=nearestHotspotApproach(zone);if(point)moveToPoint(point,zone);}
   function close(){setMenuOpen(false);setLiveMode(false);if(walkEditSnapshot)cancelWalkAreaEdit(false);if(hotspotEditSnapshot)cancelHotspotEdit(false);overlay.hidden=true;target=null;pendingActionZoneId=null;if(raf)cancelAnimationFrame(raf);raf=0;document.body.classList.remove('runtime-open');if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null;}}
   function updateHotspotControls(active){actionZonesToggle.setAttribute('aria-pressed',String(active));actionZonesToggle.textContent=active?'Editando Hot Spots':'Editar Hot Spots';actionZonesToggle.disabled=active;hotspotEditActions.hidden=!active;updateHotspotSelectionControls();}
   function updateHotspotSelectionControls(){const selected=Boolean(selectedHotspotId&&context?.actionZones.some(zone=>zone.id===selectedHotspotId));hotspotSelectedActions.hidden=!selected;}
