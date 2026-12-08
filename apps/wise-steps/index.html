@@ -28,7 +28,7 @@
       <option value="priority-asc">Por Prioridad Ascendente</option>
       <option value="priority-desc">Por Prioridad Descendente</option>
     </select>
-    <button class="add" id="addTask"><span>＋</span><span class="add-label">Tarea</span></button>
+    <button class="add" id="addTask"><span>＋</span><span class="add-label">Proyecto</span></button>
   </section>
   <section class="filter-panel" aria-label="Filtros de tareas">
     <div class="filter-row"><span class="filter-label">Etapa</span><div class="filter-options">
@@ -54,7 +54,7 @@
     <label class="field"><span>Proyecto</span><select name="Proyecto" id="projectSelect" required></select></label>
     <label class="field"><span>Nombre</span><input name="Nombre" required placeholder="Nombre"></label>
     <div class="field-row" data-project-status-field>
-      <label class="field"><span>Etapa</span><select name="Etapa"><option>Por Hacer</option><option>Esperando</option><option>En Progreso</option><option>Hecho</option></select></label>
+      <label class="field"><span>Etapa</span><small id="autoStageNote" class="auto-stage-note" hidden>Automática según las subtareas</small><select name="Etapa"><option>Por Hacer</option><option>Esperando</option><option>En Progreso</option><option>Hecho</option></select></label>
       <label class="field"><span>Prioridad</span><select name="Prioridad"><option>Wish</option><option>Baja</option><option>Media</option><option>Alta</option><option>ASAP</option></select></label>
     </div>
     <label class="field"><span>Notas</span><textarea name="Notas" rows="3" placeholder="Opcional"></textarea></label>

@@ -140,3 +140,6 @@ html,body{background:#171717;color:#e5e5e5}
 .board.view-compact .task.depth-4{margin-left:40px}
 .board.view-compact .task.depth-5{margin-left:50px}
 .board.view-compact .task.depth-6{margin-left:60px}
+
+.auto-stage-note{font-size:11px;color:var(--muted)}
+.chip.stage-auto{cursor:default;opacity:.92}

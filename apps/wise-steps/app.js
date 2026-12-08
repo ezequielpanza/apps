@@ -12,7 +12,10 @@ function clearStoredToken(){localStorage.removeItem('wiseStepsAccessToken')}
 const state={rows:[],headers:[],token:getStoredToken(),fileId:localStorage.getItem('wiseStepsSheetId')||'',fileName:localStorage.getItem('wiseStepsSheetName')||'',tabName:'',pickerReady:false,filterOff:{stage:new Set(),priority:new Set()},viewMode:localStorage.getItem('wiseStepsViewMode')||'comfortable',sortMode:localStorage.getItem('wiseStepsSortMode')||'manual'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function stageOf(t){if(STAGES.includes(t.Etapa))return t.Etapa;const s=String(t.Estado||'').toLowerCase();if(/listo|completad/.test(s))return'Hecho';if(/curso/.test(s))return'En Progreso';if(/pendiente/.test(s))return'Por Hacer';return'Esperando'}
+function storedStageOf(t){if(STAGES.includes(t.Etapa))return t.Etapa;const s=String(t.Estado||'').toLowerCase();if(/listo|completad/.test(s))return'Hecho';if(/curso/.test(s))return'En Progreso';if(/pendiente/.test(s))return'Por Hacer';return'Esperando'}
+function taskChildren(t){const id=String(t.ID||'');return id?state.rows.filter(row=>!isProject(row)&&String(row.Padre||'')===id):[]}
+function hasTaskChildren(t){return !isProject(t)&&taskChildren(t).length>0}
+function stageOf(t){if(isProject(t))return storedStageOf(t);const derive=(task,path)=>{const id=String(task.ID||'');if(id&&path.has(id))return storedStageOf(task);const next=new Set(path);if(id)next.add(id);const children=taskChildren(task);if(!children.length)return storedStageOf(task);const stages=children.map(child=>derive(child,next));if(stages.every(stage=>stage==='Por Hacer'))return'Por Hacer';if(stages.every(stage=>stage==='Esperando'))return'Esperando';if(stages.every(stage=>stage==='Hecho'))return'Hecho';return'En Progreso'};return derive(t,new Set())}
 function projectStageOf(project){return STAGES.includes(project.Etapa)?project.Etapa:(String(project.Estado||'').trim()?stageOf(project):'Por Hacer')}
 function legacyState(stage){return({'Por Hacer':'Pendiente','Esperando':'En espera','En Progreso':'En curso','Hecho':'Listo'})[stage]||'Pendiente'}
 function stageClass(s){return s.toLowerCase().replaceAll(' ','-')}
@@ -135,6 +138,7 @@ function render(){
     }).join('');
     return '<section class="project-column"'+(group.project?' data-project-id="'+esc(group.project.ID)+'"':'')+'><header class="project-head">'+heading+'<div class="project-tools"><span>'+list.length+'</span>'+(group.project?'<button type="button" class="project-add" data-project-id="'+esc(group.project.ID)+'" aria-label="Agregar tarea a '+esc(group.name)+'">＋</button>':'')+'</div></header>'+projectMeta+'<div class="project-tasks">'+cards+'</div></section>';
   }).join('');
+  document.querySelectorAll('.task').forEach(el=>{const task=state.rows.find(row=>String(row.ID)===String(el.dataset.id));if(hasTaskChildren(task)){const check=el.querySelector('.check'),stage=el.querySelector('[data-field="Etapa"]');if(check)check.disabled=true;if(stage){stage.disabled=true;stage.classList.remove('inline-select');stage.classList.add('stage-auto');stage.title='Etapa automática según las subtareas'}}});
   document.querySelectorAll('.check').forEach(el=>el.onclick=()=>complete(el.closest('.task').dataset.id));
   document.querySelectorAll('.task-main').forEach(el=>{
     el.onclick=()=>{if(Date.now()<(state.ignoreTaskClickUntil||0))return;edit(el.closest('.task').dataset.id)};
@@ -296,10 +300,23 @@ async function getSheetData(){
   localStorage.setItem('wiseStepsSheetName',state.fileName);
   updateSettings();
 }
+async function syncAggregateStages(){
+ const stageCol=state.headers.indexOf('Etapa')+1;if(!stageCol)return;
+ const updates=[];
+ state.rows.filter(row=>!isProject(row)&&hasTaskChildren(row)).forEach(row=>{
+   const stage=stageOf(row);
+   if(String(row.Etapa||'')!==stage)updates.push({range:quoteTab(state.tabName)+'!'+colName(stageCol)+row._rowNumber,values:[[stage]],rowNumber:row._rowNumber});
+ });
+ if(!updates.length)return;
+ try{
+   await googleFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(state.fileId)+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data:updates.map(({range,values})=>({range,values}))})});
+   updates.forEach(update=>{const row=state.rows.find(item=>item._rowNumber===update.rowNumber);if(row)row.Etapa=update.values[0][0]});
+ }catch(error){toast('No se pudieron guardar algunas etapas automáticas: '+error.message)}
+}
 async function load(){
   if(!state.token){state.rows=[];$('#connection').textContent=state.fileId?'Google requiere conexión':'Planilla sin conectar';render();updateSettings();return}
   if(!state.fileId){state.rows=[];$('#connection').textContent='Elegí una planilla';render();return}
-  try{await getSheetData();$('#connection').textContent='Drive conectado';render()}
+  try{await getSheetData();await syncAggregateStages();$('#connection').textContent='Drive conectado';render()}
   catch(e){state.rows=[];$('#connection').textContent='Error de conexión';render();toast(e.message)}
 }
 async function openPicker(){
@@ -406,19 +423,19 @@ function openForm(task,projectId=''){
   const selected=task?projectFor(task,projects):(projects.find(p=>String(p.ID)===String(projectId))||null);fillProjectOptions(selected?.ID||'');
   f.Notas.value=task?.Notas||task?.['Próximo paso']||'';f['Próximo control / fecha'].value=task?.['Próximo control / fecha']||'';
   f.Padre.value=selected?.ID||'';
-  f.Etapa.value=task?stageOf(task):'Por Hacer';f.Prioridad.value=task?.Prioridad||'Media';
+  f.Etapa.disabled=false;f.Etapa.value=task?stageOf(task):'Por Hacer';const automatic=!!task&&hasTaskChildren(task);f.Etapa.disabled=automatic;$('#autoStageNote').hidden=!automatic;f.Prioridad.value=task?.Prioridad||'Media';
   showTaskFields(true);$('#formTitle').textContent=task?'Editar tarea':'Nueva tarea';updateConversionMode();$('#shade').classList.add('open');
 }
-function openProjectForm(project){
+function openProjectForm(project=null){
   const form=$('#taskForm');form.reset();state.formMode='project';const f=form.elements;
-  f.ID.value=project.ID;f.Nombre.value=project._projectName;f.Notas.value=project.Notas||project['Próximo paso']||'';f.Padre.value='';
-  f.Etapa.value=projectStageOf(project);f.Prioridad.value=PRIORITIES.includes(project.Prioridad)?project.Prioridad:'Media';
-  showTaskFields(false);$('#formTitle').textContent='Editar proyecto';updateConversionMode();$('#shade').classList.add('open');
+  f.Etapa.disabled=false;$('#autoStageNote').hidden=true;f.ID.value=project?.ID||'';f.Nombre.value=project?project._projectName:'';f.Notas.value=project?.Notas||project?.['Próximo paso']||'';f.Padre.value='';
+  f.Etapa.value=project?projectStageOf(project):'Por Hacer';f.Prioridad.value=PRIORITIES.includes(project?.Prioridad)?project.Prioridad:'Media';
+  showTaskFields(false);$('#formTitle').textContent=project?'Editar proyecto':'Nuevo proyecto';updateConversionMode();$('#shade').classList.add('open');
 }
 function editProject(id){const project=projectRecords().find(p=>String(p.ID)===String(id));if(project)openProjectForm(project)}
 function edit(id){const t=state.rows.find(x=>String(x.ID)===String(id));if(t)openForm(t)}
-async function complete(id){const t=state.rows.find(x=>String(x.ID)===String(id));if(!t)return;const updated={...t,Etapa:stageOf(t)==='Hecho'?'Por Hacer':'Hecho'};updated.Estado=legacyState(updated.Etapa);updated.Actualizado=new Intl.DateTimeFormat('es-PR').format(new Date());await write(updated)}
-$('#addTask').onclick=()=>openForm(null);
+async function complete(id){const t=state.rows.find(x=>String(x.ID)===String(id));if(!t)return;if(hasTaskChildren(t)){toast('La etapa se calcula automáticamente a partir de sus subtareas');return}const updated={...t,Etapa:stageOf(t)==='Hecho'?'Por Hacer':'Hecho'};updated.Estado=legacyState(updated.Etapa);updated.Actualizado=new Intl.DateTimeFormat('es-PR').format(new Date());await write(updated)}
+$('#addTask').onclick=()=>openProjectForm();
 $('#projectSelect').addEventListener('change',updateConversionMode);
 $('#cancel').onclick=()=>$('#shade').classList.remove('open');
 $('#shade').onclick=e=>{if(e.target.id==='shade')$('#shade').classList.remove('open')};
