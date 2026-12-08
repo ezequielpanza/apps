@@ -1,4 +1,4 @@
-import{ensureResource,uid}from'./project-model.js?v=scene-1';
+import{ensureResource,uid}from'./project-model.js?v=scene-2';
 
 const SCALE_MODES=new Set(['original','fit-width','fit-height','fit-inside','fill','custom']);
 
