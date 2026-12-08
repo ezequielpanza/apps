@@ -112,3 +112,12 @@ html,body{background:#171717;color:#e5e5e5}
   .board-wrap{margin:0 -14px;padding:0 14px 10px}
   .project-column{width:min(84vw,350px);min-height:calc(100dvh - 218px)}
 }
+
+.task-main[draggable="true"]{cursor:grab}
+.task-main.dragging-task{opacity:.42;cursor:grabbing}
+.project-column.drop-target{border-color:#438bc7;box-shadow:0 0 0 2px #438bc755;background:#1b2024}
+.project-column.drop-target .project-head{color:#8dc7f2}
+.task{position:relative}
+.task.drop-before::before,.task.drop-after::after{content:"";position:absolute;left:6px;right:6px;height:3px;background:#438bc7;border-radius:3px;z-index:2}
+.task.drop-before::before{top:-5px}
+.task.drop-after::after{bottom:-5px}

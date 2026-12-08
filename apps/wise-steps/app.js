@@ -112,14 +112,62 @@ function render(){
       const done=t._stage==='Hecho',priority=PRIORITIES.includes(t.Prioridad)?t.Prioridad:'Media';
       const notes=t.Notas||t['Próximo paso']||'';const next=notes?'<div class="task-next">'+esc(notes)+'</div>':'';
       const date=t['Próximo control / fecha']?'<span class="due">'+esc(t['Próximo control / fecha'])+'</span>':'';
-      return '<article class="task '+(done?'done ':'')+(t.Padre?'child':'')+'" data-id="'+esc(t.ID)+'"><button class="check '+(done?'checked':'')+'" aria-label="'+(done?'Marcar por hacer':'Marcar hecho')+'">'+(done?'✓':'')+'</button><button class="task-main edit" aria-label="Editar '+esc(t._name)+'"><span class="task-title">'+(t.Padre?'<span class="parent-mark">↳</span>':'')+esc(t._name)+'</span>'+next+'</button><div class="task-bottom"><button type="button" class="chip stage inline-select '+stageClass(t._stage)+'" data-id="'+esc(t.ID)+'" data-field="Etapa" aria-label="Cambiar etapa de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(t._stage)+'</button><button type="button" class="chip priority inline-select '+priorityClass(priority)+'" data-id="'+esc(t.ID)+'" data-field="Prioridad" aria-label="Cambiar prioridad de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(priority)+'</button>'+date+'</div></article>';
+      return '<article class="task '+(done?'done ':'')+(t.Padre?'child':'')+'" data-id="'+esc(t.ID)+'"><button class="check '+(done?'checked':'')+'" aria-label="'+(done?'Marcar por hacer':'Marcar hecho')+'">'+(done?'✓':'')+'</button><button class="task-main edit" draggable="true" aria-label="Editar o mover '+esc(t._name)+'"><span class="task-title">'+(t.Padre?'<span class="parent-mark">↳</span>':'')+esc(t._name)+'</span>'+next+'</button><div class="task-bottom"><button type="button" class="chip stage inline-select '+stageClass(t._stage)+'" data-id="'+esc(t.ID)+'" data-field="Etapa" aria-label="Cambiar etapa de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(t._stage)+'</button><button type="button" class="chip priority inline-select '+priorityClass(priority)+'" data-id="'+esc(t.ID)+'" data-field="Prioridad" aria-label="Cambiar prioridad de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(priority)+'</button>'+date+'</div></article>';
     }).join('');
-    return '<section class="project-column"><header class="project-head">'+heading+'<div class="project-tools"><span>'+list.length+'</span>'+(group.project?'<button type="button" class="project-add" data-project-id="'+esc(group.project.ID)+'" aria-label="Agregar tarea a '+esc(group.name)+'">＋</button>':'')+'</div></header><div class="project-tasks">'+cards+'</div></section>';
+    return '<section class="project-column"'+(group.project?' data-project-id="'+esc(group.project.ID)+'"':'')+'><header class="project-head">'+heading+'<div class="project-tools"><span>'+list.length+'</span>'+(group.project?'<button type="button" class="project-add" data-project-id="'+esc(group.project.ID)+'" aria-label="Agregar tarea a '+esc(group.name)+'">＋</button>':'')+'</div></header><div class="project-tasks">'+cards+'</div></section>';
   }).join('');
   document.querySelectorAll('.check').forEach(el=>el.onclick=()=>complete(el.closest('.task').dataset.id));
-  document.querySelectorAll('.task-main').forEach(el=>el.onclick=()=>edit(el.closest('.task').dataset.id));
+  document.querySelectorAll('.task-main').forEach(el=>{
+    el.onclick=()=>{if(Date.now()<(state.ignoreTaskClickUntil||0))return;edit(el.closest('.task').dataset.id)};
+    el.addEventListener('dragstart',event=>{
+      const id=el.closest('.task').dataset.id;
+      state.draggedTaskId=id;state.ignoreTaskClickUntil=Date.now()+700;
+      event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',id);
+      el.classList.add('dragging-task');
+    });
+    el.addEventListener('dragend',()=>{
+      state.draggedTaskId=null;state.ignoreTaskClickUntil=Date.now()+400;el.classList.remove('dragging-task');
+      document.querySelectorAll('.drop-target,.drop-before,.drop-after').forEach(node=>node.classList.remove('drop-target','drop-before','drop-after'));
+    });
+  });
   document.querySelectorAll('.project-name').forEach(el=>el.onclick=()=>editProject(el.dataset.projectId));
   document.querySelectorAll('.project-add').forEach(el=>el.onclick=event=>{event.stopPropagation();openForm(null,el.dataset.projectId)});
+  document.querySelectorAll('.project-column[data-project-id]').forEach(column=>{
+    column.addEventListener('dragover',event=>{
+      if(!state.draggedTaskId&&!event.dataTransfer.types.includes('text/plain'))return;
+      event.preventDefault();event.dataTransfer.dropEffect='move';column.classList.add('drop-target');
+      document.querySelectorAll('.drop-before,.drop-after').forEach(node=>node.classList.remove('drop-before','drop-after'));
+      const target=event.target.closest('.task');
+      if(target&&target.dataset.id!==state.draggedTaskId&&state.sortMode==='manual'){
+        const rect=target.getBoundingClientRect();
+        target.classList.add(event.clientY>rect.top+rect.height/2?'drop-after':'drop-before');
+      }
+    });
+    column.addEventListener('dragleave',event=>{
+      if(!column.contains(event.relatedTarget)){
+        column.classList.remove('drop-target');
+        column.querySelectorAll('.drop-before,.drop-after').forEach(node=>node.classList.remove('drop-before','drop-after'));
+      }
+    });
+    column.addEventListener('drop',async event=>{
+      event.preventDefault();event.stopPropagation();column.classList.remove('drop-target');
+      const id=event.dataTransfer.getData('text/plain'),task=state.rows.find(row=>String(row.ID)===String(id));
+      const project=projectRecords().find(row=>String(row.ID)===String(column.dataset.projectId));
+      const target=event.target.closest('.task'),targetId=target?.dataset.id||'';
+      const after=!!(target&&event.clientY>target.getBoundingClientRect().top+target.getBoundingClientRect().height/2);
+      document.querySelectorAll('.drop-before,.drop-after').forEach(node=>node.classList.remove('drop-before','drop-after'));
+      if(!task||!project||targetId===String(id))return;
+      const current=projectFor(task,projectRecords());
+      if(state.sortMode==='manual'){
+        const ok=await persistManualMove(task,project,targetId,after);
+        if(ok)toast(current&&String(current.ID)!==String(project.ID)?'Tarea movida a '+project._projectName:'Tarea reordenada en '+project._projectName);
+        return;
+      }
+      if(current&&String(current.ID)===String(project.ID))return;
+      const moved={...task,Padre:project.ID,Proyecto:project._projectName,Actualizado:new Intl.DateTimeFormat('es-PR').format(new Date())};
+      if(await write(moved))toast('Tarea movida a '+project._projectName);
+    });
+  });
   document.querySelectorAll('.inline-select').forEach(el=>el.onclick=event=>{event.stopPropagation();openInlineMenu(el)});
 }
 function toast(msg){const x=$('#toast');x.textContent=msg;x.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>x.classList.remove('show'),3400)}
@@ -226,12 +274,13 @@ async function connectGoogle(){
   try{await authorize();updateSettings();if(state.fileId)await load();else await openPicker()}
   catch(e){toast('No se pudo conectar Google: '+e.message)}
 }
+function sheetRow(task){return state.headers.map(h=>(h==='Nombre'||h===LEGACY_TITLE_HEADER)?taskName(task):(task[h]??''))}
 async function write(task){
   if(!state.token||!state.fileId){toast('Conectá Google y elegí una planilla para guardar cambios');return false}
   try{
     task.ID=task.ID||crypto.randomUUID();task.Prioridad=task.Prioridad||'Media';
     const old=state.rows.find(x=>String(x.ID)===String(task.ID));
-    const row=state.headers.map(h=>(h==='Nombre'||h===LEGACY_TITLE_HEADER)?taskName(task):(task[h]??''));
+    const row=sheetRow(task);
     const end=colName(state.headers.length);
     if(old&&old._rowNumber){
       const range=quoteTab(state.tabName)+'!A'+old._rowNumber+':'+end+old._rowNumber;
@@ -242,6 +291,27 @@ async function write(task){
     }
     await load();return true;
   }catch(e){toast('No se pudo guardar: '+e.message);return false}
+}
+async function persistManualMove(task,targetProject,targetId='',after=false){
+  if(!state.token||!state.fileId){toast('Conectá Google para guardar el orden');return false}
+  try{
+    const projects=projectRecords(),currentProject=projectFor(task,projects),sameProject=currentProject&&String(currentProject.ID)===String(targetProject.ID);
+    const moved={...task,Padre:sameProject?task.Padre:targetProject.ID,Proyecto:targetProject._projectName,Actualizado:new Intl.DateTimeFormat('es-PR').format(new Date())};
+    const items=state.rows.filter(row=>!isProject(row)&&taskName(row)&&(String(row.ID)===String(task.ID)||String(projectFor(row,projects)?.ID)===String(targetProject.ID))).map(row=>String(row.ID)===String(task.ID)?moved:row).sort((a,b)=>Number(a._rowNumber)-Number(b._rowNumber));
+    const oldIndex=items.findIndex(row=>String(row.ID)===String(task.ID));
+    if(oldIndex<0)return false;
+    const [moving]=items.splice(oldIndex,1);
+    let insertAt=items.length;
+    if(targetId&&String(targetId)!==String(task.ID)){
+      const index=items.findIndex(row=>String(row.ID)===String(targetId));
+      if(index>=0)insertAt=index+(after?1:0);
+    }
+    items.splice(insertAt,0,moving);
+    const slots=items.map(row=>Number(row._rowNumber)).sort((a,b)=>a-b),end=colName(state.headers.length);
+    const data=items.map((row,index)=>({range:quoteTab(state.tabName)+'!A'+slots[index]+':'+end+slots[index],majorDimension:'ROWS',values:[sheetRow(row)]}));
+    await googleFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(state.fileId)+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data})});
+    await load();return true;
+  }catch(e){toast('No se pudo mover la tarea: '+e.message);return false}
 }
 function fillProjectOptions(selectedId=''){
   const select=$('#projectSelect'),projects=projectRecords();
