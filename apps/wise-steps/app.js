@@ -87,8 +87,8 @@ async function googleFetch(url,options={},retryAuth=true){
   const response=await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:'Bearer '+state.token,...(options.body?{'Content-Type':'application/json'}:{})}});
   const data=await response.json().catch(()=>({}));
   if(!response.ok&&response.status===401&&retryAuth){
-    try{state.token=null;clearStoredToken();await authorize('none');return await googleFetch(url,options,false)}
-    catch{state.token=null;updateSettings();throw Error('La sesión de Google expiró. Tocá Conectar Google para renovar el acceso.')}
+    state.token=null;clearStoredToken();updateSettings();
+    throw Error('La sesión de Google expiró. Tocá Conectar Google para renovarla.')
   }
   if(!response.ok)throw Error(data.error?.message||('Error de Google ('+response.status+')'));
   return data;
@@ -237,9 +237,6 @@ $('#taskForm').onsubmit=async e=>{
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 async function restoreGoogleSession(){
   updateSettings();
-  if(!state.fileId){await load();return}
-  $('#connection').textContent='Conectando Google…';
-  try{if(!state.token)await authorize('none');await load()}
-  catch{state.token=null;clearStoredToken();await load()}
+  await load();
 }
 updateSettings();restoreGoogleSession();

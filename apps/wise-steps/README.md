@@ -6,7 +6,7 @@ PWA de seguimiento de tareas para móvil, con tarjetas agrupadas por proyecto, b
 
 Desde el engranaje, iniciá sesión con Google y seleccioná la planilla desde Google Picker. Wise Steps usa OAuth con el permiso `drive.file`, limitado a los archivos que se seleccionan para la app. La pestaña `Pendientes` se usa si existe; si no, se usa la primera pestaña. Si faltan columnas del esquema, la app las añade al encabezado; asigna ID a filas sin uno y aplica Media como prioridad predeterminada.
 
-La app consulta y actualiza la planilla directamente con Google Sheets API. No necesita URL de Apps Script. Las credenciales web de Google son identificadores públicos restringidos al dominio Wise Steps y a las APIs utilizadas; no se incluye un secreto OAuth en el cliente.
+La app consulta y actualiza la planilla directamente con Google Sheets API. No necesita URL de Apps Script. Guarda el token de acceso temporal en el dispositivo y lo reutiliza mientras está vigente; si vence, hay que tocar `Conectar Google`. Las credenciales web de Google son identificadores públicos restringidos al dominio Wise Steps y a las APIs utilizadas; no se incluye un secreto OAuth en el cliente.
 
 ## Datos y jerarquía
 
