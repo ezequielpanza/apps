@@ -1511,19 +1511,31 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
         return 3440.065 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
     }
 
+    function liveForecastRoutePoints(timestamp = Date.now()): Waypoint[] {
+        if (!liveRouteActive || !points.length) return points;
+        const origin = points[0];
+        const fix = getFreshNavigationFix(timestamp);
+        const targetIndex = points.findIndex(point => point.id === navigationTargetId);
+        const upcoming = targetIndex >= 1 ? points.slice(targetIndex) : points.slice(1);
+        return [{ ...origin, lat: fix?.lat ?? origin.lat, lon: fix?.lon ?? origin.lon }, ...upcoming];
+    }
+
     function updateLiveForecastSampleTimes(baseTimestamp: number): void {
-        if (!routeForecast.length || points.length < 2) return;
+        if (!routeForecast.length) return;
+        const routePoints = liveForecastRoutePoints(baseTimestamp);
+        if (routePoints.length < 2) return;
         const cumulative = [0];
-        for (let index = 1; index < points.length; index++) {
-            cumulative.push(cumulative[index - 1] + haversineNm(points[index - 1], points[index]));
+        for (let index = 1; index < routePoints.length; index++) {
+            cumulative.push(cumulative[index - 1] + haversineNm(routePoints[index - 1], routePoints[index]));
         }
-        const speed = Math.max(0.1, speedKnots);
+        const measuredSpeed = currentRouteSpeed(liveAverageSpeed(recentGpsSpeeds, baseTimestamp, liveSpeedSeconds * 1000));
+        const speed = Math.max(0.1, measuredSpeed ?? currentRouteSpeed(speedKnots) ?? speedKnots);
         for (const sample of routeForecast) {
             let closestDistance = 0;
             let closestOffset = Number.POSITIVE_INFINITY;
-            for (let index = 1; index < points.length; index++) {
-                const start = points[index - 1];
-                const end = points[index];
+            for (let index = 1; index < routePoints.length; index++) {
+                const start = routePoints[index - 1];
+                const end = routePoints[index];
                 const referenceLat = (start.lat + end.lat + sample.lat) / 3 * Math.PI / 180;
                 const longitudeScale = Math.max(1e-6, Math.cos(referenceLat));
                 const dx = (end.lon - start.lon) * longitudeScale;
@@ -1544,7 +1556,6 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
             sample.eta = new Date(baseTimestamp + closestDistance / speed * 3600000);
         }
     }
-
     function recalculate(refreshForecast = false, preserveForecastPrefix = false): void {
         distanceNm = calculateDistanceNm();
         updateNavigationPanel();
@@ -3209,17 +3220,18 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
             return;
         }
         const activeKeys = new Set<string>();
-        if (points.length >= 2 && routeForecast.length) {
+        const indicatorPoints = liveRouteActive ? liveForecastRoutePoints() : points;
+        if (indicatorPoints.length >= 2 && routeForecast.length) {
             const cumulativeDistances = [0];
-            for (let index = 1; index < points.length; index++) {
-                cumulativeDistances.push(cumulativeDistances[index - 1] + haversineNm(points[index - 1], points[index]));
+            for (let index = 1; index < indicatorPoints.length; index++) {
+                cumulativeDistances.push(cumulativeDistances[index - 1] + haversineNm(indicatorPoints[index - 1], indicatorPoints[index]));
             }
             const configs = [
                 { kind: 'wind' as const, enabled: routeWindIndicatorsEnabled, field: windIndicatorField, distance: indicatorAppearance.pointDistance, size: indicatorAppearance.size, textSize: indicatorAppearance.textSize, degreesEnabled: indicatorAppearance.showDirection, fill: indicatorAppearance.windColor, letter: indicatorAppearance.windLetter },
                 { kind: 'wave' as const, enabled: routeWaveIndicatorsEnabled, field: waveIndicatorField, distance: indicatorAppearance.pointDistance, size: indicatorAppearance.size, textSize: indicatorAppearance.textSize, degreesEnabled: indicatorAppearance.showDirection, fill: indicatorAppearance.waveColor, letter: indicatorAppearance.waveLetter },
             ];
             const bearing = mapBearingForIndicators();
-            points.forEach((point, index) => {
+            indicatorPoints.forEach((point, index) => {
                 if (liveRouteActive && index === 0) return;
                 for (const config of configs) {
                     if (!config.enabled || !config.field) continue;
@@ -3244,7 +3256,9 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
                     overlay.style.setProperty('--wind-indicator-height', layout.height + 'px');
                     const value = routePointValueAtDistance(config.kind === 'wind' ? indicatorAppearance.windValue : indicatorAppearance.waveValue, cumulativeDistances[index]);
                     renderBarIndicator(overlay, config.kind, direction, value, layout.rotation);
-                    overlay.title = (config.kind === 'wave' ? 'Olas' : 'Viento') + ' en waypoint ' + String(index + 1) + ' desde ' + Math.round(direction) + '°';
+                    const sourceIndex = points.findIndex(routePoint => routePoint.id === point.id);
+                    const label = sourceIndex >= 0 ? waypointNumber(sourceIndex) : index + 1;
+                    overlay.title = (config.kind === 'wave' ? 'Olas' : 'Viento') + ' en waypoint ' + String(label) + ' desde ' + Math.round(direction) + '°';
                     overlay.hidden = false;
                 }
             });
@@ -4228,6 +4242,10 @@ import { chooseNextWaypoint, navigationMetrics, advanceWaypoint, courseFromFixes
                         const previousTargetId = navigationTargetId;
                         updateNavigationPanel(true);
                         if (liveRouteActive && navigationTargetId !== previousTargetId) refreshLiveRoute();
+                        else if (liveRouteActive && !forecastBusy && routeForecast.length) {
+                            updateLiveForecastSampleTimes(update.timestamp);
+                            redrawRoutePointIndicators();
+                        }
                         tryStartAutomaticLive();
                         updateBoatPositionMarker(gpsPositionMarker, latitude, longitude, hasCourse ? heading : null, update.timestamp);
                         gpsPositionMarker.setZIndexOffset(10000);
