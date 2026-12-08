@@ -1,4 +1,4 @@
-import{ensureGameResource,ensureResource,findNode,walk}from'./project-model.js';
+import{ensureGameResource,ensureResource,findNode,walk}from'./project-model.js?v=inventory-1';
 
 export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,playButton,onWalkAreasChange=()=>{},onInventoryChange=()=>{},onCreateDialogue=null,onDialogueChange=()=>{}}){
   const overlay=document.getElementById('runtimeOverlay');
