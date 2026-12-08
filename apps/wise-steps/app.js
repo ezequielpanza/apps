@@ -9,7 +9,7 @@ const GOOGLE_SCOPE='https://www.googleapis.com/auth/drive.file';
 function getStoredToken(){try{const saved=JSON.parse(localStorage.getItem('wiseStepsAccessToken')||'null');if(saved?.accessToken&&Number(saved.expiresAt)>Date.now()+90000)return saved.accessToken}catch{}localStorage.removeItem('wiseStepsAccessToken');return null}
 function storeAccessToken(response){state.token=response.access_token;const seconds=Number(response.expires_in)||3600;localStorage.setItem('wiseStepsAccessToken',JSON.stringify({accessToken:state.token,expiresAt:Date.now()+seconds*1000}))}
 function clearStoredToken(){localStorage.removeItem('wiseStepsAccessToken')}
-const state={rows:[],headers:[],token:getStoredToken(),fileId:localStorage.getItem('wiseStepsSheetId')||'',fileName:localStorage.getItem('wiseStepsSheetName')||'',tabName:'',pickerReady:false,filterOff:{stage:new Set(),priority:new Set()},viewMode:localStorage.getItem('wiseStepsViewMode')||'comfortable'};
+const state={rows:[],headers:[],token:getStoredToken(),fileId:localStorage.getItem('wiseStepsSheetId')||'',fileName:localStorage.getItem('wiseStepsSheetName')||'',tabName:'',pickerReady:false,filterOff:{stage:new Set(),priority:new Set()},viewMode:localStorage.getItem('wiseStepsViewMode')||'comfortable',sortMode:localStorage.getItem('wiseStepsSortMode')||'manual'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function stageOf(t){if(STAGES.includes(t.Etapa))return t.Etapa;const s=String(t.Estado||'').toLowerCase();if(/listo|completad/.test(s))return'Hecho';if(/curso/.test(s))return'En Progreso';if(/pendiente/.test(s))return'Por Hacer';return'Esperando'}
@@ -31,6 +31,64 @@ function projectFor(task,projects){
   }
   return projects.find(p=>p._projectName===String(task.Proyecto||''))||null;
 }
+let activeInlineMenu=null;
+function closeInlineMenu(){
+  if(!activeInlineMenu)return;
+  document.removeEventListener('pointerdown',activeInlineMenu.outside,true);
+  document.removeEventListener('keydown',activeInlineMenu.keys,true);
+  window.removeEventListener('resize',closeInlineMenu);
+  window.removeEventListener('scroll',closeInlineMenu,true);
+  activeInlineMenu.anchor.setAttribute('aria-expanded','false');
+  activeInlineMenu.menu.remove();activeInlineMenu=null;
+}
+function openInlineMenu(anchor){
+  closeInlineMenu();
+  const task=state.rows.find(row=>String(row.ID)===String(anchor.dataset.id));
+  const field=anchor.dataset.field;
+  if(!task||!['Etapa','Prioridad'].includes(field))return;
+  const options=field==='Etapa'?STAGES:PRIORITIES;
+  const current=field==='Etapa'?stageOf(task):(PRIORITIES.includes(task.Prioridad)?task.Prioridad:'Media');
+  const menu=document.createElement('div');menu.className='chip-menu';menu.setAttribute('role','menu');
+  menu.innerHTML=options.map(value=>{
+    const style=field==='Etapa'?'stage '+stageClass(value):'priority '+priorityClass(value);
+    const checked=value===current;
+    return '<button type="button" class="chip chip-menu-option '+style+'" role="menuitemradio" aria-checked="'+checked+'" data-value="'+esc(value)+'">'+esc(value)+(checked?'<span aria-hidden="true">✓</span>':'')+'</button>';
+  }).join('');
+  document.body.appendChild(menu);
+  const rect=anchor.getBoundingClientRect(),width=field==='Etapa'?168:146;
+  menu.style.width=width+'px';
+  menu.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-width-8))+'px';
+  const height=menu.offsetHeight;let top=rect.bottom+5;
+  if(top+height>window.innerHeight-8)top=rect.top-height-5;
+  menu.style.top=Math.max(8,Math.min(top,window.innerHeight-height-8))+'px';
+  const outside=event=>{if(!menu.contains(event.target)&&!anchor.contains(event.target))closeInlineMenu()};
+  const keys=event=>{
+    if(event.key==='Escape'){event.preventDefault();closeInlineMenu();anchor.focus();return}
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+    const items=[...menu.querySelectorAll('[role="menuitemradio"]')],active=items.indexOf(document.activeElement);
+    const next=event.key==='Home'?0:event.key==='End'?items.length-1:(active+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;
+    event.preventDefault();items[next]?.focus();
+  };
+  menu.addEventListener('click',async event=>{
+    const option=event.target.closest('[data-value]');if(!option)return;
+    event.preventDefault();event.stopPropagation();const value=option.dataset.value;closeInlineMenu();
+    if(value===current)return;
+    const updated={...task,[field]:value,Actualizado:new Intl.DateTimeFormat('es-PR').format(new Date())};
+    if(field==='Etapa')updated.Estado=legacyState(value);
+    await write(updated);
+  });
+  menu.addEventListener('keydown',keys);
+  document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',keys,true);
+  window.addEventListener('resize',closeInlineMenu);window.addEventListener('scroll',closeInlineMenu,true);
+  activeInlineMenu={menu,anchor,outside,keys};anchor.setAttribute('aria-expanded','true');
+  menu.querySelector('[aria-checked="true"]')?.focus();
+}
+function sortProjectTasks(tasks){
+  if(state.sortMode==='manual')return tasks;
+  const [field,direction]=state.sortMode.split('-'),order=field==='stage'?STAGES:PRIORITIES;
+  const rank=task=>order.indexOf(field==='stage'?stageOf(task):(PRIORITIES.includes(task.Prioridad)?task.Prioridad:'Media'));
+  return [...tasks].sort((a,b)=>(rank(a)-rank(b))*(direction==='desc'?-1:1));
+}
 function render(){
   const q=$('#search').value.trim().toLowerCase();
   $('#tasks').classList.toggle('view-compact',state.viewMode==='compact');$('#tasks').classList.toggle('view-extended',state.viewMode==='extended');
@@ -46,7 +104,7 @@ function render(){
   });
   if(!groups.size){$('#tasks').innerHTML='<div class="empty">'+(q?'No hay coincidencias':'No hay proyectos para mostrar')+'</div>';return}
   $('#tasks').innerHTML=Array.from(groups.entries()).map(([key,group])=>{
-    const list=group.tasks;
+    const list=sortProjectTasks(group.tasks);
     const heading=group.project
       ?'<button type="button" class="project-name" data-project-id="'+esc(group.project.ID)+'" aria-label="Editar proyecto '+esc(group.name)+'">'+esc(group.name)+'</button>'
       :'<h2>'+esc(group.name)+'</h2>';
@@ -54,13 +112,14 @@ function render(){
       const done=t._stage==='Hecho',priority=PRIORITIES.includes(t.Prioridad)?t.Prioridad:'Media';
       const notes=t.Notas||t['Próximo paso']||'';const next=notes?'<div class="task-next">'+esc(notes)+'</div>':'';
       const date=t['Próximo control / fecha']?'<span class="due">'+esc(t['Próximo control / fecha'])+'</span>':'';
-      return '<article class="task '+(done?'done ':'')+(t.Padre?'child':'')+'" data-id="'+esc(t.ID)+'"><button class="check '+(done?'checked':'')+'" aria-label="'+(done?'Marcar por hacer':'Marcar hecho')+'">'+(done?'✓':'')+'</button><button class="task-main edit" aria-label="Editar '+esc(t._name)+'"><span class="task-title">'+(t.Padre?'<span class="parent-mark">↳</span>':'')+esc(t._name)+'</span>'+next+'</button><div class="task-bottom"><span class="chip stage '+stageClass(t._stage)+'">'+esc(t._stage)+'</span><span class="chip priority '+priorityClass(priority)+'">'+esc(priority)+'</span>'+date+'</div></article>';
+      return '<article class="task '+(done?'done ':'')+(t.Padre?'child':'')+'" data-id="'+esc(t.ID)+'"><button class="check '+(done?'checked':'')+'" aria-label="'+(done?'Marcar por hacer':'Marcar hecho')+'">'+(done?'✓':'')+'</button><button class="task-main edit" aria-label="Editar '+esc(t._name)+'"><span class="task-title">'+(t.Padre?'<span class="parent-mark">↳</span>':'')+esc(t._name)+'</span>'+next+'</button><div class="task-bottom"><button type="button" class="chip stage inline-select '+stageClass(t._stage)+'" data-id="'+esc(t.ID)+'" data-field="Etapa" aria-label="Cambiar etapa de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(t._stage)+'</button><button type="button" class="chip priority inline-select '+priorityClass(priority)+'" data-id="'+esc(t.ID)+'" data-field="Prioridad" aria-label="Cambiar prioridad de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(priority)+'</button>'+date+'</div></article>';
     }).join('');
     return '<section class="project-column"><header class="project-head">'+heading+'<span>'+list.length+'</span></header><div class="project-tasks">'+cards+'</div></section>';
   }).join('');
   document.querySelectorAll('.check').forEach(el=>el.onclick=()=>complete(el.closest('.task').dataset.id));
   document.querySelectorAll('.task-main').forEach(el=>el.onclick=()=>edit(el.closest('.task').dataset.id));
   document.querySelectorAll('.project-name').forEach(el=>el.onclick=()=>editProject(el.dataset.projectId));
+  document.querySelectorAll('.inline-select').forEach(el=>el.onclick=event=>{event.stopPropagation();openInlineMenu(el)});
 }
 function toast(msg){const x=$('#toast');x.textContent=msg;x.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>x.classList.remove('show'),3400)}
 function updateSettings(){
@@ -213,6 +272,7 @@ $('#cancel').onclick=()=>$('#shade').classList.remove('open');
 $('#shade').onclick=e=>{if(e.target.id==='shade')$('#shade').classList.remove('open')};
 $('#search').oninput=render;
 $('#viewMode').value=state.viewMode;$('#viewMode').onchange=e=>{state.viewMode=e.target.value;localStorage.setItem('wiseStepsViewMode',state.viewMode);render()};
+$('#sortMode').value=state.sortMode;$('#sortMode').onchange=e=>{state.sortMode=e.target.value;localStorage.setItem('wiseStepsSortMode',state.sortMode);render()};
 document.querySelectorAll('.filter-chip').forEach(button=>button.onclick=()=>{const group=button.dataset.filterGroup,value=button.dataset.filterValue,off=state.filterOff[group],turnOff=button.getAttribute('aria-pressed')==='true';if(turnOff){off.add(value);button.setAttribute('aria-pressed','false');button.classList.add('off')}else{off.delete(value);button.setAttribute('aria-pressed','true');button.classList.remove('off')}render()});
 $('#settings').onclick=()=>{$('#settingsShade').classList.add('open');updateSettings()};
 $('#settingsCancel').onclick=()=>$('#settingsShade').classList.remove('open');
