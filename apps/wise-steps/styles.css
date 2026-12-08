@@ -121,3 +121,7 @@ html,body{background:#171717;color:#e5e5e5}
 .task.drop-before::before,.task.drop-after::after{content:"";position:absolute;left:6px;right:6px;height:3px;background:#438bc7;border-radius:3px;z-index:2}
 .task.drop-before::before{top:-5px}
 .task.drop-after::after{bottom:-5px}
+
+.project-head{margin-bottom:5px}
+.project-meta{display:flex;gap:5px;align-items:center;margin:0 3px 10px}
+.project-meta .chip{font-size:10px;padding:4px 7px}

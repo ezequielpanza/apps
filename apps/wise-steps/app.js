@@ -13,6 +13,7 @@ const state={rows:[],headers:[],token:getStoredToken(),fileId:localStorage.getIt
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function stageOf(t){if(STAGES.includes(t.Etapa))return t.Etapa;const s=String(t.Estado||'').toLowerCase();if(/listo|completad/.test(s))return'Hecho';if(/curso/.test(s))return'En Progreso';if(/pendiente/.test(s))return'Por Hacer';return'Esperando'}
+function projectStageOf(project){return STAGES.includes(project.Etapa)?project.Etapa:(String(project.Estado||'').trim()?stageOf(project):'Por Hacer')}
 function legacyState(stage){return({'Por Hacer':'Pendiente','Esperando':'En espera','En Progreso':'En curso','Hecho':'Listo'})[stage]||'Pendiente'}
 function stageClass(s){return s.toLowerCase().replaceAll(' ','-')}
 function priorityClass(s){return s==='ASAP'?'asap':String(s||'').toLowerCase()}
@@ -47,7 +48,7 @@ function openInlineMenu(anchor){
   const field=anchor.dataset.field;
   if(!task||!['Etapa','Prioridad'].includes(field))return;
   const options=field==='Etapa'?STAGES:PRIORITIES;
-  const current=field==='Etapa'?stageOf(task):(PRIORITIES.includes(task.Prioridad)?task.Prioridad:'Media');
+  const current=field==='Etapa'?(isProject(task)?projectStageOf(task):stageOf(task)):(PRIORITIES.includes(task.Prioridad)?task.Prioridad:'Media');
   const menu=document.createElement('div');menu.className='chip-menu';menu.setAttribute('role','menu');
   menu.innerHTML=options.map(value=>{
     const style=field==='Etapa'?'stage '+stageClass(value):'priority '+priorityClass(value);
@@ -108,13 +109,14 @@ function render(){
     const heading=group.project
       ?'<button type="button" class="project-name" data-project-id="'+esc(group.project.ID)+'" aria-label="Editar proyecto '+esc(group.name)+'">'+esc(group.name)+'</button>'
       :'<h2>'+esc(group.name)+'</h2>';
+    const projectMeta=group.project?'<div class="project-meta"><button type="button" class="chip stage inline-select '+stageClass(projectStageOf(group.project))+'" data-id="'+esc(group.project.ID)+'" data-field="Etapa" aria-label="Cambiar etapa del proyecto '+esc(group.name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(projectStageOf(group.project))+'</button><button type="button" class="chip priority inline-select '+priorityClass(PRIORITIES.includes(group.project.Prioridad)?group.project.Prioridad:'Media')+'" data-id="'+esc(group.project.ID)+'" data-field="Prioridad" aria-label="Cambiar prioridad del proyecto '+esc(group.name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(PRIORITIES.includes(group.project.Prioridad)?group.project.Prioridad:'Media')+'</button></div>':'';
     const cards=list.map(t=>{
       const done=t._stage==='Hecho',priority=PRIORITIES.includes(t.Prioridad)?t.Prioridad:'Media';
       const notes=t.Notas||t['Próximo paso']||'';const next=notes?'<div class="task-next">'+esc(notes)+'</div>':'';
       const date=t['Próximo control / fecha']?'<span class="due">'+esc(t['Próximo control / fecha'])+'</span>':'';
       return '<article class="task '+(done?'done ':'')+(t.Padre?'child':'')+'" data-id="'+esc(t.ID)+'"><button class="check '+(done?'checked':'')+'" aria-label="'+(done?'Marcar por hacer':'Marcar hecho')+'">'+(done?'✓':'')+'</button><button class="task-main edit" draggable="true" aria-label="Editar o mover '+esc(t._name)+'"><span class="task-title">'+(t.Padre?'<span class="parent-mark">↳</span>':'')+esc(t._name)+'</span>'+next+'</button><div class="task-bottom"><button type="button" class="chip stage inline-select '+stageClass(t._stage)+'" data-id="'+esc(t.ID)+'" data-field="Etapa" aria-label="Cambiar etapa de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(t._stage)+'</button><button type="button" class="chip priority inline-select '+priorityClass(priority)+'" data-id="'+esc(t.ID)+'" data-field="Prioridad" aria-label="Cambiar prioridad de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(priority)+'</button>'+date+'</div></article>';
     }).join('');
-    return '<section class="project-column"'+(group.project?' data-project-id="'+esc(group.project.ID)+'"':'')+'><header class="project-head">'+heading+'<div class="project-tools"><span>'+list.length+'</span>'+(group.project?'<button type="button" class="project-add" data-project-id="'+esc(group.project.ID)+'" aria-label="Agregar tarea a '+esc(group.name)+'">＋</button>':'')+'</div></header><div class="project-tasks">'+cards+'</div></section>';
+    return '<section class="project-column"'+(group.project?' data-project-id="'+esc(group.project.ID)+'"':'')+'><header class="project-head">'+heading+'<div class="project-tools"><span>'+list.length+'</span>'+(group.project?'<button type="button" class="project-add" data-project-id="'+esc(group.project.ID)+'" aria-label="Agregar tarea a '+esc(group.name)+'">＋</button>':'')+'</div></header>'+projectMeta+'<div class="project-tasks">'+cards+'</div></section>';
   }).join('');
   document.querySelectorAll('.check').forEach(el=>el.onclick=()=>complete(el.closest('.task').dataset.id));
   document.querySelectorAll('.task-main').forEach(el=>{
@@ -328,7 +330,8 @@ function showTaskFields(show){
 }
 function updateConversionMode(){
   const converting=state.formMode==='task'&&$('#projectSelect').value==='__convert__';
-  document.querySelectorAll('[data-task-field]').forEach(el=>el.hidden=!['task'].includes(state.formMode)||converting);
+  document.querySelectorAll('[data-task-field]').forEach(el=>el.hidden=state.formMode!=='task'||converting);
+  document.querySelectorAll('[data-project-status-field]').forEach(el=>el.hidden=converting);
   $('#projectSelect').closest('.field').hidden=state.formMode==='project';
   $('#projectSelect').required=state.formMode==='task'&&!converting;
   $('#taskForm').elements.Padre.value=state.formMode==='task'?(converting?'':($('#projectSelect').value||'')):'';
@@ -346,6 +349,7 @@ function openForm(task,projectId=''){
 function openProjectForm(project){
   const form=$('#taskForm');form.reset();state.formMode='project';const f=form.elements;
   f.ID.value=project.ID;f.Nombre.value=project._projectName;f.Notas.value=project.Notas||project['Próximo paso']||'';f.Padre.value='';
+  f.Etapa.value=projectStageOf(project);f.Prioridad.value=PRIORITIES.includes(project.Prioridad)?project.Prioridad:'Media';
   showTaskFields(false);$('#formTitle').textContent='Editar proyecto';updateConversionMode();$('#shade').classList.add('open');
 }
 function editProject(id){const project=projectRecords().find(p=>String(p.ID)===String(id));if(project)openProjectForm(project)}
@@ -371,13 +375,13 @@ $('#taskForm').onsubmit=async e=>{
   const updatedAt=new Intl.DateTimeFormat('es-PR').format(new Date());
   if(state.formMode==='project'){
     const name=values.Nombre.trim();
-    const project={...old,Nombre:name,Notas:values.Notas||'', [LEGACY_TITLE_HEADER]:name,Proyecto:name,Actualizado:updatedAt};
+    const project={...old,Nombre:name,Notas:values.Notas||'',Etapa:values.Etapa||'Por Hacer',Prioridad:values.Prioridad||'Media',Estado:legacyState(values.Etapa||'Por Hacer'),[LEGACY_TITLE_HEADER]:name,Proyecto:name,Padre:'',Actualizado:updatedAt};
     if(await write(project))$('#shade').classList.remove('open');
     return;
   }
   const name=values.Nombre.trim();
   if(values.Proyecto==='__convert__'){
-    const project={...(old||{}),...values,Nombre:name,Notas:values.Notas||'', [LEGACY_TITLE_HEADER]:name,Proyecto:name,Padre:'',Etapa:'',Prioridad:'',Estado:'',Actualizado:updatedAt};
+    const project={...(old||{}),...values,Nombre:name,Notas:values.Notas||'', [LEGACY_TITLE_HEADER]:name,Proyecto:name,Padre:'',Etapa:values.Etapa||'Por Hacer',Prioridad:values.Prioridad||'Media',Estado:legacyState(values.Etapa||'Por Hacer'),Actualizado:updatedAt};
     if(await write(project))$('#shade').classList.remove('open');
     return;
   }
