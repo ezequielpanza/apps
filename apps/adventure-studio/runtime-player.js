@@ -154,7 +154,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   stageWrap.addEventListener('pointerdown',startPan);stageWrap.addEventListener('pointermove',movePan);stageWrap.addEventListener('pointerup',endPan);stageWrap.addEventListener('pointercancel',endPan);
   stageWrap.addEventListener('click',event=>{if(lastDragClick){const recent=performance.now()-lastDragClick.time<100,samePoint=Math.hypot(event.clientX-lastDragClick.x,event.clientY-lastDragClick.y)<8;lastDragClick=null;if(recent&&samePoint)return;}moveToEvent(event);});
   window.addEventListener('resize',resizeRuntime,{passive:true});if(window.visualViewport)window.visualViewport.addEventListener('resize',resizeRuntime,{passive:true});
-  menuButton.addEventListener('click',()=>{if(editMode==='character'){setEditMode(null);status.textContent='Menú Live Edit.';return;}if(editMode==='floor'){cancelWalkAreaEdit(true);return;}if(editMode==='hotspots'){if(hotspotActionsOpen){closeHotspotActions();return;}cancelHotspotEdit(true);return;}toggleMenu();});
+  menuButton.addEventListener('click',()=>{if(editMode==='character'||editMode==='inventory'){setEditMode(null);status.textContent='Menú Live Edit.';return;}if(editMode==='floor'){cancelWalkAreaEdit(true);return;}if(editMode==='hotspots'){if(hotspotActionsOpen){closeHotspotActions();return;}cancelHotspotEdit(true);return;}toggleMenu();});
   resumeButton.addEventListener('click',()=>setMenuOpen(false));
   liveToggle.addEventListener('change',()=>{setLiveMode(liveToggle.checked);if(liveToggle.checked)setMenuOpen(false);});
   closeButton.addEventListener('click',close);
