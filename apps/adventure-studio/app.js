@@ -21,6 +21,7 @@ if(localStorage.getItem(LEGACY_DEMO_KEY)&&!localStorage.getItem('adventureStudio
 let tree=loadTree();
 let resources=loadResources();
 let liveWalkEditsApplied=false;
+let dialogueEditSession=null;
 for(const[gameId,game]of Object.entries(resources.games||{}))for(const[roomId,room]of Object.entries(game.rooms||{})){const key="adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId;try{const points=JSON.parse(localStorage.getItem(key)||"null");if(Array.isArray(points)&&room){room.walkAreas=points;localStorage.removeItem(key);liveWalkEditsApplied=true;}}catch{}}
 if(liveWalkEditsApplied)localStorage.setItem(STORAGE_KEYS.resources,JSON.stringify(resources));
 let selectedId=localStorage.getItem(STORAGE_KEYS.selection)||'games';
@@ -42,7 +43,13 @@ function hideAllEditors(){els.placeholder.hidden=true;els.gameSettingsEditor.hid
 function showInspector(){els.inspectorEmpty.hidden=true;els.inspectorContent.hidden=false;}
 function hideInspectorSections(){els.resourceSection.hidden=true;els.gameSettingsInspectorSection.hidden=true;els.roomPropertiesSection.hidden=true;els.backgroundInspectorSection.hidden=true;els.genericEditorSection.hidden=true;}
 
-function saveDialogueEdits(){save();const active=findNode(tree,activeEditorId),gameId=active?.node?.gameId;if(!gameId)return;const dialogues=resources.games?.[gameId]?.dialogues||{};localStorage.setItem('adventureStudioLiveDialoguesV1:'+gameId,JSON.stringify(dialogues));}
+function markDialogueDirty(){const status=document.getElementById('editorStatus');if(status)status.textContent='Cambios sin guardar';}
+function saveDialogueEdits(){markDialogueDirty();}
+function persistDialogue(gameId){save();const dialogues=resources.games?.[gameId]?.dialogues||{};localStorage.setItem('adventureStudioLiveDialoguesV1:'+gameId,JSON.stringify(dialogues));}
+function dialogueReturnTarget(){const target=dialogueEditSession?.returnTo;return target&&findNode(tree,target)?target:findNode(tree,activeEditorId)?.parent?.id||null;}
+function cancelDialogueEditing(){const session=dialogueEditSession;if(!session)return;const found=findNode(tree,session.id);if(found){const resource=ensureResource(resources,found.node);for(const key of Object.keys(resource))delete resource[key];Object.assign(resource,JSON.parse(JSON.stringify(session.snapshot)));}const target=session.returnTo&&findNode(tree,session.returnTo)?session.returnTo:null;dialogueEditSession=null;activeEditorId=target;selectedId=target||session.id;treeController.render();renderWorkspace();}
+function saveDialogueEditing(){const active=findNode(tree,activeEditorId);if(!active)return;persistDialogue(active.node.gameId);dialogueEditSession={id:active.node.id,snapshot:JSON.parse(JSON.stringify(ensureResource(resources,active.node))),returnTo:dialogueEditSession?.id===active.node.id?dialogueEditSession.returnTo:null};const status=document.getElementById('editorStatus');if(status)status.textContent=`${active.node.label} · Guardado`;}
+function deleteActiveDialogue(){const active=findNode(tree,activeEditorId);if(!active||active.node.itemType!=='dialogue')return;if(!window.confirm('¿Eliminar este diálogo?'))return;const gameId=active.node.gameId,target=dialogueReturnTarget();deleteResourceTree(active.node);dialogueEditSession=null;activeEditorId=target;selectedId=target||null;persistDialogue(gameId);treeController.render();renderWorkspace();}
 
 function renderDialogueEditor(resource){
   const root=document.getElementById('dialogueEditor'),list=document.getElementById('dialogueLineList'),empty=document.getElementById('dialogueEditorEmpty');
@@ -67,6 +74,10 @@ function renderDialogueEditor(resource){
     controls.append(up,down,remove);card.append(number,speakerLabel,textLabel,controls);list.append(card);
   });
   const add=document.getElementById('dialogueAddLine');add.onclick=()=>{resource.steps.push({speaker:'Guybrush',text:''});saveDialogueEdits();renderWorkspace();};
+  document.getElementById('dialogueSaveButton').onclick=saveDialogueEditing;
+  document.getElementById('dialogueCancelButton').onclick=cancelDialogueEditing;
+  document.getElementById('dialogueDeleteButton').onclick=deleteActiveDialogue;
+  document.getElementById('dialogueNewButton').onclick=()=>{saveDialogueEditing();createDialogueResource(findNode(tree,activeEditorId)?.node.gameId);};
 }
 
 async function renderWorkspace(){
@@ -95,10 +106,10 @@ async function renderWorkspace(){
   els.editorIcon.textContent=type.icon;els.editorKind.textContent=type.editor;els.editorTitle.textContent=active.node.label;els.context.innerHTML=`<span class="dot"></span> ${escapeHtml(type.editor)} / ${escapeHtml(active.node.label)}`;
   els.inspectorTitle.textContent=active.node.label;els.inspectorResourceIcon.textContent=type.icon;els.inspectorResourceType.textContent=type.label;els.inspectorResourceState.textContent='Active game resource';els.inspectorResourceId.value=active.node.id;els.inspectorResourceKind.value=active.node.itemType;els.resourceSection.hidden=false;
   if(active.node.itemType==='room'){els.roomEditor.hidden=false;els.roomPropertiesSection.hidden=false;els.editorStatus.textContent=`${resource.backgrounds.length} background${resource.backgrounds.length===1?'':'s'}`;await roomEditor.render(resource);}else if(active.node.itemType==='character'){document.getElementById('characterEditor').hidden=false;characterEditor.render(resource);els.editorStatus.textContent='Stand · Walk · Talk';}else if(active.node.itemType==='dialogue'){document.getElementById('dialogueEditor').hidden=false;renderDialogueEditor(resource);els.editorStatus.textContent=`${Array.isArray(resource.steps)?resource.steps.length:0} intervenciones`;}else{els.placeholder.hidden=false;els.genericEditorSection.hidden=false;els.placeholderIcon.textContent=type.icon;els.placeholderTitle.textContent=type.editor;els.placeholderText.textContent=`${type.editor} is ready for its specialized tools.`;els.editorStatus.textContent='Editor shell';}
-  save();
+  if(active.node.itemType!=='dialogue')save();
 }
 
-function openEditor(id){const found=findNode(tree,id);if(!found||found.node.kind!=='item'||found.node.itemType==='game')return;ensureResource(resources,found.node);activeEditorId=id;selectedId=id;save();treeController.render();renderWorkspace();}
+function openEditor(id){const found=findNode(tree,id);if(!found||found.node.kind!=='item'||found.node.itemType==='game')return;ensureResource(resources,found.node);if(found.node.itemType==='dialogue')dialogueEditSession={id,snapshot:JSON.parse(JSON.stringify(ensureResource(resources,found.node))),returnTo:findNode(tree,id)?.parent?.id||null};else dialogueEditSession=null;activeEditorId=id;selectedId=id;save();treeController.render();renderWorkspace();}
 function openGameSectionEditor(id){const found=findNode(tree,id);if(!found||found.node.kind!=='game-section')return;activeEditorId=id;selectedId=id;save();treeController.render();renderWorkspace();}
 function openRoomSectionEditor(id){const found=findNode(tree,id);if(!found||found.node.kind!=='room-section'||found.node.sectionKey==='backgrounds')return;activeEditorId=id;selectedId=id;save();treeController.render();renderWorkspace();}
 function openBackground(sectionId,backgroundId){const found=findNode(tree,sectionId);if(!found||found.node.kind!=='room-section'||found.node.sectionKey!=='backgrounds')return;backgroundEditor.selectBackground(backgroundId);activeEditorId=sectionId;selectedId=`background:${backgroundId}`;save();treeController.render();renderWorkspace();}
@@ -118,7 +129,7 @@ function deleteResourceTree(node){
 function getRoomSectionCount(section){if(section.sectionKey!=='backgrounds')return section.children.length;const room=findNode(tree,section.roomId)?.node;if(!room)return 0;return ensureResource(resources,room).backgrounds.length;}
 function getRoomBackgrounds(section){if(section.sectionKey!=='backgrounds')return[];const room=findNode(tree,section.roomId)?.node;if(!room)return[];return ensureResource(resources,room).backgrounds;}
 function createResource(node){ensureResource(resources,node);}
-function createDialogueResource(gameId){const gameNode=findNode(tree,gameId)?.node,section=gameNode?.children?.find(node=>node.kind==='game-section'&&node.sectionKey==='dialogues');if(!section)return null;const names=new Set();const collect=nodes=>{for(const node of nodes||[]){if(node.itemType==='dialogue'&&node.gameId===gameId)names.add(String(node.label||'').toLowerCase());if(Array.isArray(node.children))collect(node.children);}};collect([gameNode]);let number=1;while(names.has(('Diálogo '+number).toLowerCase()))number++;const label='Diálogo '+number,id='dialogue-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),item={id,kind:'item',label,rootId:'games',gameId,sectionKey:'dialogues',itemType:'dialogue'};section.children??=[];section.children.push(item);section.open=true;const resource=ensureResource(resources,item);resource.name=label;resource.steps=Array.isArray(resource.steps)?resource.steps:[];save();treeController.render();return item;}
+function createDialogueResource(gameId){const gameNode=findNode(tree,gameId)?.node,section=gameNode?.children?.find(node=>node.kind==='game-section'&&node.sectionKey==='dialogues');if(!section)return null;const names=new Set();const collect=nodes=>{for(const node of nodes||[]){if(node.itemType==='dialogue'&&node.gameId===gameId)names.add(String(node.label||'').toLowerCase());if(Array.isArray(node.children))collect(node.children);}};collect([gameNode]);let number=1;while(names.has(('Diálogo '+number).toLowerCase()))number++;const label='Diálogo '+number,id='dialogue-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),item={id,kind:'item',label,rootId:'games',gameId,sectionKey:'dialogues',itemType:'dialogue'};section.children??=[];section.children.push(item);section.open=true;const resource=ensureResource(resources,item);resource.name=label;resource.steps=Array.isArray(resource.steps)?resource.steps:[];const previous=activeEditorId;save();activeEditorId=id;selectedId=id;dialogueEditSession={id,snapshot:JSON.parse(JSON.stringify(resource)),returnTo:previous};treeController.render();renderWorkspace();return item;}
 
 const treeController=createProjectTreeController({treeElement:els.tree,menuElement:els.menu,getTree:()=>tree,getSelectedId:()=>selectedId,setSelectedId:id=>{selectedId=id;},save:()=>{save();renderWorkspace();},openEditor,openGameSectionEditor,openRoomSectionEditor,onCreateResource:createResource,onDeleteResource:deleteResourceTree,getRoomSectionCount,getRoomBackgrounds,onOpenBackground:openBackground});
 
