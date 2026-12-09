@@ -442,7 +442,12 @@ $('#shade').onclick=e=>{if(e.target.id==='shade')$('#shade').classList.remove('o
 $('#search').oninput=render;
 $('#viewMode').value=state.viewMode;$('#viewMode').onchange=e=>{state.viewMode=e.target.value;localStorage.setItem('wiseStepsViewMode',state.viewMode);render()};
 $('#sortMode').value=state.sortMode;$('#sortMode').onchange=e=>{state.sortMode=e.target.value;localStorage.setItem('wiseStepsSortMode',state.sortMode);render()};
-document.querySelectorAll('.filter-chip').forEach(button=>button.onclick=()=>{const group=button.dataset.filterGroup,value=button.dataset.filterValue,off=state.filterOff[group],turnOff=button.getAttribute('aria-pressed')==='true';if(turnOff){off.add(value);button.setAttribute('aria-pressed','false');button.classList.add('off')}else{off.delete(value);button.setAttribute('aria-pressed','true');button.classList.remove('off')}render()});
+function updateFilterToggle(){const count=state.filterOff.stage.size+state.filterOff.priority.size;const badge=$('#filterCount'),button=$('#filterToggle');badge.textContent=count?String(count):'';badge.hidden=!count;button.classList.toggle('has-filter',count>0);button.setAttribute('aria-label',count?'Filtros, '+count+' opciones desactivadas':'Filtros')}
+function closeFilterPanel(){const panel=$('#filterPanel'),button=$('#filterToggle');panel.hidden=true;button.setAttribute('aria-expanded','false')}
+$('#filterToggle').onclick=()=>{const panel=$('#filterPanel'),button=$('#filterToggle'),open=panel.hidden;panel.hidden=!open;button.setAttribute('aria-expanded',String(open))};
+document.addEventListener('pointerdown',event=>{const control=document.querySelector('.filter-control');if(control&&!control.contains(event.target))closeFilterPanel()},true);
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('#filterPanel').hidden){closeFilterPanel();$('#filterToggle').focus()}});
+document.querySelectorAll('.filter-chip').forEach(button=>button.onclick=()=>{const group=button.dataset.filterGroup,value=button.dataset.filterValue,off=state.filterOff[group],turnOff=button.getAttribute('aria-pressed')==='true';if(turnOff){off.add(value);button.setAttribute('aria-pressed','false');button.classList.add('off')}else{off.delete(value);button.setAttribute('aria-pressed','true');button.classList.remove('off')}updateFilterToggle();render()});
 $('#settings').onclick=()=>{$('#settingsShade').classList.add('open');updateSettings()};
 $('#settingsCancel').onclick=()=>$('#settingsShade').classList.remove('open');
 $('#settingsShade').onclick=e=>{if(e.target.id==='settingsShade')$('#settingsShade').classList.remove('open')};
@@ -507,4 +512,4 @@ async function restoreGoogleSession(){
   updateSettings();
   await load();
 }
-updateSettings();restoreGoogleSession();
+updateSettings();updateFilterToggle();restoreGoogleSession();

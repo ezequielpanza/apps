@@ -30,7 +30,12 @@
     </select>
     <button class="add" id="addTask"><span>＋</span><span class="add-label">Proyecto</span></button>
   </section>
-  <section class="filter-panel" aria-label="Filtros de tareas">
+    <div class="filter-control">
+      <button type="button" class="filter-toggle" id="filterToggle" aria-controls="filterPanel" aria-expanded="false">
+        <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.3 7.2v5.3l-3.4 1.8v-7.1L4 5z"/></svg>
+        <span>Filtros</span><span class="filter-count" id="filterCount" hidden></span>
+      </button>
+  <section class="filter-panel" id="filterPanel" aria-label="Filtros de tareas" hidden>
     <div class="filter-row"><span class="filter-label">Etapa</span><div class="filter-options">
       <button type="button" class="filter-chip stage por-hacer" data-filter-group="stage" data-filter-value="Por Hacer" aria-pressed="true">Por Hacer</button>
       <button type="button" class="filter-chip stage esperando" data-filter-group="stage" data-filter-value="Esperando" aria-pressed="true">Esperando</button>
@@ -45,6 +50,7 @@
       <button type="button" class="filter-chip priority asap" data-filter-group="priority" data-filter-value="ASAP" aria-pressed="true">ASAP</button>
     </div></div>
   </section>
+</div>
   <section class="board-wrap" aria-label="Tareas por proyecto"><div class="board" id="tasks"></div></section>
 </main>
 <div class="shade" id="shade">
