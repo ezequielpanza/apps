@@ -211,7 +211,6 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   dialogueSelect.addEventListener('change',()=>{const id=dialogueSelect.value;if(dialogueEditingId)cancelDialogueEdit();if(id==='__new_dialogue__')createDialogueItem();else if(id)showDialogueEditor(id);});
   document.getElementById('runtimeDialogueAddLine').addEventListener('click',()=>{if(!dialogueEditDraft)return;dialogueEditDraft.steps=Array.isArray(dialogueEditDraft.steps)?dialogueEditDraft.steps:[];dialogueEditDraft.steps.push({speaker:context.character?.name||'Guybrush',text:''});renderDialogueLines();});
   document.getElementById('runtimeDialogueSave').addEventListener('click',saveDialogueEdit);
-  document.getElementById('runtimeDialogueCancel').addEventListener('click',cancelDialogueEdit);
   document.getElementById('runtimeDialogueDelete').addEventListener('click',()=>{const id=dialogueSelect.value;if(id&&window.confirm('¿Eliminar este diálogo?'))deleteDialogueById(id);});
   document.getElementById('runtimeDialogueCreate').addEventListener('click',()=>{if(dialogueEditingId)cancelDialogueEdit();createDialogueItem();});
   return{open,close,updateAvailability};
