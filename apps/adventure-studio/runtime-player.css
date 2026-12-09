@@ -65,3 +65,9 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-dialogue-line{min-width:0;overflow:hidden}.runtime-dialogue-line-controls{align-self:start;justify-self:start;position:static;margin:0;max-width:100%;box-sizing:border-box}.runtime-dialogue-line-controls .runtime-dialogue-move{flex:0 0 26px;width:26px;min-width:26px;height:24px;padding:0}
 
 .runtime-hotspot-scene-target[hidden]{display:none!important}
+
+/* Keep only the Escena editor controls and the Volver button while editing a scene. */
+.runtime-overlay.live-scene-editing .runtime-actions>:not(.runtime-scene-editor){display:none!important}
+.runtime-scene-scale{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.runtime-scene-scale select{width:100%;min-height:42px;border:1px solid #5d6470;border-radius:8px;padding:8px 10px;background:#20242d;color:#f1e9d2;font:inherit}
+.runtime-scene-save{width:100%;margin-top:8px}
