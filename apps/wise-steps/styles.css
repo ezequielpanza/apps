@@ -183,3 +183,14 @@ html,body{background:#171717;color:#e5e5e5}
   .board.view-compact .task-title{font-size:12px}
   .board.view-compact .task-bottom .chip{font-size:8px;padding:3px 4px}
 }
+
+/* Bitácora por tarea, guardada dentro de la celda Notas. */
+.task-log-field{gap:8px}
+.task-log{display:grid;gap:8px;max-height:230px;overflow:auto;padding:2px}
+.log-entry{padding:9px 11px;background:#252525;border:1px solid #3a3a3a;border-radius:8px}
+.log-entry time{display:block;margin-bottom:5px;color:#9eb6c6;font-size:11px;font-weight:700}
+.log-entry div{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.4;color:#e5e5e5}
+.log-empty{padding:11px;color:#999;background:#202020;border:1px dashed #414141;border-radius:8px;font-size:13px}
+.task-log-field textarea{min-height:64px}
+.log-add{align-self:flex-end}
+@media(max-width:650px){.task-log{max-height:190px}.log-entry{padding:8px}.log-entry div{font-size:12px}}
