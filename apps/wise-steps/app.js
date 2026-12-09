@@ -9,7 +9,13 @@ const GOOGLE_SCOPE='https://www.googleapis.com/auth/drive.file';
 function getStoredToken(){try{const saved=JSON.parse(localStorage.getItem('wiseStepsAccessToken')||'null');if(saved?.accessToken&&Number(saved.expiresAt)>Date.now()+90000)return saved.accessToken}catch{}localStorage.removeItem('wiseStepsAccessToken');return null}
 function storeAccessToken(response){state.token=response.access_token;const seconds=Number(response.expires_in)||3600;localStorage.setItem('wiseStepsAccessToken',JSON.stringify({accessToken:state.token,expiresAt:Date.now()+seconds*1000}))}
 function clearStoredToken(){localStorage.removeItem('wiseStepsAccessToken')}
-const state={rows:[],headers:[],token:getStoredToken(),fileId:localStorage.getItem('wiseStepsSheetId')||'',fileName:localStorage.getItem('wiseStepsSheetName')||'',tabName:'',pickerReady:false,filterOff:{stage:new Set(),priority:new Set()},viewMode:localStorage.getItem('wiseStepsViewMode')||'comfortable',sortMode:localStorage.getItem('wiseStepsSortMode')||'manual'};
+function getStoredFilters(){
+  try{
+    const saved=JSON.parse(localStorage.getItem('wiseStepsFilters')||'{}');
+    return{stage:new Set(Array.isArray(saved.stage)?saved.stage:[]),priority:new Set(Array.isArray(saved.priority)?saved.priority:[])};
+  }catch{return{stage:new Set(),priority:new Set()}}
+}
+const state={rows:[],headers:[],token:getStoredToken(),fileId:localStorage.getItem('wiseStepsSheetId')||'',fileName:localStorage.getItem('wiseStepsSheetName')||'',tabName:'',pickerReady:false,filterOff:getStoredFilters(),viewMode:localStorage.getItem('wiseStepsViewMode')||'comfortable',sortMode:localStorage.getItem('wiseStepsSortMode')||'manual'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function storedStageOf(t){if(STAGES.includes(t.Etapa))return t.Etapa;const s=String(t.Estado||'').toLowerCase();if(/listo|completad/.test(s))return'Hecho';if(/curso/.test(s))return'En Progreso';if(/pendiente/.test(s))return'Por Hacer';return'Esperando'}
@@ -449,11 +455,12 @@ $('#search').oninput=render;
 $('#viewMode').value=state.viewMode;$('#viewMode').onchange=e=>{state.viewMode=e.target.value;localStorage.setItem('wiseStepsViewMode',state.viewMode);render()};
 $('#sortMode').value=state.sortMode;$('#sortMode').onchange=e=>{state.sortMode=e.target.value;localStorage.setItem('wiseStepsSortMode',state.sortMode);render()};
 function updateFilterToggle(){const count=state.filterOff.stage.size+state.filterOff.priority.size;const badge=$('#filterCount'),button=$('#filterToggle');badge.textContent=count?String(count):'';badge.hidden=!count;button.classList.toggle('has-filter',count>0);button.setAttribute('aria-label',count?'Filtros, '+count+' opciones desactivadas':'Filtros')}
+function restoreFilterButtons(){document.querySelectorAll('.filter-chip').forEach(button=>{const off=state.filterOff[button.dataset.filterGroup].has(button.dataset.filterValue);button.setAttribute('aria-pressed',String(!off));button.classList.toggle('off',off)});updateFilterToggle()}
 function closeFilterPanel(){const panel=$('#filterPanel'),button=$('#filterToggle');panel.hidden=true;button.setAttribute('aria-expanded','false')}
 $('#filterToggle').onclick=()=>{const panel=$('#filterPanel'),button=$('#filterToggle'),open=panel.hidden;panel.hidden=!open;button.setAttribute('aria-expanded',String(open))};
 document.addEventListener('pointerdown',event=>{const control=document.querySelector('.filter-control');if(control&&!control.contains(event.target))closeFilterPanel()},true);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('#filterPanel').hidden){closeFilterPanel();$('#filterToggle').focus()}});
-document.querySelectorAll('.filter-chip').forEach(button=>button.onclick=()=>{const group=button.dataset.filterGroup,value=button.dataset.filterValue,off=state.filterOff[group],turnOff=button.getAttribute('aria-pressed')==='true';if(turnOff){off.add(value);button.setAttribute('aria-pressed','false');button.classList.add('off')}else{off.delete(value);button.setAttribute('aria-pressed','true');button.classList.remove('off')}updateFilterToggle();render()});
+document.querySelectorAll('.filter-chip').forEach(button=>button.onclick=()=>{const group=button.dataset.filterGroup,value=button.dataset.filterValue,off=state.filterOff[group],turnOff=button.getAttribute('aria-pressed')==='true';if(turnOff){off.add(value);button.setAttribute('aria-pressed','false');button.classList.add('off')}else{off.delete(value);button.setAttribute('aria-pressed','true');button.classList.remove('off')}localStorage.setItem('wiseStepsFilters',JSON.stringify({stage:[...state.filterOff.stage],priority:[...state.filterOff.priority]}));updateFilterToggle();render()});
 $('#settings').onclick=()=>{$('#settingsShade').classList.add('open');updateSettings()};
 $('#settingsCancel').onclick=()=>$('#settingsShade').classList.remove('open');
 $('#settingsShade').onclick=e=>{if(e.target.id==='settingsShade')$('#settingsShade').classList.remove('open')};
@@ -523,4 +530,4 @@ async function restoreGoogleSession(){
   }
   await load();
 }
-updateSettings();updateFilterToggle();restoreGoogleSession();
+updateSettings();restoreFilterButtons();restoreGoogleSession();
