@@ -2,6 +2,7 @@ const STAGES=['Por Hacer','Esperando','En Progreso','Hecho'];
 const PRIORITIES=['Wish','Baja','Media','Alta','ASAP'];
 const REQUIRED_HEADERS=['Nombre','Estado','Notas','Próximo control / fecha','Actualizado','Referencia','ID','Padre','Etapa','Prioridad'];
 const LEGACY_TITLE_HEADER='Tarea o pendiente';
+const TASK_LOG_MARKER='WISE_STEPS_LOG_V1:';
 const GOOGLE_CLIENT_ID='200469392420-a3882fdi4jg1u9iommp5o9e5vv0ts5u2.apps.googleusercontent.com';
 const PICKER_KEY='AIzaSyBscT_6Xrjjn0SOUvc1NLmXOKFbPL09YSs';
 const GOOGLE_PROJECT_NUMBER='200469392420';
@@ -27,6 +28,16 @@ function legacyState(stage){return({'Por Hacer':'Pendiente','Esperando':'En espe
 function stageClass(s){return s.toLowerCase().replaceAll(' ','-')}
 function priorityClass(s){return s==='ASAP'?'asap':String(s||'').toLowerCase()}
 function taskName(t){return String(t.Nombre||t[LEGACY_TITLE_HEADER]||'').trim()}
+function readTaskLog(raw){
+ const value=String(raw??'');
+ if(value.startsWith(TASK_LOG_MARKER)){try{const data=JSON.parse(value.slice(TASK_LOG_MARKER.length));if(data?.version===1&&Array.isArray(data.entries))return data.entries.filter(entry=>entry&&typeof entry.text==='string').map(entry=>({at:typeof entry.at==='string'?entry.at:'',text:entry.text}))}catch{}}
+ return value?[{at:'',text:value}]:[];
+}
+function encodeTaskLog(entries){return TASK_LOG_MARKER+JSON.stringify({version:1,entries})}
+function taskLogText(raw){return readTaskLog(raw).map(entry=>entry.text).join('\n')}
+function taskLogPreview(raw){const entries=readTaskLog(raw).sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));return entries[0]?.text||''}
+function renderTaskLog(raw){const entries=readTaskLog(raw).sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));$('#taskLogEntries').innerHTML=entries.length?entries.map(entry=>{const date=entry.at?new Intl.DateTimeFormat('es-PR',{dateStyle:'medium',timeStyle:'short'}).format(new Date(entry.at)):'Nota anterior · fecha desconocida';return '<article class="log-entry"><time>'+esc(date)+'</time><div>'+esc(entry.text).replace(/\n/g,'<br>')+'</div></article>'}).join(''):'<div class="log-empty">Todavía no hay notas en esta bitácora.</div>'}
+
 function isProject(t){
   const id=String(t.ID||''),hasNoParent=!String(t.Padre||'').trim();
   return hasNoParent&&!!id&&!!taskName(t);
@@ -117,7 +128,7 @@ function render(){
   $('#tasks').classList.toggle('view-compact',state.viewMode==='compact');$('#tasks').classList.toggle('view-extended',state.viewMode==='extended');
   const projects=projectRecords();
   const rows=state.rows.filter(t=>!isProject(t)&&taskName(t)).map(t=>({...t,_stage:stageOf(t),_name:taskName(t),_project:projectFor(t,projects)}));
-  const filtered=rows.filter(t=>!state.filterOff.stage.has(t._stage)&&!state.filterOff.priority.has(t.Prioridad||'Media')&&`${t._project?._projectName||t.Proyecto||''} ${t._name} ${t.Notas||t['Próximo paso']||''} ${t.Prioridad||'Media'}`.toLowerCase().includes(q));
+  const filtered=rows.filter(t=>!state.filterOff.stage.has(t._stage)&&!state.filterOff.priority.has(t.Prioridad||'Media')&&`${t._project?._projectName||t.Proyecto||''} ${t._name} ${taskLogText(t.Notas||t['Próximo paso']||'')} ${t.Prioridad||'Media'}`.toLowerCase().includes(q));
   const groups=new Map();
   projects.forEach(project=>groups.set(String(project.ID),{name:project._projectName,project,tasks:[]}));
   filtered.forEach(task=>{
@@ -139,7 +150,7 @@ function render(){
     const projectMeta=group.project?'<div class="project-meta"><button type="button" class="chip stage inline-select '+stageClass(projectStageOf(group.project))+'" data-id="'+esc(group.project.ID)+'" data-field="Etapa" aria-label="Cambiar etapa del proyecto '+esc(group.name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(projectStageOf(group.project))+'</button><button type="button" class="chip priority inline-select '+priorityClass(PRIORITIES.includes(group.project.Prioridad)?group.project.Prioridad:'Media')+'" data-id="'+esc(group.project.ID)+'" data-field="Prioridad" aria-label="Cambiar prioridad del proyecto '+esc(group.name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(PRIORITIES.includes(group.project.Prioridad)?group.project.Prioridad:'Media')+'</button></div>':'';
     const cards=list.map(t=>{
       const done=t._stage==='Hecho',priority=PRIORITIES.includes(t.Prioridad)?t.Prioridad:'Media';
-      const notes=t.Notas||t['Próximo paso']||'';const next=notes?'<div class="task-next">'+esc(notes)+'</div>':'';
+      const notes=taskLogPreview(t.Notas||t['Próximo paso']||'');const next=notes?'<div class="task-next">'+esc(notes).replace(/\n/g,'<br>')+'</div>':'';
       const date=t['Próximo control / fecha']?'<span class="due">'+esc(t['Próximo control / fecha'])+'</span>':'';
       return '<article class="task '+(done?'done ':'')+(t.Padre?'child ':'')+'depth-'+taskDepth(t)+'" data-id="'+esc(t.ID)+'"><button class="check '+(done?'checked':'')+'" aria-label="'+(done?'Marcar por hacer':'Marcar hecho')+'">'+(done?'✓':'')+'</button><button class="task-main edit" draggable="true" aria-label="Editar o mover '+esc(t._name)+'"><span class="task-title">'+(t.Padre?'<span class="parent-mark">↳</span>':'')+esc(t._name)+'</span>'+next+'</button><div class="task-bottom"><button type="button" class="chip stage inline-select '+stageClass(t._stage)+'" data-id="'+esc(t.ID)+'" data-field="Etapa" aria-label="Cambiar etapa de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(t._stage)+'</button><button type="button" class="chip priority inline-select '+priorityClass(priority)+'" data-id="'+esc(t.ID)+'" data-field="Prioridad" aria-label="Cambiar prioridad de '+esc(t._name)+'" aria-haspopup="menu" aria-expanded="false">'+esc(priority)+'</button>'+date+'</div></article>';
     }).join('');
@@ -419,11 +430,13 @@ function showTaskFields(show){
   document.querySelectorAll('[data-task-field]').forEach(el=>el.hidden=!show);
   $('#projectSelect').closest('.field').hidden=!show;
   $('#projectSelect').required=show;
+  $('#projectNotesField').hidden=show;
 }
 function updateConversionMode(){
   const converting=state.formMode==='task'&&$('#projectSelect').value==='__convert__';
   document.querySelectorAll('[data-task-field]').forEach(el=>el.hidden=state.formMode!=='task'||converting);
   document.querySelectorAll('[data-project-status-field]').forEach(el=>el.hidden=converting);
+  $('#projectNotesField').hidden=state.formMode!=='project';
   $('#projectSelect').closest('.field').hidden=state.formMode==='project';
   $('#projectSelect').required=state.formMode==='task'&&!converting;
   $('#taskForm').elements.Padre.value=state.formMode==='task'?(converting?'':($('#projectSelect').value||'')):'';
@@ -433,7 +446,7 @@ function openForm(task,projectId=''){
   const form=$('#taskForm');form.reset();state.formMode='task';const f=form.elements,projects=projectRecords();
   f.ID.value=task?.ID||'';f.Nombre.value=task?taskName(task):'';
   const selected=task?projectFor(task,projects):(projects.find(p=>String(p.ID)===String(projectId))||null);fillProjectOptions(selected?.ID||'');
-  f.Notas.value=task?.Notas||task?.['Próximo paso']||'';f['Próximo control / fecha'].value=task?.['Próximo control / fecha']||'';
+  f.Notas.value=task?.Notas||task?.['Próximo paso']||'';$('#taskLogDraft').value='';renderTaskLog(f.Notas.value);$('#addLogEntry').disabled=!task?.ID;$('#projectNotes').value='';f['Próximo control / fecha'].value=task?.['Próximo control / fecha']||'';
   f.Padre.value=selected?.ID||'';
   f.Etapa.disabled=false;f.Etapa.value=task?stageOf(task):'Por Hacer';const automatic=!!task&&hasTaskChildren(task);f.Etapa.disabled=automatic;$('#autoStageNote').hidden=!automatic;f.Prioridad.value=task?.Prioridad||'Media';
   showTaskFields(true);$('#formTitle').textContent=task?'Editar tarea':'Nueva tarea';updateConversionMode();$('#shade').classList.add('open');
@@ -441,7 +454,7 @@ function openForm(task,projectId=''){
 function openProjectForm(project=null){
   const form=$('#taskForm');form.reset();state.formMode='project';const f=form.elements;
   f.Etapa.disabled=false;$('#autoStageNote').hidden=true;f.ID.value=project?.ID||'';f.Nombre.value=project?project._projectName:'';f.Notas.value=project?.Notas||project?.['Próximo paso']||'';f.Padre.value='';
-  f.Etapa.value=project?projectStageOf(project):'Por Hacer';f.Prioridad.value=PRIORITIES.includes(project?.Prioridad)?project.Prioridad:'Media';
+  f.Etapa.value=project?projectStageOf(project):'Por Hacer';f.Prioridad.value=PRIORITIES.includes(project?.Prioridad)?project.Prioridad:'Media';$('#projectNotes').value=f.Notas.value;renderTaskLog('');
   showTaskFields(false);$('#formTitle').textContent=project?'Editar proyecto':'Nuevo proyecto';updateConversionMode();$('#shade').classList.add('open');
 }
 function editProject(id){const project=projectRecords().find(p=>String(p.ID)===String(id));if(project)openProjectForm(project)}
@@ -449,6 +462,22 @@ function edit(id){const t=state.rows.find(x=>String(x.ID)===String(id));if(t)ope
 async function complete(id){const t=state.rows.find(x=>String(x.ID)===String(id));if(!t)return;if(hasTaskChildren(t)){toast('La etapa se calcula automáticamente a partir de sus subtareas');return}const updated={...t,Etapa:stageOf(t)==='Hecho'?'Por Hacer':'Hecho'};updated.Estado=legacyState(updated.Etapa);updated.Actualizado=new Intl.DateTimeFormat('es-PR').format(new Date());await write(updated)}
 $('#addTask').onclick=()=>openProjectForm();
 $('#projectSelect').addEventListener('change',updateConversionMode);
+$('#addLogEntry').onclick=async()=>{
+ const text=$('#taskLogDraft').value;
+ if(!text.trim()){toast('Escribí una nota antes de agregarla');return}
+ const id=$('#taskForm').elements.ID.value,task=state.rows.find(row=>String(row.ID)===String(id));
+ if(!task){toast('Guardá la tarea antes de agregar notas');return}
+ const raw=task.Notas||task['Próximo paso']||'',entries=readTaskLog(raw);entries.push({at:new Date().toISOString(),text});
+ const notesCol=state.headers.indexOf('Notas')+1;
+ if(!notesCol||!task._rowNumber){toast('No encuentro la celda Notas de esta tarea');return}
+ $('#addLogEntry').disabled=true;
+ try{
+  const range=quoteTab(state.tabName)+'!'+colName(notesCol)+task._rowNumber;
+  await googleFetch(valuesUrl(state.fileId,range)+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({majorDimension:'ROWS',values:[[encodeTaskLog(entries)]]})});
+  await load();const refreshed=state.rows.find(row=>String(row.ID)===String(id)),saved=refreshed?.Notas||'';
+  $('#taskForm').elements.Notas.value=saved;renderTaskLog(saved);$('#taskLogDraft').value='';toast('Nota agregada a la bitácora');
+ }catch(error){toast('No se pudo guardar la nota: '+error.message)}finally{$('#addLogEntry').disabled=false}
+};
 $('#cancel').onclick=()=>$('#shade').classList.remove('open');
 $('#shade').onclick=e=>{if(e.target.id==='shade')$('#shade').classList.remove('open')};
 $('#search').oninput=render;
@@ -473,7 +502,7 @@ $('#taskForm').onsubmit=async e=>{
   const updatedAt=new Intl.DateTimeFormat('es-PR').format(new Date());
   if(state.formMode==='project'){
     const name=values.Nombre.trim();
-    const project={...old,Nombre:name,Notas:values.Notas||'',Etapa:values.Etapa||'Por Hacer',Prioridad:values.Prioridad||'Media',Estado:legacyState(values.Etapa||'Por Hacer'),[LEGACY_TITLE_HEADER]:name,Proyecto:name,Padre:'',Actualizado:updatedAt};
+    const project={...old,Nombre:name,Notas:$('#projectNotes').value,Etapa:values.Etapa||'Por Hacer',Prioridad:values.Prioridad||'Media',Estado:legacyState(values.Etapa||'Por Hacer'),[LEGACY_TITLE_HEADER]:name,Proyecto:name,Padre:'',Actualizado:updatedAt};
     if(await write(project))$('#shade').classList.remove('open');
     return;
   }
