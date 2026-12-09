@@ -1,9 +1,9 @@
 import{STORAGE_KEYS,TYPES,bucketFor,ensureGameResource,ensureResource,findNode,loadResources,loadTree,removeReferencesTo,saveProject}from'./project-model.js?v=scene-2';
 import{createProjectTreeController}from'./project-tree.js?v=scene-1';
 import{createRoomEditor}from'./room-editor.js?v=scene-4';
-import{createRuntimePlayer}from'./runtime-player.js?v=live-edit-31';
+import{createRuntimePlayer}from'./runtime-player.js?v=live-edit-32';
 import{createBackgroundEditor}from'./background-editor.js';
-import{createCharacterEditor}from'./character-editor.js';
+import{createPersonajeEditor}from'./character-editor.js';
 import{createGameSettingsEditor}from'./game-settings-editor.js';
 import{roomBackgroundStore}from'./asset-store.js';
 import{getCurrentProjectName}from'./bundled-project.js';
@@ -36,7 +36,7 @@ const getActiveGameResource=()=>{const node=getActiveNode();return node?.gameId?
 const roomEditor=createRoomEditor({els,getTree:()=>tree,getActiveNode,getActiveGameResource,getResources:()=>resources,save,renderWorkspace:()=>renderWorkspace(),assets:roomBackgroundStore,onCreateDialogue:createDialogueResource});
 const backgroundEditor=createBackgroundEditor({els,getTree:()=>tree,getActiveSection:()=>{const node=getActiveNode();return node?.kind==='room-section'?node:null;},getResources:()=>resources,save,assets:roomBackgroundStore,renderWorkspace:()=>renderWorkspace(),renderTree:()=>treeController.render()});
 const gameSettingsEditor=createGameSettingsEditor({els,getGameResource:getActiveGameResource,save,renderWorkspace:()=>renderWorkspace()});
-const characterEditor=createCharacterEditor({root:document.getElementById('characterEditor'),getActiveNode,getResource:()=>{const node=getActiveNode();return node?.kind==='item'&&node.itemType==='character'?ensureResource(resources,node):null;},save});
+const characterEditor=createPersonajeEditor({root:document.getElementById('characterEditor'),getActiveNode,getResource:()=>{const node=getActiveNode();return node?.kind==='item'&&node.itemType==='character'?ensureResource(resources,node):null;},save});
 
 function hideAllEditors(){els.placeholder.hidden=true;els.gameSettingsEditor.hidden=true;els.roomEditor.hidden=true;els.backgroundEditor.hidden=true;document.getElementById('characterEditor').hidden=true;}
 function showInspector(){els.inspectorEmpty.hidden=true;els.inspectorContent.hidden=false;}
@@ -95,7 +95,7 @@ function createDialogueResource(gameId){const gameNode=findNode(tree,gameId)?.no
 
 const treeController=createProjectTreeController({treeElement:els.tree,menuElement:els.menu,getTree:()=>tree,getSelectedId:()=>selectedId,setSelectedId:id=>{selectedId=id;},save:()=>{save();renderWorkspace();},openEditor,openGameSectionEditor,openRoomSectionEditor,onCreateResource:createResource,onDeleteResource:deleteResourceTree,getRoomSectionCount,getRoomBackgrounds,onOpenBackground:openBackground});
 
-const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId})=>{save();localStorage.removeItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId);localStorage.removeItem("adventureStudioLiveActionZonesV1:"+gameId+":"+roomId);},onInventoryChange:({gameId})=>{save();treeController.render();},onCreateDialogue:createDialogueResource,onDialogueChange:()=>{save();treeController.render();}});
+const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId})=>{save();localStorage.removeItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId);localStorage.removeItem("adventureStudioLiveActionZonesV1:"+gameId+":"+roomId);},onInventarioChange:({gameId})=>{save();treeController.render();},onCreateDialogue:createDialogueResource,onDialogueChange:()=>{save();treeController.render();}});
 document.getElementById('playButton').addEventListener('click',()=>runtimePlayer.open());
 const panelLimits={project:{min:170,max:420,key:STORAGE_KEYS.projectWidth,css:'--project-width'},inspector:{min:220,max:480,key:STORAGE_KEYS.inspectorWidth,css:'--inspector-width'}};
 function clamp(value,min,max){return Math.min(Math.max(value,min),max);}
