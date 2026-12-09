@@ -42,6 +42,8 @@ function hideAllEditors(){els.placeholder.hidden=true;els.gameSettingsEditor.hid
 function showInspector(){els.inspectorEmpty.hidden=true;els.inspectorContent.hidden=false;}
 function hideInspectorSections(){els.resourceSection.hidden=true;els.gameSettingsInspectorSection.hidden=true;els.roomPropertiesSection.hidden=true;els.backgroundInspectorSection.hidden=true;els.genericEditorSection.hidden=true;}
 
+function saveDialogueEdits(){save();const active=findNode(tree,activeEditorId),gameId=active?.node?.gameId;if(!gameId)return;const dialogues=resources.games?.[gameId]?.dialogues||{};localStorage.setItem('adventureStudioLiveDialoguesV1:'+gameId,JSON.stringify(dialogues));}
+
 function renderDialogueEditor(resource){
   const root=document.getElementById('dialogueEditor'),list=document.getElementById('dialogueLineList'),empty=document.getElementById('dialogueEditorEmpty');
   if(!root||!list||!empty)return;
@@ -58,13 +60,13 @@ function renderDialogueEditor(resource){
     const up=document.createElement('button');up.type='button';up.className='dialogue-line-move';up.textContent='↑';up.title='Mover arriba';up.disabled=index===0;
     const down=document.createElement('button');down.type='button';down.className='dialogue-line-move';down.textContent='↓';down.title='Mover abajo';down.disabled=index===resource.steps.length-1;
     const remove=document.createElement('button');remove.type='button';remove.className='dialogue-line-remove';remove.textContent='Eliminar';
-    speaker.addEventListener('input',()=>{line.speaker=speaker.value;save();});text.addEventListener('input',()=>{line.text=text.value;save();});
-    up.addEventListener('click',()=>{[resource.steps[index-1],resource.steps[index]]=[resource.steps[index],resource.steps[index-1]];save();renderWorkspace();});
-    down.addEventListener('click',()=>{[resource.steps[index+1],resource.steps[index]]=[resource.steps[index],resource.steps[index+1]];save();renderWorkspace();});
-    remove.addEventListener('click',()=>{resource.steps.splice(index,1);save();renderWorkspace();});
+    speaker.addEventListener('input',()=>{line.speaker=speaker.value;saveDialogueEdits();});text.addEventListener('input',()=>{line.text=text.value;saveDialogueEdits();});
+    up.addEventListener('click',()=>{[resource.steps[index-1],resource.steps[index]]=[resource.steps[index],resource.steps[index-1]];saveDialogueEdits();renderWorkspace();});
+    down.addEventListener('click',()=>{[resource.steps[index+1],resource.steps[index]]=[resource.steps[index],resource.steps[index+1]];saveDialogueEdits();renderWorkspace();});
+    remove.addEventListener('click',()=>{resource.steps.splice(index,1);saveDialogueEdits();renderWorkspace();});
     controls.append(up,down,remove);card.append(number,speakerLabel,textLabel,controls);list.append(card);
   });
-  const add=document.getElementById('dialogueAddLine');add.onclick=()=>{resource.steps.push({speaker:'Guybrush',text:''});save();renderWorkspace();};
+  const add=document.getElementById('dialogueAddLine');add.onclick=()=>{resource.steps.push({speaker:'Guybrush',text:''});saveDialogueEdits();renderWorkspace();};
 }
 
 async function renderWorkspace(){
