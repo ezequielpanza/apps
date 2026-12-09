@@ -96,7 +96,7 @@
 
         <section class="dialogue-editor" id="dialogueEditor" hidden aria-label="Editor de diálogos">
           <header class="dialogue-editor-head"><div><h2>Diálogo</h2><p>Agregá las intervenciones en el orden en que se escucharán.</p></div><div class="dialogue-editor-actions"><button class="dialogue-add-button" id="dialogueNewButton" type="button">＋ Crear diálogo</button><button class="dialogue-add-button" id="dialogueAddLine" type="button">＋ Intervención</button><button class="dialogue-save-button" id="dialogueSaveButton" type="button">Guardar</button><button class="dialogue-cancel-button" id="dialogueCancelButton" type="button">Cancelar</button><button class="dialogue-delete-button" id="dialogueDeleteButton" type="button">Eliminar diálogo</button></div></header>
-          <div class="dialogue-line-list" id="dialogueLineList"></div>
+          <div class="dialogue-library" id="dialogueLibrary" hidden><p class="dialogue-library-intro">Elegí un diálogo para editarlo o creá uno nuevo.</p><div class="dialogue-library-list" id="dialogueLibraryList"></div><button class="dialogue-add-button" id="dialogueLibraryCreate" type="button">＋ Crear diálogo</button></div><div class="dialogue-line-list" id="dialogueLineList"></div>
           <p class="dialogue-editor-empty" id="dialogueEditorEmpty" hidden>Este diálogo todavía no tiene intervenciones.</p>
         </section>
 
@@ -202,6 +202,6 @@
   <input id="projectFileInput" type="file" accept="application/json,.json" hidden />
   <input id="backgroundFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
   <input id="backgroundStateFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
-  <script type="module" src="app.js?v=live-edit-18"></script>
+  <script type="module" src="app.js?v=live-edit-19"></script>
 </body>
 </html>
