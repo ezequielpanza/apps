@@ -247,7 +247,8 @@ async function googleFetch(url,options={},retryAuth=true){
   const data=await response.json().catch(()=>({}));
   if(!response.ok&&response.status===401&&retryAuth){
     state.token=null;clearStoredToken();updateSettings();
-    throw Error('La sesión de Google expiró. Tocá Conectar Google para renovarla.')
+    try{await authorize('none');return await googleFetch(url,options,false)}
+    catch{state.token=null;clearStoredToken();updateSettings();throw Error('Google necesita que vuelvas a conectar la cuenta. Tocá Conectar Google y no hace falta volver a elegir la planilla.')}
   }
   if(!response.ok)throw Error(data.error?.message||('Error de Google ('+response.status+')'));
   return data;
@@ -510,6 +511,10 @@ enableBoardDrag();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 async function restoreGoogleSession(){
   updateSettings();
+  if(state.fileId&&!state.token){
+    $('#connection').textContent='Reconectando con Google…';
+    try{await authorize('none')}catch{}
+  }
   await load();
 }
 updateSettings();updateFilterToggle();restoreGoogleSession();
