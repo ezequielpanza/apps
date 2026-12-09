@@ -57,6 +57,7 @@ function renderDialogueEditor(resource){
   const root=document.getElementById('dialogueEditor'),list=document.getElementById('dialogueLineList'),empty=document.getElementById('dialogueEditorEmpty');
   document.getElementById('dialogueLibrary').hidden=true;
   document.querySelector('.dialogue-editor-head h2').textContent='Diálogo';
+  document.querySelector('.dialogue-editor-head p').textContent='Agregá las intervenciones en el orden en que se escucharán.';
   if(!root||!list||!empty)return;
   resource.steps=Array.isArray(resource.steps)?resource.steps:[];
   list.replaceChildren();empty.hidden=resource.steps.length>0;
