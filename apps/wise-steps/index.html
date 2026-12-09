@@ -63,7 +63,14 @@
       <label class="field"><span>Etapa</span><small id="autoStageNote" class="auto-stage-note" hidden>Automática según las subtareas</small><select name="Etapa"><option>Por Hacer</option><option>Esperando</option><option>En Progreso</option><option>Hecho</option></select></label>
       <label class="field"><span>Prioridad</span><select name="Prioridad"><option>Wish</option><option>Baja</option><option>Media</option><option>Alta</option><option>ASAP</option></select></label>
     </div>
-    <label class="field"><span>Notas</span><textarea name="Notas" rows="3" placeholder="Opcional"></textarea></label>
+    <div class="field task-log-field" data-task-field id="taskLogField">
+      <span>Bitácora</span>
+      <div class="task-log" id="taskLogEntries" aria-live="polite"></div>
+      <textarea id="taskLogDraft" rows="2" placeholder="Escribí una nota para agregarla a la bitácora"></textarea>
+      <button type="button" class="secondary-action log-add" id="addLogEntry">Agregar nota</button>
+    </div>
+    <label class="field" data-project-notes-field id="projectNotesField" hidden><span>Notas</span><textarea id="projectNotes" rows="3" placeholder="Opcional"></textarea></label>
+    <input type="hidden" name="Notas">
     <label class="field" data-task-field><span>Fecha de Vencimiento</span><input name="Próximo control / fecha" placeholder="DD/MM/AAAA"></label>
     <input type="hidden" name="Padre">
 
