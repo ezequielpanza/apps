@@ -63,3 +63,5 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-dialogue-line-controls{grid-column:1/-1;display:flex;align-items:center;justify-content:flex-start;gap:4px;position:static;margin-top:2px}.runtime-dialogue-line-controls .runtime-dialogue-move{width:28px;min-width:28px;height:26px;padding:0;border-radius:5px;font-size:12px;line-height:1}.runtime-dialogue-line-controls button:not(.runtime-dialogue-move){padding:4px 8px;font-size:11px}.runtime-dialogue-line select{width:100%;box-sizing:border-box;border:1px solid #52616a;border-radius:6px;background:#10171c;color:#f7edcf;padding:8px;font:inherit;font-size:13px}.runtime-dialogue-actions #runtimeDialogueAddLine[hidden]{display:none!important}
 
 .runtime-dialogue-line{min-width:0;overflow:hidden}.runtime-dialogue-line-controls{align-self:start;justify-self:start;position:static;margin:0;max-width:100%;box-sizing:border-box}.runtime-dialogue-line-controls .runtime-dialogue-move{flex:0 0 26px;width:26px;min-width:26px;height:24px;padding:0}
+
+.runtime-hotspot-scene-target[hidden]{display:none!important}
