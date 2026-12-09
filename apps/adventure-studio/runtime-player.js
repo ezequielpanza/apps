@@ -1,6 +1,6 @@
 import{ensureGameResource,ensureResource,findNode,walk}from'./project-model.js?v=inventory-1';
 
-export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,playButton,onWalkAreasChange=()=>{},onInventarioChange=()=>{},onCreateDialogue=null,onDialogueChange=()=>{},onOpenDialogues=()=>{}}){
+export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,playButton,onWalkAreasChange=()=>{},onInventarioChange=()=>{},onCreateDialogue=null,onDialogueChange=()=>{}}){
   const overlay=document.getElementById('runtimeOverlay');
   const stage=document.getElementById('runtimeStage');
   const stageWrap=overlay.querySelector('.runtime-stage-wrap');
