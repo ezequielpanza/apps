@@ -1,6 +1,6 @@
 import{ensureGameResource,ensureResource,findNode,walk}from'./project-model.js?v=inventory-1';
 
-export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,playButton,onWalkAreasChange=()=>{},onInventarioChange=()=>{},onCreateDialogue=null,onDialogueChange=()=>{}}){
+export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,playButton,onWalkAreasChange=()=>{},onInventarioChange=()=>{},onCreateDialogue=null,onDialogueChange=()=>{},onOpenDialogues=()=>{}}){
   const overlay=document.getElementById('runtimeOverlay');
   const stage=document.getElementById('runtimeStage');
   const stageWrap=overlay.querySelector('.runtime-stage-wrap');
@@ -51,6 +51,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   const inventoryDeleteButton=document.getElementById('runtimeInventarioDeleteButton');
   const inventoryVisibleInput=document.getElementById('runtimeInventarioVisible');
   const inventoryLogicalInput=document.getElementById('runtimeInventarioLogical');
+  const dialoguesButton=document.getElementById('runtimeDialoguesButton');
   let liveModeEnabled=false,pendingHotspotPlacement=false,selectedHotspotId=null,context=null,blobUrl=null,editMode=null,hotspotActionsOpen=false,roomLoadToken=0,position={x:0,y:0},target=null,route=[],lastFrame=0,frame=0,raf=0,dialoguePlayback=null,talkAnimationTimer=0,showAreas=false,showActionZones=false,facing=1,talkUntil=0,pendingActionZoneId=null,stageScale=1,panGesture=null,lastDragClick=null,manualPanActive=false,walkEditSnapshot=null,nodeGesture=null,hotspotEditSnapshot=null,panEdgeFrame=0,panEdgeTime=0;
 
   const characterSvg=`<svg viewBox="0 0 100 180" role="img" aria-label="Guybrush"><ellipse cx="51" cy="174" rx="31" ry="5" fill="#000" opacity=".28"/><path d="M24 112 19 161 34 164 45 125 59 164 76 161 69 110Z" fill="#70462f" stroke="#34251e" stroke-width="4"/><path d="m29 152-11 12 5 8 22 1 2-8-8-8Zm36 0-2 13 4 8 24-1 3-8-14-12Z" fill="#3f2d27"/><path d="M25 71Q50 59 75 72L80 120Q52 136 20 120Z" fill="#286486" stroke="#15384d" stroke-width="4"/><path d="m29 84 43 2-2 10-39 1Z" fill="#b58b45"/><path d="M40 65Q39 45 53 40 70 41 72 63L67 83 39 79Z" fill="#f0c39a" stroke="#724a39" stroke-width="3"/><path d="m65 57 20 5-18 7Z" fill="#e9b38b"/><path d="M40 51Q38 34 54 30 70 32 71 48L65 43 60 49 51 43 44 52Z" fill="#d3a34e"/><path d="M30 37Q43 14 73 24L93 34 75 38 65 33 54 39Z" fill="#292b32" stroke="#14161b" stroke-width="4"/><path d="M47 107 57 107 61 117 52 122 44 116Z" fill="#9c3428"/><path d="M45 70h4m12 0h4" stroke="#34251e" stroke-width="3" stroke-linecap="round"/></svg>`;
@@ -180,6 +181,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   hotspotDialogueSelect.addEventListener('change',()=>{const value=hotspotDialogueSelect.value;if(value==='__new_dialogue__'){const created=createDialogueItem();if(created){updateSelectedHotspot('dialogueId',created.id);hotspotDialogueSelect.value=created.id;}else hotspotDialogueSelect.value='';}else updateSelectedHotspot('dialogueId',value);});
   characterEditButton.addEventListener('click',beginPersonajeEdit);
   inventoryButton.addEventListener('click',beginInventarioEdit);
+  dialoguesButton.addEventListener('click',()=>{if(context)onOpenDialogues({gameId:context.gameId});});
   inventoryAddButton.addEventListener('click',addInventarioItem);
   inventoryDeleteButton.addEventListener('click',deleteInventarioItem);
   inventoryItemsSelect.addEventListener('change',()=>{const id=inventoryItemsSelect.value;inventoryDeleteButton.disabled=!id;inventoryVisibleInput.disabled=!id;inventoryVisibleInput.checked=context?.game?.inventory?.[id]?.visibleInPouch!==false;inventoryLogicalInput.disabled=!id;inventoryLogicalInput.checked=Boolean(context?.game?.inventory?.[id]?.logical);});
