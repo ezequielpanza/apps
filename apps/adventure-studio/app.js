@@ -52,7 +52,11 @@ function saveDialogueEditing(){const active=findNode(tree,activeEditorId);if(!ac
 function deleteActiveDialogue(){const active=findNode(tree,activeEditorId);if(!active||active.node.itemType!=='dialogue')return;if(!window.confirm('¿Eliminar este diálogo?'))return;const gameId=active.node.gameId,target=dialogueReturnTarget();deleteResourceTree(active.node);dialogueEditSession=null;activeEditorId=target;selectedId=target||null;persistDialogue(gameId);treeController.render();renderWorkspace();}
 
 function renderDialogueEditor(resource){
+  document.getElementById('dialogueLineList').hidden=false;
+  document.getElementById('dialogueNewButton').hidden=false;document.getElementById('dialogueAddLine').hidden=false;document.getElementById('dialogueSaveButton').hidden=false;document.getElementById('dialogueCancelButton').hidden=false;document.getElementById('dialogueDeleteButton').hidden=false;
   const root=document.getElementById('dialogueEditor'),list=document.getElementById('dialogueLineList'),empty=document.getElementById('dialogueEditorEmpty');
+  document.getElementById('dialogueLibrary').hidden=true;
+  document.querySelector('.dialogue-editor-head h2').textContent='Diálogo';
   if(!root||!list||!empty)return;
   resource.steps=Array.isArray(resource.steps)?resource.steps:[];
   list.replaceChildren();empty.hidden=resource.steps.length>0;
@@ -80,12 +84,38 @@ function renderDialogueEditor(resource){
   document.getElementById('dialogueNewButton').onclick=()=>{saveDialogueEditing();createDialogueResource(findNode(tree,activeEditorId)?.node.gameId);};
 }
 
+function renderDialogueLibrary(gameId){
+  const root=document.getElementById('dialogueEditor'),library=document.getElementById('dialogueLibrary'),list=document.getElementById('dialogueLibraryList');
+  if(!root||!library||!list)return;
+  root.hidden=false;library.hidden=false;document.getElementById('dialogueLineList').hidden=true;document.getElementById('dialogueEditorEmpty').hidden=true;
+  document.querySelector('.dialogue-editor-head h2').textContent='Diálogos';
+  document.querySelector('.dialogue-editor-head p').textContent='Elegí un diálogo para editar sus intervenciones.';
+  document.getElementById('dialogueNewButton').hidden=true;document.getElementById('dialogueAddLine').hidden=true;document.getElementById('dialogueSaveButton').hidden=true;document.getElementById('dialogueCancelButton').hidden=true;document.getElementById('dialogueDeleteButton').hidden=true;
+  list.replaceChildren();
+  const game=findNode(tree,gameId)?.node,section=game?.children?.find(node=>node.kind==='game-section'&&node.sectionKey==='dialogues');
+  const dialogues=(section?.children||[]).filter(node=>node.kind==='item'&&node.itemType==='dialogue');
+  for(const item of dialogues){
+    const row=document.createElement('div');row.className='dialogue-library-row';
+    const name=document.createElement('strong');name.textContent=item.label;
+    const count=document.createElement('span');const resource=ensureResource(resources,item);count.textContent=`${Array.isArray(resource.steps)?resource.steps.length:0} intervenciones`;
+    const edit=document.createElement('button');edit.type='button';edit.className='dialogue-add-button';edit.textContent='Editar';edit.addEventListener('click',()=>openEditor(item.id));
+    row.append(name,count,edit);list.append(row);
+  }
+  document.getElementById('dialogueLibraryCreate').onclick=()=>createDialogueResource(gameId);
+}
+
 async function renderWorkspace(){
   runtimePlayer.updateAvailability();
   const active=findNode(tree,activeEditorId);
   if(!active){activeEditorId=null;els.empty.hidden=false;els.workspace.hidden=true;els.inspectorEmpty.hidden=false;els.inspectorContent.hidden=true;els.context.innerHTML=`<span class="dot"></span> ${escapeHtml(findNode(tree,selectedId)?.node.label||'Project')}`;save();return;}
   els.empty.hidden=true;els.workspace.hidden=false;hideAllEditors();showInspector();hideInspectorSections();
 
+  if(active.node.kind==='game-section'&&active.node.sectionKey==='dialogues'){
+    const game=findNode(tree,active.node.gameId)?.node;if(!game){activeEditorId=null;return renderWorkspace();}
+    els.editorIcon.textContent='☷';els.editorKind.textContent='Herramienta de Diálogos';els.editorTitle.textContent=game.label;els.editorStatus.textContent='Administrá los diálogos del juego';els.context.innerHTML=`<span class="dot"></span> ${escapeHtml(game.label)} / Diálogos`;
+    els.inspectorTitle.textContent='Diálogos';els.inspectorResourceIcon.textContent='☷';els.inspectorResourceType.textContent='Herramienta de Diálogos';els.inspectorResourceState.textContent=game.label;els.genericEditorSection.hidden=true;
+    renderDialogueLibrary(active.node.gameId);save();return;
+  }
   if(active.node.kind==='game-section'&&active.node.sectionKey==='settings'){
     const game=findNode(tree,active.node.gameId)?.node,gameResource=ensureGameResource(resources,active.node.gameId);if(!game||!gameResource){activeEditorId=null;return renderWorkspace();}
     els.editorIcon.textContent='⚙';els.editorKind.textContent='Game Settings Editor';els.editorTitle.textContent=game.label;els.editorStatus.textContent=`${gameResource.settings.width} × ${gameResource.settings.height}`;els.context.innerHTML=`<span class="dot"></span> ${escapeHtml(game.label)} / Settings`;els.gameSettingsEditor.hidden=false;
