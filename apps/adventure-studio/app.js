@@ -1,7 +1,7 @@
 import{STORAGE_KEYS,TYPES,bucketFor,ensureGameResource,ensureResource,findNode,loadResources,loadTree,removeReferencesTo,saveProject}from'./project-model.js?v=scene-2';
 import{createProjectTreeController}from'./project-tree.js?v=scene-1';
 import{createRoomEditor}from'./room-editor.js?v=scene-4';
-import{createRuntimePlayer}from'./runtime-player.js?v=live-edit-34';
+import{createRuntimePlayer}from'./runtime-player.js?v=live-edit-35';
 import{createBackgroundEditor}from'./background-editor.js';
 import{createPersonajeEditor}from'./character-editor.js';
 import{createGameSettingsEditor}from'./game-settings-editor.js';
@@ -38,9 +38,34 @@ const backgroundEditor=createBackgroundEditor({els,getTree:()=>tree,getActiveSec
 const gameSettingsEditor=createGameSettingsEditor({els,getGameResource:getActiveGameResource,save,renderWorkspace:()=>renderWorkspace()});
 const characterEditor=createPersonajeEditor({root:document.getElementById('characterEditor'),getActiveNode,getResource:()=>{const node=getActiveNode();return node?.kind==='item'&&node.itemType==='character'?ensureResource(resources,node):null;},save});
 
-function hideAllEditors(){els.placeholder.hidden=true;els.gameSettingsEditor.hidden=true;els.roomEditor.hidden=true;els.backgroundEditor.hidden=true;document.getElementById('characterEditor').hidden=true;}
+function hideAllEditors(){els.placeholder.hidden=true;els.gameSettingsEditor.hidden=true;els.roomEditor.hidden=true;els.backgroundEditor.hidden=true;document.getElementById('characterEditor').hidden=true;document.getElementById('dialogueEditor').hidden=true;}
 function showInspector(){els.inspectorEmpty.hidden=true;els.inspectorContent.hidden=false;}
 function hideInspectorSections(){els.resourceSection.hidden=true;els.gameSettingsInspectorSection.hidden=true;els.roomPropertiesSection.hidden=true;els.backgroundInspectorSection.hidden=true;els.genericEditorSection.hidden=true;}
+
+function renderDialogueEditor(resource){
+  const root=document.getElementById('dialogueEditor'),list=document.getElementById('dialogueLineList'),empty=document.getElementById('dialogueEditorEmpty');
+  if(!root||!list||!empty)return;
+  resource.steps=Array.isArray(resource.steps)?resource.steps:[];
+  list.replaceChildren();empty.hidden=resource.steps.length>0;
+  resource.steps.forEach((line,index)=>{
+    if(!line||typeof line!=='object')resource.steps[index]=line={speaker:'Guybrush',text:String(line||'')};
+    line.speaker=String(line.speaker||'Guybrush');line.text=String(line.text||'');
+    const card=document.createElement('article');card.className='dialogue-line-card';
+    const number=document.createElement('span');number.className='dialogue-line-number';number.textContent=String(index+1).padStart(2,'0');
+    const speakerLabel=document.createElement('label');speakerLabel.textContent='Personaje que habla';const speaker=document.createElement('input');speaker.type='text';speaker.value=line.speaker;speaker.placeholder='Guybrush';speakerLabel.append(speaker);
+    const textLabel=document.createElement('label');textLabel.textContent='Subtítulo';const text=document.createElement('textarea');text.value=line.text;text.placeholder='Escribí lo que dice el personaje…';textLabel.append(text);
+    const controls=document.createElement('div');controls.className='dialogue-line-controls';
+    const up=document.createElement('button');up.type='button';up.className='dialogue-line-move';up.textContent='↑';up.title='Mover arriba';up.disabled=index===0;
+    const down=document.createElement('button');down.type='button';down.className='dialogue-line-move';down.textContent='↓';down.title='Mover abajo';down.disabled=index===resource.steps.length-1;
+    const remove=document.createElement('button');remove.type='button';remove.className='dialogue-line-remove';remove.textContent='Eliminar';
+    speaker.addEventListener('input',()=>{line.speaker=speaker.value;save();});text.addEventListener('input',()=>{line.text=text.value;save();});
+    up.addEventListener('click',()=>{[resource.steps[index-1],resource.steps[index]]=[resource.steps[index],resource.steps[index-1]];save();renderWorkspace();});
+    down.addEventListener('click',()=>{[resource.steps[index+1],resource.steps[index]]=[resource.steps[index],resource.steps[index+1]];save();renderWorkspace();});
+    remove.addEventListener('click',()=>{resource.steps.splice(index,1);save();renderWorkspace();});
+    controls.append(up,down,remove);card.append(number,speakerLabel,textLabel,controls);list.append(card);
+  });
+  const add=document.getElementById('dialogueAddLine');add.onclick=()=>{resource.steps.push({speaker:'Guybrush',text:''});save();renderWorkspace();};
+}
 
 async function renderWorkspace(){
   runtimePlayer.updateAvailability();
@@ -67,7 +92,7 @@ async function renderWorkspace(){
   const type=TYPES[active.node.itemType],resource=ensureResource(resources,active.node);if(!type||!resource){activeEditorId=null;return renderWorkspace();}
   els.editorIcon.textContent=type.icon;els.editorKind.textContent=type.editor;els.editorTitle.textContent=active.node.label;els.context.innerHTML=`<span class="dot"></span> ${escapeHtml(type.editor)} / ${escapeHtml(active.node.label)}`;
   els.inspectorTitle.textContent=active.node.label;els.inspectorResourceIcon.textContent=type.icon;els.inspectorResourceType.textContent=type.label;els.inspectorResourceState.textContent='Active game resource';els.inspectorResourceId.value=active.node.id;els.inspectorResourceKind.value=active.node.itemType;els.resourceSection.hidden=false;
-  if(active.node.itemType==='room'){els.roomEditor.hidden=false;els.roomPropertiesSection.hidden=false;els.editorStatus.textContent=`${resource.backgrounds.length} background${resource.backgrounds.length===1?'':'s'}`;await roomEditor.render(resource);}else if(active.node.itemType==='character'){document.getElementById('characterEditor').hidden=false;characterEditor.render(resource);els.editorStatus.textContent='Stand · Walk · Talk';}else{els.placeholder.hidden=false;els.genericEditorSection.hidden=false;els.placeholderIcon.textContent=type.icon;els.placeholderTitle.textContent=type.editor;els.placeholderText.textContent=`${type.editor} is ready for its specialized tools.`;els.editorStatus.textContent='Editor shell';}
+  if(active.node.itemType==='room'){els.roomEditor.hidden=false;els.roomPropertiesSection.hidden=false;els.editorStatus.textContent=`${resource.backgrounds.length} background${resource.backgrounds.length===1?'':'s'}`;await roomEditor.render(resource);}else if(active.node.itemType==='character'){document.getElementById('characterEditor').hidden=false;characterEditor.render(resource);els.editorStatus.textContent='Stand · Walk · Talk';}else if(active.node.itemType==='dialogue'){document.getElementById('dialogueEditor').hidden=false;renderDialogueEditor(resource);els.editorStatus.textContent=`${Array.isArray(resource.steps)?resource.steps.length:0} intervenciones`;}else{els.placeholder.hidden=false;els.genericEditorSection.hidden=false;els.placeholderIcon.textContent=type.icon;els.placeholderTitle.textContent=type.editor;els.placeholderText.textContent=`${type.editor} is ready for its specialized tools.`;els.editorStatus.textContent='Editor shell';}
   save();
 }
 
