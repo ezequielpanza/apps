@@ -213,6 +213,6 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   document.getElementById('runtimeDialogueSave').addEventListener('click',saveDialogueEdit);
   document.getElementById('runtimeDialogueCancel').addEventListener('click',cancelDialogueEdit);
   document.getElementById('runtimeDialogueDelete').addEventListener('click',()=>{const id=dialogueSelect.value;if(id&&window.confirm('¿Eliminar este diálogo?'))deleteDialogueById(id);});
-  document.getElementById('runtimeDialogueCreate').addEventListener('click',()=>createDialogueItem());
+  document.getElementById('runtimeDialogueCreate').addEventListener('click',()=>{if(dialogueEditingId)cancelDialogueEdit();createDialogueItem();});
   return{open,close,updateAvailability};
 }
