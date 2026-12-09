@@ -26,6 +26,7 @@ function isProject(t){
   return hasNoParent&&!!id&&!!taskName(t);
 }
 function projectRecords(){return state.rows.filter(isProject).map(t=>({...t,_projectName:taskName(t)||String(t.Proyecto||'').trim()})).filter(t=>t._projectName)}
+function activeProjectRecords(){return projectRecords().filter(project=>projectStageOf(project)!=='Hecho').sort((a,b)=>a._projectName.localeCompare(b._projectName,'es',{sensitivity:'base'})||String(a.ID).localeCompare(String(b.ID)))}
 function projectFor(task,projects){
   const byId=new Map(projects.map(p=>[String(p.ID),p]));let parent=String(task.Padre||''),seen=new Set();
   while(parent&&!seen.has(parent)){
@@ -397,11 +398,15 @@ async function persistProjectAsSubtask(sourceProject,parentTask,targetProject){
   }catch(e){toast('No se pudo convertir el proyecto: '+e.message);return false}
 }
 function fillProjectOptions(selectedId=''){
-  const select=$('#projectSelect'),projects=projectRecords();
+  const select=$('#projectSelect'),allProjects=projectRecords(),projects=activeProjectRecords();
+  const current=allProjects.find(project=>String(project.ID)===String(selectedId));
+  const keepCurrent=current&&projectStageOf(current)==='Hecho';
   select.innerHTML='<option value="__convert__">(Convertir en Proyecto)</option>'+
-    (projects.length?projects.map(p=>'<option value="'+esc(p.ID)+'">'+esc(p._projectName)+'</option>').join(''):'<option value="">No hay proyectos</option>');
+    (keepCurrent?'<option value="__keep_current__">Proyecto actual finalizado (se conserva)</option>':'')+
+    (projects.length?projects.map(project=>'<option value="'+esc(project.ID)+'">'+esc(project._projectName)+'</option>').join(''):'<option value="">No hay proyectos activos</option>');
   select.disabled=false;
-  if(selectedId&&projects.some(p=>String(p.ID)===String(selectedId)))select.value=selectedId;
+  if(keepCurrent)select.value='__keep_current__';
+  else if(selectedId&&projects.some(project=>String(project.ID)===String(selectedId)))select.value=selectedId;
   else if(projects.length)select.value=String(projects[0].ID);
 }
 function showTaskFields(show){
@@ -471,9 +476,10 @@ $('#taskForm').onsubmit=async e=>{
     if(await write(project))$('#shade').classList.remove('open');
     return;
   }
-  const selected=projectRecords().find(p=>String(p.ID)===String(values.Proyecto));
-  if(!selected){toast('Elegí un proyecto para la tarea');return}
-  const task={...(old||{}),...values,Nombre:name,Notas:values.Notas||'', [LEGACY_TITLE_HEADER]:name,Proyecto:selected._projectName,Padre:selected.ID};
+  const keepCurrent=values.Proyecto==='__keep_current__';
+  const selected=keepCurrent?projectFor(old,projectRecords()):activeProjectRecords().find(p=>String(p.ID)===String(values.Proyecto));
+  if(!selected){toast('Elegí un proyecto activo para la tarea');return}
+  const task={...(old||{}),...values,Nombre:name,Notas:values.Notas||'', [LEGACY_TITLE_HEADER]:name,Proyecto:selected._projectName,Padre:keepCurrent?old.Padre:selected.ID};
   task.Estado=legacyState(task.Etapa);task.Actualizado=updatedAt;
   if(await write(task))$('#shade').classList.remove('open');
 };
