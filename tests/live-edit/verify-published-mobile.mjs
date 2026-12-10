@@ -20,14 +20,19 @@ try {
       const r = document.querySelector(selector).getBoundingClientRect();
       return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
     };
+    const cssLink = document.querySelector('link[href*="runtime-player.css"]')?.href || "";
+    const runtimeAsset = performance.getEntriesByType("resource")
+      .map(entry => entry.name)
+      .find(name => new URL(name).pathname.endsWith("/runtime-player.js")) || "";
     return {
       viewport: { width: innerWidth, height: innerHeight },
       scrollWidth: document.documentElement.scrollWidth,
-      title: document.title,
       menu: rect("#menu-screen"),
       play: rect("#play-button"),
       options: rect("#options-button"),
-      characterLoaded: document.querySelector(".menu-character").naturalWidth > 0
+      characterLoaded: document.querySelector(".menu-character").naturalWidth > 0,
+      cssLink,
+      runtimeAsset
     };
   });
   assert.equal(layout.viewport.width, 390);
@@ -36,15 +41,48 @@ try {
   assert(layout.play.x >= 0 && layout.play.right <= 390, "Play control exceeds mobile viewport");
   assert(layout.options.x >= 0 && layout.options.right <= 390, "Options control exceeds mobile viewport");
   assert(layout.characterLoaded, "Published menu artwork did not load");
-  const [runtime, css, sw] = await Promise.all([
-    page.evaluate(async () => { const r = await fetch("/runtime-player.js?v=live-edit-68"); return { ok: r.ok, text: await r.text() }; }),
-    page.evaluate(async () => { const r = await fetch("/runtime-player.css?v=62"); return { ok: r.ok, text: await r.text() }; }),
-    page.evaluate(async () => { const r = await fetch("/monkeyisland7/sw.js"); return { ok: r.ok, text: await r.text() }; })
+  assert(new URL(layout.cssLink).searchParams.get("v") === "68", "Published page does not load CSS v68");
+  assert(new URL(layout.runtimeAsset).searchParams.get("v") === "live-edit-69", "Published page does not load runtime JS v69");
+
+  const [runtime, css, sw, serviceWorker] = await Promise.all([
+    page.evaluate(async () => { const r = await fetch("/runtime-player.js?v=live-edit-69", { cache: "no-store" }); return { ok: r.ok, text: await r.text() }; }),
+    page.evaluate(async () => { const r = await fetch("/runtime-player.css?v=68", { cache: "no-store" }); return { ok: r.ok, text: await r.text() }; }),
+    page.evaluate(async () => { const r = await fetch("/monkeyisland7/sw.js", { cache: "no-store" }); return { ok: r.ok, text: await r.text() }; }),
+    page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration("/monkeyisland7/");
+      if (!registration) return { registered: false, active: "", controller: "", cacheNames: [] };
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        await Promise.race([
+          new Promise(resolve => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true })),
+          new Promise(resolve => setTimeout(resolve, 5000))
+        ]);
+      }
+      return {
+        registered: true,
+        active: registration.active?.scriptURL || "",
+        controller: navigator.serviceWorker.controller?.scriptURL || "",
+        cacheNames: await caches.keys()
+      };
+    })
   ]);
-  assert(runtime.ok && runtime.text.includes("runtimeHotspotCancelButton"), "Live Edit runtime v68 is not served");
-  assert(css.ok && css.text.includes("box-sizing: border-box"), "Live Edit CSS v62 is not served");
-  assert(sw.ok && sw.text.includes("monkey-island-7-v85") && sw.text.includes("live-edit-68") && sw.text.includes("runtime-player.css?v=62"), "PWA cache v85 does not reference the new assets");
-  console.log("PUBLISHED_MOBILE_RESULT=" + JSON.stringify({ url, ...layout, runtimeV68: true, cssV62: true, cacheV85: true }));
+  assert(runtime.ok && runtime.text.includes("runtimeHotspotCancelButton"), "Live Edit runtime v69 is not served");
+  assert(css.ok && css.text.includes("--as-live-window-top") && css.text.includes("runtime-dialogues-window"), "Live Edit CSS v68 is not served");
+  assert(sw.ok && sw.text.includes('monkey-island-7-v91') && sw.text.includes('runtime-player.js?v=live-edit-69') && sw.text.includes('runtime-player.css?v=68'), "PWA service worker v91 does not reference current assets");
+  assert(serviceWorker.registered && new URL(serviceWorker.active).pathname.endsWith("/monkeyisland7/sw.js"), "PWA service worker is not active");
+  assert(new URL(serviceWorker.controller).pathname.endsWith("/monkeyisland7/sw.js"), "Current mobile page is not controlled by the PWA service worker");
+  assert(serviceWorker.cacheNames.includes("monkey-island-7-v91"), "PWA cache v91 is not active");
+  assert(!serviceWorker.cacheNames.includes("monkey-island-7-v85"), "Stale PWA cache v85 remains active");
+  console.log("PUBLISHED_MOBILE_RESULT=" + JSON.stringify({
+    url,
+    viewport: layout.viewport,
+    menuWithinViewport: true,
+    runtimeV69: true,
+    cssV68: true,
+    serviceWorkerV91Active: true,
+    pageControlledByServiceWorker: true,
+    staleCacheV85: false
+  }));
   await context.close();
 } finally {
   await browser.close();
