@@ -269,11 +269,11 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
     if(!context)return;const state=perspectiveState(),height=Number(context.game.settings.height)||1080;
     perspectiveEnabledInput.checked=state.enabled;perspectiveControls.far.yOutput.textContent='Y: '+Math.round(state.farY);perspectiveControls.near.yOutput.textContent='Y: '+Math.round(state.nearY);
     perspectiveControls.far.scaleOutput.textContent=Math.round(state.farScale*100)+'% del tamaño base';perspectiveControls.near.scaleOutput.textContent=Math.round(state.nearScale*100)+'% del tamaño base';
-    const info=perspectiveValueAt(position.y),base=Number(context?.placement?.scale),actual=(Math.isFinite(base)&&base>0?base:1)*info.value;
-    perspectivePreview.textContent='Posición actual · Y '+Math.round(position.y)+' · '+Math.round(info.value*100)+'% del tamaño base ('+Math.round(actual*100)+'% del tamaño de referencia).';
+    const info=perspectiveValueAt(position.y),topEdge=perspectiveValueAt(0),bottomEdge=perspectiveValueAt(height),base=Number(context?.placement?.scale),actual=(Number.isFinite(base)&&base>0?base:1)*info.value;
+    perspectivePreview.textContent='Posición actual · Y '+Math.round(position.y)+' · '+Math.round(info.value*100)+'% del tamaño base ('+Math.round(actual*100)+'% del tamaño de referencia). En borde superior: '+Math.round(topEdge.value*100)+'% · inferior: '+Math.round(bottomEdge.value*100)+'%.';
     if(!state.validY)perspectiveWarning.textContent='Arriba debe quedar por encima de Abajo.';
     else if(!state.validScale)perspectiveWarning.textContent='El tamaño de Arriba debe ser menor que el de Abajo.';
-    else if(info.clamped)perspectiveWarning.textContent='El tamaño llegó al límite de seguridad ('+(info.raw<.1?'10%':'300%')+').';
+    else if(info.clamped||topEdge.clamped||bottomEdge.clamped){const edge=topEdge.clamped?'borde superior':bottomEdge.clamped?'borde inferior':'posición actual',value=topEdge.clamped?topEdge.raw:bottomEdge.clamped?bottomEdge.raw:info.raw;perspectiveWarning.textContent='La extrapolación toca el límite de seguridad (10–300%) en '+edge+'.';}
     else perspectiveWarning.textContent='';
     perspectiveEditor.classList.toggle('has-invalid-anchors',!state.validY||!state.validScale);
     perspectiveGuides.setAttribute('viewBox','0 0 '+(Number(context.game.settings.width)||1920)+' '+height);
