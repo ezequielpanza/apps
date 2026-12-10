@@ -13,6 +13,8 @@ permissions:
 
 jobs:
   diagnostics-volume-test:
+    needs: update-preservation-test
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -34,8 +36,6 @@ jobs:
           gradle-version: '8.10.2'
       - name: Seed and export 447,000 native samples on emulator
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: yes
         with:
           api-level: 30
           arch: x86_64
@@ -44,6 +44,7 @@ jobs:
           script: gradle -p apps/boat-station/core :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.boatstation.app.BatteryDiagnosticsStoreLargeVolumeTest --stacktrace
 
   release-update-test:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -89,8 +90,6 @@ jobs:
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.boatstation.app' versionCode='11226' versionName='1.2.234'"
       - name: Install 1.2.233, then update in place
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: yes
         with:
           api-level: 30
           arch: x86_64
@@ -104,6 +103,8 @@ jobs:
             adb shell pm path com.boatstation.app | grep 'base.apk'
 
   update-preservation-test:
+    needs: release-update-test
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - name: Checkout update source
@@ -136,8 +137,6 @@ jobs:
           gradle -p apps/boat-station/core :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
       - name: Install 1.2.233, seed local history and queue, update in place, verify
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: yes
         with:
           api-level: 30
           arch: x86_64
