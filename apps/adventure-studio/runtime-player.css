@@ -155,11 +155,15 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   --as-control-height: 48px;
   --as-shadow-window: 0 18px 60px #000a;
 }
+.runtime-overlay.live-active {
+  --as-live-window-top: max(24px, calc(env(safe-area-inset-top, 0px) + 12px));
+}
 .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window {
   position: fixed !important;
-  inset: calc(24px + env(safe-area-inset-top, 0px)) auto auto calc(12px + env(safe-area-inset-left, 0px)) !important;
+  inset: var(--as-live-window-top) auto auto calc(12px + env(safe-area-inset-left, 0px)) !important;
   z-index: 35;
   display: grid !important;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   align-content: start;
   gap: 12px;
@@ -187,6 +191,7 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   gap: 6px 12px;
   min-width: 0;
   width: 100%;
+  box-sizing: border-box;
   text-align: left;
   pointer-events: auto !important;
 }
@@ -197,7 +202,8 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   grid-template-columns: minmax(0, 1fr);
   gap: 5px;
   min-width: 0;
-  width: auto;
+  width: 100%;
+  box-sizing: border-box;
   text-align: left;
   align-items: stretch;
   pointer-events: auto !important;
@@ -232,6 +238,8 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   gap: 8px;
   box-sizing: border-box;
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   max-height: 100%;
   min-height: 0;
   overflow-x: hidden;
@@ -300,19 +308,21 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-overlay .as-field input:focus-visible,
 .runtime-overlay .as-field select:focus-visible,
 .runtime-overlay .as-field textarea:focus-visible { outline: 3px solid var(--as-focus); outline-offset: 2px; }
-.runtime-overlay .runtime-tool-window.as-window-modal {
+.runtime-overlay.live-active .runtime-tool-window.as-window-modal {
+  position: fixed;
   z-index: 90;
-  top: calc(50% + 8px);
-  left: 50%;
-  right: auto;
+  top: var(--as-live-window-top, max(24px, calc(env(safe-area-inset-top, 0px) + 12px)));
+  left: 0;
+  right: 0;
   bottom: auto;
-  transform: translate(-50%, -50%);
+  margin-inline: auto;
+  transform: none;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 12px;
   width: min(600px, calc(94vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
-  max-height: calc(80dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 48px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow: auto;
   overscroll-behavior: contain;
   padding: clamp(16px, 4vw, 24px);
@@ -323,16 +333,29 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   color: var(--as-text);
 }
 .runtime-overlay .runtime-tool-window.as-window-modal > .as-window-header { margin: 0; }
+.runtime-overlay.live-active .runtime-tool-window.as-window-modal > .as-window-header,
+.runtime-overlay.live-active .runtime-dialogues-window.as-window-modal > .as-window-header,
+.runtime-overlay.live-active .runtime-character-panel.as-window-modal > .as-window-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-block: 4px 8px;
+  background: var(--as-surface);
+}
 .runtime-overlay .runtime-tool-window.as-window-modal .as-window-title { color: var(--as-text); font: 700 20px/1.2 system-ui, sans-serif; }
 .runtime-overlay .runtime-tool-window.as-window-modal .runtime-tool-window-body { display: flex; flex-direction: column; gap: 12px; }
-.runtime-overlay .runtime-dialogues-window.as-window-modal {
+.runtime-overlay.live-active .runtime-dialogues-window.as-window-modal {
+  position: fixed;
   box-sizing: border-box;
   z-index: 120;
-  top: calc(50% + 8px);
-  left: 50%;
+  top: var(--as-live-window-top, max(24px, calc(env(safe-area-inset-top, 0px) + 12px)));
+  left: 0;
+  right: 0;
+  bottom: auto;
+  margin-inline: auto;
   width: min(600px, calc(94vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
-  max-height: calc(80dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-  transform: translate(-50%, -50%);
+  max-height: calc(100dvh - 48px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  transform: none;
   overflow: auto;
   overscroll-behavior: contain;
   padding: clamp(16px, 4vw, 24px);
@@ -353,19 +376,22 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-overlay .runtime-dialogue-library[hidden],
 .runtime-overlay .runtime-dialogue-select-row[hidden] { display: none !important; }
 .runtime-overlay.live-dialogues-open .runtime-actions > * { display: none !important; }
-.runtime-overlay .runtime-character-panel.as-window-modal {
+.runtime-overlay.live-active .runtime-character-panel.as-window-modal {
   position: fixed;
   z-index: 100;
-  top: calc(50% + 8px);
-  left: 50%;
-  transform: translate(-50%, -50%);
+  top: var(--as-live-window-top, max(24px, calc(env(safe-area-inset-top, 0px) + 12px)));
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  transform: none;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 12px;
   width: min(420px, calc(94vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
-  max-height: calc(80dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 48px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 18px;
   border: 1px solid var(--as-border-strong);
   border-radius: var(--as-radius-window);
@@ -378,17 +404,26 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-overlay .runtime-character-panel[hidden],
 .runtime-overlay .runtime-dialogues-window[hidden] { display: none !important; }
 @media (max-width: 600px) {
+  .runtime-overlay.live-active {
+    --as-live-window-top: max(8px, calc(env(safe-area-inset-top, 0px) + 8px));
+  }
   .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window {
-    inset: calc(66px + env(safe-area-inset-top, 0px)) auto auto calc(10px + env(safe-area-inset-left, 0px)) !important;
+    inset: var(--as-live-window-top) auto auto calc(10px + env(safe-area-inset-left, 0px)) !important;
     width: min(300px, calc(100vw - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
     max-height: calc(100dvh - 78px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     padding: 12px;
   }
-  .runtime-overlay .runtime-tool-window.as-window-modal,
-  .runtime-overlay .runtime-dialogues-window.as-window-modal,
-  .runtime-overlay .runtime-character-panel.as-window-modal {
+  .runtime-overlay.live-active .runtime-tool-window.as-window-modal,
+  .runtime-overlay.live-active .runtime-dialogues-window.as-window-modal,
+  .runtime-overlay.live-active .runtime-character-panel.as-window-modal {
+    top: var(--as-live-window-top, max(8px, calc(env(safe-area-inset-top, 0px) + 8px)));
+    left: 0;
+    right: 0;
+    bottom: auto;
+    margin-inline: auto;
+    transform: none;
     width: calc(94vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
   .runtime-overlay .runtime-dialogue-select-row { grid-template-columns: minmax(0, 1fr) repeat(3, 48px); gap: 6px; }
 }
@@ -426,7 +461,11 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   grid-auto-rows: minmax(56px, auto);
   align-items: stretch;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-scene-editor,
 .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-floor-editor,
 .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-hotspot-editor,
 .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-inventory-editor {
@@ -457,7 +496,7 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 /* Mobile root Live Edit: centered below the safe area with six touch-sized actions. */
 @media (max-width: 600px) {
   .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window {
-    inset: calc(8px + env(safe-area-inset-top, 0px)) 0 auto 0 !important;
+    inset: var(--as-live-window-top) 0 auto 0 !important;
     margin-inline: auto;
     transform: none;
     width: min(360px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 20px));
