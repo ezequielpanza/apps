@@ -49,7 +49,7 @@ export class StationState {
         const body = await request.json();
         const command = String(body?.command || '');
         // TTS payloads are spoken by the server Core with its locally configured alarm voice.
-        const allowed = ['system.refresh', 'gps.new', 'gps.resume', 'gps.stop', 'gps.clear', 'gps.import', 'gps.anchor.command', 'gps.anchor.settings', 'battery.scan', 'battery.add', 'battery.remove', 'battery.renameBank', 'battery.edit', 'battery.diagnostics.exportCsv', 'battery.history.insertEstimated', 'battery.history.writeFields', 'battery.chargeCalculation', 'battery.currentHistoryColor', 'battery.bankHistoryColor', 'gps.history.settings', 'gps.vessel.settings', 'boatStatus.adjustHeading', 'boatStatus.action', 'audio.tts.speak'];
+        const allowed = ['system.refresh', 'gps.new', 'gps.resume', 'gps.stop', 'gps.clear', 'gps.import', 'gps.anchor.command', 'gps.anchor.settings', 'battery.scan', 'battery.add', 'battery.remove', 'battery.renameBank', 'battery.edit', 'battery.diagnostics.exportCsv', 'battery.diagnostics.query', 'battery.history.insertEstimated', 'battery.history.writeFields', 'battery.chargeCalculation', 'battery.currentHistoryColor', 'battery.bankHistoryColor', 'gps.history.settings', 'gps.vessel.settings', 'boatStatus.adjustHeading', 'boatStatus.action', 'audio.tts.speak'];
         if (!allowed.includes(command)) return json({error: 'invalid command'}, 400);
         const commands = (await this.state.storage.get('commands')) || [];
         commands.push({id: crypto.randomUUID(), command, payload: body?.payload ?? null, createdAt: Date.now()});
@@ -74,6 +74,9 @@ export class StationState {
       }
     }
 
+    const diagnosticRoute = url.pathname.match(/\/diagnostics\/([A-Za-z0-9-]{16,64})(?:\/(result))?$/);
+    if (diagnosticRoute) return this.handleDiagnosticQuery(request, diagnosticRoute[1], diagnosticRoute[2] || "");
+
     const exportRoute = url.pathname.match(/\/exports\/([A-Za-z0-9-]+)(?:\/(chunks\/(\d+)|complete|error|file))?$/);
     if (exportRoute) return this.handleExport(request, exportRoute);
 
@@ -84,6 +87,56 @@ export class StationState {
       return json({clients: active, count: active.length});
     }
     return json({error: 'not found'}, 404);
+  }
+
+  async handleDiagnosticQuery(request, requestId, action) {
+    const metaKey = `diagnostic-query-meta:${requestId}`;
+    const resultKey = `diagnostic-query-result:${requestId}`;
+    if (request.method === "POST" && !action) {
+      const body = await request.json();
+      if (body?.action !== "request") return json({error: "invalid diagnostic query action"}, 400);
+      const from = Number(body.from), to = Number(body.to), offset = Number(body.offset || 0), limit = Number(body.limit || 100);
+      if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to < from || !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) return json({error: "invalid range or page size"}, 400);
+      const existing = await this.state.storage.get(metaKey);
+      if (existing) return json(existing);
+      const oldQueries = await this.state.storage.list({prefix: "diagnostic-query-meta:"});
+      for (const [key, old] of oldQueries) if (Date.now() - Number(old?.createdAt || 0) > 15 * 60 * 1000) {
+        const oldId = key.slice("diagnostic-query-meta:".length);
+        await this.state.storage.delete(key);
+        await this.state.storage.delete(`diagnostic-query-result:${oldId}`);
+      }
+      const meta = {requestId, status: "pending", from, to, offset, limit, createdAt: Date.now()};
+      await this.state.storage.put(metaKey, meta);
+      const commands = (await this.state.storage.get("commands")) || [];
+      commands.push({id: crypto.randomUUID(), command: "battery.diagnostics.query", payload: {requestId, from, to, offset, limit}, createdAt: Date.now()});
+      while (commands.length > 50) commands.shift();
+      await this.state.storage.put("commands", commands);
+      return json(meta);
+    }
+    const meta = await this.state.storage.get(metaKey);
+    if (!meta) return json({error: "diagnostic query not found"}, 404);
+    if (request.method === "POST" && action === "result") {
+      if (meta.status !== "pending") return json({error: "diagnostic query is no longer pending"}, 409);
+      const body = await request.json();
+      const encoded = JSON.stringify(body?.result ?? {});
+      if (new TextEncoder().encode(encoded).byteLength > 80000) return json({error: "diagnostic page exceeds the transfer limit"}, 413);
+      meta.status = body?.ok && !body?.result?.error ? "ready" : "error";
+      meta.message = meta.status === "error" ? String(body?.result?.error || "The station could not read its diagnostic database.").slice(0, 240) : "";
+      meta.completedAt = Date.now();
+      await this.state.storage.put(resultKey, body?.result ?? {});
+      await this.state.storage.put(metaKey, meta);
+      return json({ok: true, status: meta.status});
+    }
+    if (request.method === "GET" && !action) {
+      const result = meta.status === "ready" ? await this.state.storage.get(resultKey) : null;
+      const response = {...meta, result};
+      if (meta.status !== "pending") {
+        await this.state.storage.delete(metaKey);
+        await this.state.storage.delete(resultKey);
+      }
+      return json(response);
+    }
+    return json({error: "method not allowed"}, 405);
   }
 
   async handleExport(request, match) {

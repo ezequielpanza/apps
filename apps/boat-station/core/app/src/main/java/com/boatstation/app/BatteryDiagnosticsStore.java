@@ -40,7 +40,12 @@ public final class BatteryDiagnosticsStore extends SQLiteOpenHelper {
         return instance;
     }
 
-    private BatteryDiagnosticsStore(Context context) { super(context, DB_NAME, null, DB_VERSION); this.appContext = context; }
+    private BatteryDiagnosticsStore(Context context) { this(context, DB_NAME); }
+
+    BatteryDiagnosticsStore(Context context, String databaseName) {
+        super(context.getApplicationContext(), databaseName, null, DB_VERSION);
+        this.appContext = context.getApplicationContext();
+    }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE samples (_id INTEGER PRIMARY KEY AUTOINCREMENT, battery_id TEXT NOT NULL, battery_name TEXT, bms_type TEXT, time_ms INTEGER NOT NULL, elapsed_ms INTEGER NOT NULL, voltage_v REAL, current_a REAL, soc_pct REAL, cell1_v REAL, cell2_v REAL, cell3_v REAL, cell4_v REAL, temp_battery_c REAL, temp_sensors_json TEXT, charge_allowed INTEGER, discharge_allowed INTEGER, alarms_json TEXT, protections_json TEXT, remaining_ah REAL, capacity_ah REAL, connected INTEGER, raw_frame_hex TEXT)");
@@ -209,14 +214,153 @@ public final class BatteryDiagnosticsStore extends SQLiteOpenHelper {
         try (Cursor c = db.rawQuery(sql, null)) { return c.moveToFirst() ? c.getLong(0) : 0; }
     }
 
-    public synchronized void exportCsv(OutputStream stream) throws IOException {
+    private static void putCursorValue(JSONObject row, Cursor c, String column, String key) throws Exception {
+        int index = c.getColumnIndex(column);
+        if (index < 0 || c.isNull(index)) { row.put(key, JSONObject.NULL); return; }
+        switch (c.getType(index)) {
+            case Cursor.FIELD_TYPE_INTEGER: row.put(key, c.getLong(index)); break;
+            case Cursor.FIELD_TYPE_FLOAT: row.put(key, c.getDouble(index)); break;
+            case Cursor.FIELD_TYPE_STRING: row.put(key, c.getString(index)); break;
+            default: row.put(key, JSONObject.NULL);
+        }
+    }
+
+    private static final class CurrentSeries {
+        long[] times = new long[4096];
+        double[] currents = new double[4096];
+        int size;
+        void add(long time, double current) {
+            if (size == times.length) { times = Arrays.copyOf(times, size * 2); currents = Arrays.copyOf(currents, size * 2); }
+            times[size] = time; currents[size] = current; size++;
+        }
+        int lowerBound(long time) {
+            int low = 0, high = size;
+            while (low < high) { int mid = (low + high) >>> 1; if (times[mid] < time) low = mid + 1; else high = mid; }
+            return low;
+        }
+        int nearestIndex(long time) {
+            int at = lowerBound(time);
+            if (at == 0) return 0;
+            if (at == size) return size - 1;
+            return time - times[at - 1] <= times[at] - time ? at - 1 : at;
+        }
+    }
+
+    private Map<String, CurrentSeries> loadCurrentIndex(SQLiteDatabase db) {
+        Map<String, CurrentSeries> index = new HashMap<>();
+        try (Cursor c = db.rawQuery("SELECT battery_id,time_ms,current_a FROM samples WHERE current_a IS NOT NULL ORDER BY battery_id,time_ms,_id", null)) {
+            while (c.moveToNext()) {
+                String id = c.getString(0); CurrentSeries series = index.get(id);
+                if (series == null) { series = new CurrentSeries(); index.put(id, series); }
+                series.add(c.getLong(1), c.getDouble(2));
+            }
+        }
+        return index;
+    }
+
+    private static Double nearestOtherCurrent(Map<String, CurrentSeries> index, String batteryId, long time) {
+        long bestDelta = Long.MAX_VALUE; Double best = null;
+        for (Map.Entry<String, CurrentSeries> entry : index.entrySet()) {
+            if (entry.getKey().equals(batteryId)) continue;
+            CurrentSeries series = entry.getValue(); if (series.size == 0) continue;
+            int at = series.nearestIndex(time); long delta = Math.abs(series.times[at] - time);
+            if (delta <= 5000L && delta < bestDelta) { bestDelta = delta; best = series.currents[at]; }
+        }
+        return best;
+    }
+
+    /** Read-only, bounded page from the native BMS database for the private MCP. */
+    public synchronized JSONObject querySamples(long fromMs, long toMs, int offset, int limit) {
+        JSONObject result = new JSONObject();
+        if (toMs < fromMs || offset < 0 || limit < 1 || limit > 100) {
+            try { result.put("error", "Rango o paginación inválidos; el límite por página es 100."); } catch (Exception ignored) {}
+            return result;
+        }
+        SQLiteDatabase db = getReadableDatabase();
+        try {
+            long total;
+            try (Cursor count = db.rawQuery("SELECT COUNT(*) FROM samples WHERE time_ms BETWEEN ? AND ?",
+                    new String[]{String.valueOf(fromMs), String.valueOf(toMs)})) {
+                total = count.moveToFirst() ? count.getLong(0) : 0;
+            }
+            JSONArray rows = new JSONArray();
+            String sql = "SELECT battery_id,battery_name,bms_type,time_ms,elapsed_ms,voltage_v,current_a,soc_pct,cell1_v,cell2_v,cell3_v,cell4_v,temp_battery_c,temp_sensors_json,charge_allowed,discharge_allowed,alarms_json,protections_json,remaining_ah,capacity_ah,connected,raw_frame_hex FROM samples WHERE time_ms BETWEEN ? AND ? ORDER BY time_ms,battery_id,_id LIMIT ? OFFSET ?";
+            try (Cursor c = db.rawQuery(sql, new String[]{String.valueOf(fromMs), String.valueOf(toMs), String.valueOf(limit), String.valueOf(offset)})) {
+                while (c.moveToNext()) {
+                    JSONObject row = new JSONObject();
+                    row.put("batteryId", c.getString(0)); row.put("batteryName", text(c, "battery_name"));
+                    row.put("bmsType", text(c, "bms_type")); row.put("time", c.getLong(3)); row.put("elapsedMs", c.getLong(4));
+                    putCursorValue(row, c, "voltage_v", "voltageV"); putCursorValue(row, c, "current_a", "currentA");
+                    putCursorValue(row, c, "soc_pct", "socPct"); putCursorValue(row, c, "cell1_v", "cell1V");
+                    putCursorValue(row, c, "cell2_v", "cell2V"); putCursorValue(row, c, "cell3_v", "cell3V");
+                    putCursorValue(row, c, "cell4_v", "cell4V"); putCursorValue(row, c, "temp_battery_c", "temperatureC");
+                    putCursorValue(row, c, "temp_sensors_json", "temperatures"); putCursorValue(row, c, "charge_allowed", "chargeAllowed");
+                    putCursorValue(row, c, "discharge_allowed", "dischargeAllowed"); putCursorValue(row, c, "alarms_json", "alarms");
+                    putCursorValue(row, c, "protections_json", "protections"); putCursorValue(row, c, "remaining_ah", "remainingAh");
+                    putCursorValue(row, c, "capacity_ah", "capacityAh"); putCursorValue(row, c, "connected", "connected");
+                    putCursorValue(row, c, "raw_frame_hex", "rawFrameHex"); rows.put(row);
+                }
+            }
+            result.put("from", fromMs); result.put("to", toMs); result.put("total", total); result.put("offset", offset);
+            result.put("limit", limit); result.put("returned", rows.length()); result.put("hasMore", offset + rows.length() < total);
+            result.put("samples", rows);
+            JSONArray coverage = new JSONArray();
+            Map<String, JSONObject> coverageByBattery = new HashMap<>();
+            Map<String, JSONArray> gapsByBattery = new HashMap<>();
+            Map<String, Long> previousTimeByBattery = new HashMap<>();
+            Map<String, Integer> gapCountByBattery = new HashMap<>();
+            try (Cursor c = db.rawQuery("SELECT battery_id,COALESCE(MAX(battery_name),''),COUNT(*),MIN(time_ms),MAX(time_ms) FROM samples WHERE time_ms BETWEEN ? AND ? GROUP BY battery_id ORDER BY battery_id",
+                    new String[]{String.valueOf(fromMs), String.valueOf(toMs)})) {
+                while (c.moveToNext()) {
+                    JSONObject battery = new JSONObject(); battery.put("batteryId", c.getString(0)); battery.put("batteryName", c.getString(1));
+                    battery.put("samples", c.getLong(2)); battery.put("firstTime", c.getLong(3)); battery.put("lastTime", c.getLong(4));
+                    JSONArray gaps = new JSONArray(); battery.put("gaps", gaps); battery.put("totalGaps", 0);
+                    coverage.put(battery); coverageByBattery.put(c.getString(0), battery); gapsByBattery.put(c.getString(0), gaps);
+                    gapCountByBattery.put(c.getString(0), 0);
+                }
+            }
+            try (Cursor c = db.rawQuery("SELECT battery_id,time_ms FROM samples WHERE time_ms BETWEEN ? AND ? ORDER BY battery_id,time_ms,_id",
+                    new String[]{String.valueOf(fromMs), String.valueOf(toMs)})) {
+                while (c.moveToNext()) {
+                    String batteryId = c.getString(0); long time = c.getLong(1); Long previous = previousTimeByBattery.put(batteryId, time);
+                    if (previous != null && time - previous > 15000L) {
+                        int count = gapCountByBattery.getOrDefault(batteryId, 0) + 1; gapCountByBattery.put(batteryId, count);
+                        JSONArray gaps = gapsByBattery.get(batteryId);
+                        if (gaps != null && gaps.length() < 100) {
+                            JSONObject gap = new JSONObject(); gap.put("from", previous); gap.put("to", time); gap.put("missingDurationMs", time - previous - 10000L); gaps.put(gap);
+                        }
+                    }
+                }
+            }
+            for (int i = 0; i < coverage.length(); i++) {
+                JSONObject battery = coverage.optJSONObject(i); if (battery != null) battery.put("totalGaps", gapCountByBattery.getOrDefault(battery.optString("batteryId"), 0));
+            }
+            result.put("gapThresholdMs", 15000);
+            result.put("coverage", coverage);
+        } catch (Exception error) {
+            try { result.put("error", error.getMessage() == null ? "No se pudo leer el registro nativo." : error.getMessage()); } catch (Exception ignored) {}
+        }
+        return result;
+    }
+
+    public synchronized long countSamples(long fromMs, long toMs) {
+        if (toMs < fromMs) return 0;
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM samples WHERE time_ms BETWEEN ? AND ?", new String[]{String.valueOf(fromMs), String.valueOf(toMs)})) {
+            return c.moveToFirst() ? c.getLong(0) : 0;
+        }
+    }
+
+    public synchronized void exportCsv(OutputStream stream) throws IOException { exportCsv(stream, Long.MIN_VALUE, Long.MAX_VALUE); }
+
+    public synchronized void exportCsv(OutputStream stream, long fromMs, long toMs) throws IOException {
         BufferedWriter out = new BufferedWriter(new OutputStreamWriter(stream, StandardCharsets.UTF_8), 32768);
         String[] header = {"record_type","timestamp_utc","timestamp_ms","battery_id","battery_name","bms_type","connected","voltage_v","current_a","soc_pct","cell1_v","cell2_v","cell3_v","cell4_v","temp_battery_c","temp_sensors_json","charge_allowed","discharge_allowed","alarms_json","protections_json","remaining_ah","capacity_ah","raw_frame_hex","interval_charge_ah","interval_discharge_ah","interval_net_ah","cumulative_charge_ah","cumulative_discharge_ah","cumulative_net_ah","soc_delta_pct","expected_soc_delta_pct","soc_error_pct","current_other_battery_a","current_difference_a","avg_charge_current_a","avg_discharge_current_a","min_voltage_v","max_voltage_v","max_cell_spread_v","interval_valid","event_type","event_details"};
         writeRow(out, header);
         SQLiteDatabase db = getReadableDatabase();
         Map<String, Totals> totals = new HashMap<>();
-        String sql = "SELECT battery_id,battery_name,bms_type,time_ms,elapsed_ms,voltage_v,current_a,soc_pct,cell1_v,cell2_v,cell3_v,cell4_v,temp_battery_c,temp_sensors_json,charge_allowed,discharge_allowed,alarms_json,protections_json,remaining_ah,capacity_ah,connected,raw_frame_hex FROM samples ORDER BY battery_id,time_ms,_id";
-        try (Cursor c = db.rawQuery(sql, null)) {
+        Map<String, CurrentSeries> currentIndex = loadCurrentIndex(db);
+        String sql = "SELECT battery_id,battery_name,bms_type,time_ms,elapsed_ms,voltage_v,current_a,soc_pct,cell1_v,cell2_v,cell3_v,cell4_v,temp_battery_c,temp_sensors_json,charge_allowed,discharge_allowed,alarms_json,protections_json,remaining_ah,capacity_ah,connected,raw_frame_hex FROM samples WHERE time_ms BETWEEN ? AND ? ORDER BY battery_id,time_ms,_id";
+        try (Cursor c = db.rawQuery(sql, new String[]{String.valueOf(fromMs), String.valueOf(toMs)})) {
             while (c.moveToNext()) {
                 String id = c.getString(0), name = text(c, "battery_name");
                 Totals s = totals.get(id); if (s == null) { s = new Totals(); totals.put(id, s); } s.name = name;
@@ -249,8 +393,7 @@ public final class BatteryDiagnosticsStore extends SQLiteOpenHelper {
                 double cellMin = Double.POSITIVE_INFINITY, cellMax = Double.NEGATIVE_INFINITY; int cellCount = 0;
                 for (Double cell : cells) if (cell != null) { cellMin = Math.min(cellMin, cell); cellMax = Math.max(cellMax, cell); cellCount++; }
                 if (cellCount >= 2) { double spread = cellMax - cellMin; s.maxCellSpread = s.maxCellSpread == null ? spread : Math.max(s.maxCellSpread, spread); }
-                Double other = null;
-                if (current != null) try (Cursor p = db.rawQuery("SELECT current_a FROM samples WHERE battery_id<>? AND current_a IS NOT NULL AND time_ms BETWEEN ? AND ? ORDER BY ABS(time_ms-?) LIMIT 1", new String[]{id, String.valueOf(time-5000), String.valueOf(time+5000), String.valueOf(time)})) { if (p.moveToFirst() && !p.isNull(0)) other = p.getDouble(0); }
+                Double other = current == null ? null : nearestOtherCurrent(currentIndex, id, time);
                 Double difference = other == null || current == null ? null : current - other;
                 String[] row = new String[header.length]; Arrays.fill(row, "");
                 row[0]="SAMPLE"; row[1]=iso(time); row[2]=String.valueOf(time); row[3]=id; row[4]=name; row[5]=text(c,"bms_type"); row[6]=num(c,"connected")==null?"":(num(c,"connected")!=0?"1":"0");
@@ -266,7 +409,7 @@ public final class BatteryDiagnosticsStore extends SQLiteOpenHelper {
                 s.prevElapsed=elapsed; s.prevCurrent=current; s.prevSoc=soc;
             }
         }
-        try (Cursor c = db.rawQuery("SELECT battery_id,COALESCE(battery_name,''),time_ms,event_type,COALESCE(details,'') FROM events ORDER BY time_ms", null)) {
+        try (Cursor c = db.rawQuery("SELECT battery_id,COALESCE(battery_name,''),time_ms,event_type,COALESCE(details,'') FROM events WHERE time_ms BETWEEN ? AND ? ORDER BY time_ms", new String[]{String.valueOf(fromMs), String.valueOf(toMs)})) {
             while (c.moveToNext()) {
                 String[] row = new String[header.length]; Arrays.fill(row, "");
                 row[0]="EVENT"; row[1]=iso(c.getLong(2)); row[2]=String.valueOf(c.getLong(2)); row[3]=c.getString(0); row[4]=c.getString(1); row[40]=c.getString(3); row[41]=c.getString(4);
