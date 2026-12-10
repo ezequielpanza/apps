@@ -37,4 +37,25 @@ public final class BatteryChartHistoryStoreTest {
         assertEquals(1,store.pendingRows(50).length());
         store.close();context.deleteDatabase(name);
     }
+    @Test public void legacyHistoryImportPreservesEveryFieldAcrossRestart() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name="chart-history-legacy-import-test.db";context.deleteDatabase(name);
+        long time=System.currentTimeMillis()-30_000;
+        JSONObject source=new JSONObject().put("time",time).put("voltage",13.37).put("newDynamicField","kept")
+                .put("batteries",new JSONArray().put(new JSONObject().put("id","HSF5D0").put("current",4.25)));
+        JSONArray legacy=new JSONArray().put(source);
+        BatteryChartHistoryStore store=new BatteryChartHistoryStore(context,name);
+        assertEquals(1,store.importLegacy(legacy.toString()));
+        assertEquals(0,store.importLegacy(legacy.toString()));
+        store.close();
+
+        store=new BatteryChartHistoryStore(context,name);
+        JSONArray rows=store.pendingRows(10);assertEquals(1,rows.length());
+        JSONObject restored=rows.getJSONObject(0);
+        assertEquals(13.37,restored.getDouble("voltage"),0.0001);
+        assertEquals("kept",restored.getString("newDynamicField"));
+        assertEquals(4.25,restored.getJSONArray("batteries").getJSONObject(0).getDouble("current"),0.0001);
+        store.close();context.deleteDatabase(name);
+    }
+
 }
