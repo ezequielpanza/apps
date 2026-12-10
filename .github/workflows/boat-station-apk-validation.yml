@@ -7,19 +7,13 @@ on:
       - 'apps/boat-station/core/**'
       - 'apps/boat-station/web/**'
       - '.github/workflows/boat-station-apk-validation.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'apps/boat-station/core/**'
-      - 'apps/boat-station/web/**'
-      - '.github/workflows/boat-station-apk-validation.yml'
 
 permissions:
   contents: read
 
 jobs:
   diagnostics-volume-test:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,13 +36,13 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          arch: arm64-v8a
+          arch: x86_64
           profile: pixel_7
           emulator-options: -no-window -no-audio -no-boot-anim
           script: gradle -p apps/boat-station/core :app:connectedDebugAndroidTest --stacktrace
 
   release-update-test:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -78,31 +72,81 @@ jobs:
           test -n "$BOAT_STATION_KEYSTORE_BASE64"
           printf '%s' "$BOAT_STATION_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/boatstation.jks"
           BOAT_STATION_KEYSTORE_PATH="$RUNNER_TEMP/boatstation.jks" gradle -p apps/boat-station/core :app:assembleRelease --stacktrace
-      - name: Compare package signature and version to 1.2.232
+      - name: Compare package signature and version to 1.2.233
         shell: bash
         run: |
           set -euo pipefail
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
-          BASE=apps/boat-station/core/releases/BoatStation-1.2.232.apk
+          BASE=apps/boat-station/core/releases/BoatStation-1.2.233.apk
           APK=apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
           "$APKSIGNER" verify "$BASE"
           "$APKSIGNER" verify "$APK"
           cert_digest() { "$APKSIGNER" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':'; }
           test "$(cert_digest "$BASE")" = "$(cert_digest "$APK")"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.boatstation.app' versionCode='11225' versionName='1.2.233'"
-      - name: Install 1.2.232, then update in place
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.boatstation.app' versionCode='11226' versionName='1.2.234'"
+      - name: Install 1.2.233, then update in place
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          arch: arm64-v8a
+          arch: x86_64
           profile: pixel_7
           emulator-options: -no-window -no-audio -no-boot-anim
           script: |
-            adb install apps/boat-station/core/releases/BoatStation-1.2.232.apk
+            adb install apps/boat-station/core/releases/BoatStation-1.2.233.apk
             adb install -r apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
-            adb shell dumpsys package com.boatstation.app | grep -E 'versionCode=11225.*versionName=1.2.233'
+            adb shell dumpsys package com.boatstation.app | grep -E 'versionCode=11226.*versionName=1.2.234'
             adb shell pm path com.boatstation.app | grep 'base.apk'
+
+  update-preservation-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout update source
+        uses: actions/checkout@v4
+      - name: Checkout 1.2.233 base source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: base
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android platform
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build base, update, and instrumentation APKs
+        run: |
+          set -euo pipefail
+          gradle -p base/apps/boat-station/core :app:assembleDebug --stacktrace
+          cp base/apps/boat-station/core/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/boatstation-1.2.233-debug.apk"
+          gradle -p apps/boat-station/core :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Install 1.2.233, seed local history and queue, update in place, verify
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -no-audio -no-boot-anim
+          script: |
+            set -euo pipefail
+            adb install "$RUNNER_TEMP/boatstation-1.2.233-debug.apk"
+            adb install apps/boat-station/core/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#seedUpgradeFixture com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/seed-test.log"
+            grep -F 'OK (1 test)' "$RUNNER_TEMP/seed-test.log"
+            adb install -r apps/boat-station/core/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#verifyUpgradeFixtureSurvivesUpdate com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/preserve-test.log"
+            grep -F 'OK (1 test)' "$RUNNER_TEMP/preserve-test.log"
+            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#batteryModuleAssetIsPlainJavaScript,com.boatstation.app.BoatStationStartupTest#startupShowsServerModules com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/startup-test.log"
+            grep -F 'OK (2 tests)' "$RUNNER_TEMP/startup-test.log"
 
   validate:
     runs-on: ubuntu-latest
@@ -131,6 +175,12 @@ jobs:
       - name: Check changed web JavaScript and tests
         run: |
           node --check apps/boat-station/web/app.js
+          node --check apps/boat-station/web/modules/batteries-clean.js
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          source=Path('apps/boat-station/web/modules/batteries-clean.js').read_bytes()
+          assert source.startswith(b'import '), 'Battery module must be plain JavaScript, not compressed bytes'
+          PYCODE
           node --check apps/boat-station/web/modules/gps-stable.js
           node --check apps/boat-station/web/gps-location-model.mjs
           node --check apps/boat-station/web/sw.js
