@@ -30,7 +30,7 @@ async function launch(viewport, prefix) {
   await page.locator('#fixtureLaunch').click();
   const rootWindow = page.locator('#runtimeToolbar');
   try { await rootWindow.waitFor({ state: 'visible', timeout: 12000 }); } catch (error) {
-    const state = await page.evaluate(() => ({ overlayHidden: document.querySelector('#runtimeOverlay').hidden, toolbarHidden: document.querySelector('#runtimeToolbar').hidden, menuHidden: document.querySelector('#runtimeMenuPanel').hidden, liveChecked: document.querySelector('#runtimeLiveModeToggle').checked, status: document.querySelector('#runtimeStatus').textContent, startError: window.fixtureState?.startError || null }));
+    const state = await page.evaluate(() => ({ overlayHidden: document.querySelector('#runtimeOverlay').hidden, toolbarHidden: document.querySelector('#runtimeToolbar').hidden, menuHidden: document.querySelector('#runtimeMenuPanel').hidden, liveChecked: document.querySelector('#runtimeLiveModeToggle').checked, status: document.querySelector('#runtimeStatus').textContent, startError: window.fixtureState?.startError || null, stageMatches: document.querySelectorAll('.runtime-stage-wrap').length, stageInsideOverlay: Boolean(document.querySelector('#runtimeOverlay .runtime-stage-wrap')), overlayTail: document.querySelector('#runtimeOverlay')?.innerHTML.slice(-400) || null }));
     throw new Error(`No abrió la ventana raíz: ${JSON.stringify(state)}; page errors=${JSON.stringify(pageErrors)}; ${error.message}`);
   }
   const rootRect = await rootWindow.boundingBox();
