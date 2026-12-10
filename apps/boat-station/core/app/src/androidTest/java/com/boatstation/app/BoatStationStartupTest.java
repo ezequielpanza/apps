@@ -67,7 +67,7 @@ public final class BoatStationStartupTest {
         assertTrue("Fixture must be waiting in the persistent FIFO queue",
                 store.queueStatus().optInt("pending", 0) == 81);
         assertTrue(new java.io.File(context.getDatabasePath("boat_station_battery_chart_history.db").getPath()).exists());
-        seedLargeDiagnosticsDatabase(context);
+        seedDiagnosticsDatabase(context);
         seedPreviousWebConfiguration(context);
         store.close();
     }
