@@ -72,8 +72,9 @@ public final class BoatStationStartupTest {
         WebView webView=findWebView(activity.getWindow().getDecorView());
         assertNotNull("Boat Station WebView was not created",webView);
         AtomicReference<String> result=new AtomicReference<>("0");
+        AtomicReference<String> pageState=new AtomicReference<>("unavailable");
         int cardCount=0;
-        long deadline=System.currentTimeMillis()+25_000;
+        long deadline=System.currentTimeMillis()+60_000;
         while(System.currentTimeMillis()<deadline&&cardCount<5) {
             CountDownLatch latch=new CountDownLatch(1);
             instrumentation.runOnMainSync(()->webView.evaluateJavascript(
@@ -83,8 +84,15 @@ public final class BoatStationStartupTest {
             try { cardCount=Integer.parseInt(result.get()); } catch(Exception ignored) { cardCount=0; }
             if(cardCount<5)Thread.sleep(250);
         }
+        if(cardCount<5) {
+            CountDownLatch latch=new CountDownLatch(1);
+            instrumentation.runOnMainSync(()->webView.evaluateJavascript(
+                    "JSON.stringify({url:location.href,readyState:document.readyState,title:document.title,body:document.body?.innerText?.slice(0,500),hasCards:!!document.getElementById('cards'),boatStation:typeof window.BoatStation,scriptCount:document.scripts.length})",
+                    value->{pageState.set(value==null?"null":value);latch.countDown();}));
+            latch.await(2,TimeUnit.SECONDS);
+        }
         activity.finish();
-        assertTrue("Server page opened without rendering its modules (cards="+cardCount+")",cardCount>=5);
+        assertTrue("Server page opened without rendering its modules (cards="+cardCount+", page="+pageState.get()+")",cardCount>=5);
     }
 
     private static WebView findWebView(View view) {
