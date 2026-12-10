@@ -710,3 +710,55 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   .runtime-overlay.live-active .runtime-perspective-anchors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .runtime-overlay.live-active .runtime-character-perspective { gap: 6px; padding: 8px; }
 }
+
+/* Live Edit character sizing stays on the actor, never in the panel. */
+.runtime-overlay .runtime-character-scale-box {
+  position: fixed;
+  z-index: 9;
+  box-sizing: border-box;
+  border: 1.5px solid var(--as-border-strong, #e2c979);
+  pointer-events: none;
+}
+.runtime-overlay .runtime-character-scale-box[hidden] { display: none !important; }
+.runtime-overlay .runtime-character-scale-toolbar {
+  position: absolute;
+  right: -2px;
+  top: -48px;
+  display: flex;
+  gap: 5px;
+  padding: 4px;
+  border: 1px solid var(--as-border-strong, #e2c979);
+  border-radius: 12px;
+  background: rgba(20, 32, 36, .96);
+  pointer-events: auto;
+}
+.runtime-overlay .runtime-character-scale-anchor {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 5px;
+  border: 1px solid var(--as-border-strong, #e2c979);
+  border-radius: 9px;
+  color: var(--as-text, #f7edcf);
+  background: rgba(35, 55, 59, .96);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.runtime-overlay .runtime-character-scale-anchor:active { background: rgba(70, 93, 91, .98); }
+.runtime-overlay .runtime-character-scale-corner {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f0c66a;
+  box-shadow: 0 0 0 2px rgba(19, 29, 32, .92), inset 0 0 0 2px #fff0c6;
+  pointer-events: auto;
+  touch-action: none;
+}
+.runtime-overlay .runtime-character-scale-corner--nw { left: -11px; top: -11px; cursor: nwse-resize; }
+.runtime-overlay .runtime-character-scale-corner--ne { right: -11px; top: -11px; cursor: nesw-resize; }
+.runtime-overlay .runtime-character-scale-corner--sw { left: -11px; bottom: -11px; cursor: nesw-resize; }
+.runtime-overlay .runtime-character-scale-corner--se { right: -11px; bottom: -11px; cursor: nwse-resize; }
