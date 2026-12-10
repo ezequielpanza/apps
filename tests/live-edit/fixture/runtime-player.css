@@ -157,14 +157,14 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 }
 .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window {
   position: fixed !important;
-  inset: calc(68px + env(safe-area-inset-top, 0px)) auto auto calc(12px + env(safe-area-inset-left, 0px)) !important;
+  inset: calc(24px + env(safe-area-inset-top, 0px)) auto auto calc(12px + env(safe-area-inset-left, 0px)) !important;
   z-index: 35;
   display: grid !important;
   grid-template-rows: auto minmax(0, 1fr);
   align-content: start;
   gap: 12px;
   box-sizing: border-box;
-  width: min(340px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  width: min(440px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   max-height: calc(100dvh - 84px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow: hidden;
   padding: 14px;
@@ -418,3 +418,79 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 }
 .runtime-overlay .as-button--primary { background:var(--as-action); }
 .runtime-overlay .runtime-dialogue-name-error { margin:0; color:#ffc2c8; font-size:13px; min-height:1.2em; }
+
+/* Root Live Edit actions use a stable 3 × 2 layout at every viewport size. */
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(56px, auto);
+  align-items: stretch;
+  gap: 8px;
+}
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-floor-editor,
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-hotspot-editor,
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-inventory-editor {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: stretch;
+  min-width: 0;
+  width: 100%;
+}
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-floor-editor > .runtime-live-control,
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-hotspot-editor > .runtime-live-control,
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-inventory-editor > .runtime-live-control,
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-live-control {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 56px;
+  padding: 6px 4px;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Mobile root Live Edit: centered below the safe area with six touch-sized actions. */
+@media (max-width: 600px) {
+  .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window {
+    inset: calc(8px + env(safe-area-inset-top, 0px)) auto auto 50% !important;
+    transform: translateX(-50%);
+    width: min(360px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 20px));
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+  .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(56px, auto);
+    align-items: stretch;
+    gap: 8px;
+  }
+  .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-floor-editor,
+  .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-hotspot-editor,
+  .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-inventory-editor {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: stretch;
+    min-width: 0;
+    width: 100%;
+  }
+  .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-floor-editor > .runtime-live-control,
+  .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-hotspot-editor > .runtime-live-control,
+  .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-inventory-editor > .runtime-live-control,
+  .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-live-control {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    min-height: 56px;
+    padding: 6px 4px;
+    font-size: clamp(11px, 3vw, 13px);
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
