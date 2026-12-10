@@ -7,6 +7,12 @@ on:
       - 'apps/boat-station/core/**'
       - 'apps/boat-station/web/**'
       - '.github/workflows/boat-station-apk-validation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/boat-station/core/**'
+      - 'apps/boat-station/web/**'
+      - '.github/workflows/boat-station-apk-validation.yml'
 
 permissions:
   contents: read
