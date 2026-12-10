@@ -1,0 +1,18 @@
+# Prueba visual aislada de Live Edit
+
+Este paquete contiene solo la interfaz Live Edit, el runtime y un proyecto sintético. No incluye el proyecto Monkey Island, escenas, guion, credenciales ni datos de usuario.
+
+## Ejecución en GitHub Actions
+
+El workflow `adventure-studio-live-edit-visual.yml` usa la imagen oficial `mcr.microsoft.com/playwright:v1.57.0-noble`, que ya trae Chromium, y agrega el paquete Playwright de la misma versión. No descarga un navegador desde el executor local.
+
+## Ejecución local con Chromium/Playwright ya instalados
+
+Desde esta carpeta:
+
+```sh
+npm install --no-save playwright@1.57.0
+node verify.mjs
+```
+
+El harness se sirve solo en `127.0.0.1:4173`. Genera capturas JPG sintéticas en `screenshots/` y comprueba el layout en 1440×900 y 390×844, la ventana raíz, Escena, Personaje, Hablar y guardar/cancelar diálogo desde Hot Spot.
