@@ -114,3 +114,25 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-inventory-tool-panel .runtime-list-actions>.runtime-list-icon-button:disabled{opacity:.72}
 .runtime-tool-action-button{align-self:flex-start;min-height:42px;padding:9px 16px;border:1px solid #d8c48c;border-radius:9px;background:#24353a;color:#f7edcf;font:600 15px/1.2 system-ui,sans-serif;cursor:pointer}
 .runtime-tool-action-button:disabled{opacity:.55;cursor:default}
+
+.runtime-toolbar{position:fixed;z-index:80;top:calc(12px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px));right:auto;bottom:auto;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:12px;width:min(360px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:16px;border:1px solid #d8c48c;border-radius:14px;background:rgba(21,31,36,.98);box-shadow:0 18px 60px #000a;color:#f7edcf}
+.runtime-toolbar[hidden]{display:none!important}
+.runtime-toolbar .runtime-title{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%}
+.runtime-toolbar>div:first-child{display:flex;flex-direction:column;gap:8px}
+.runtime-toolbar>div:first-child>span{font-size:14px;color:#c6ced1}
+.runtime-toolbar .runtime-title>strong{font-size:19px}
+.runtime-toolbar .runtime-actions{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px}
+.runtime-toolbar .runtime-actions>.runtime-scene-editor{display:contents}
+.runtime-toolbar .runtime-actions>.runtime-live-control,.runtime-toolbar .runtime-actions>.runtime-scene-editor>.runtime-live-control{box-sizing:border-box;width:100%;max-width:100%;min-height:46px}
+#runtimeLiveEditCloseButton{position:static;display:inline-flex;flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:1px solid #d8c48c;border-radius:10px;background:#24353a;color:#f7edcf;font:600 23px/1 system-ui,sans-serif}
+.runtime-scene-tool-content{position:static;display:flex;flex-direction:column;gap:12px;width:100%;max-width:100%;max-height:none;overflow:visible;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.runtime-scene-tool-content[hidden]{display:none!important}
+.runtime-scene-tool-content .runtime-scene-select-row{grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.runtime-scene-tool-content .runtime-list-actions>.runtime-list-icon-button{box-sizing:border-box;flex:0 0 44px;width:44px;height:44px}
+.runtime-scene-tool-content .runtime-list-actions>.runtime-list-icon-button:disabled{opacity:1}
+.runtime-dialogues-window{top:calc(12px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px));width:min(540px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:16px;border-radius:14px}
+.runtime-dialogues-window>header>.runtime-tool-window-controls{display:flex;align-items:center;gap:8px}
+.runtime-dialogues-window>header button.runtime-tool-icon-button{box-sizing:border-box;display:inline-flex;flex:0 0 44px;align-items:center;justify-content:center;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:1px solid #d8c48c;border-radius:10px;background:#24353a;color:#f7edcf;font:600 23px/1 system-ui,sans-serif}
+.runtime-dialogues-window>header button.runtime-tool-save{background:#304c3d;color:#fff2d0}
+.runtime-dialogue-select-row>.runtime-list-icon-button{box-sizing:border-box;flex:0 0 44px;width:44px;height:44px}
+.runtime-dialogue-select-row>.runtime-list-icon-button:disabled{opacity:1}
