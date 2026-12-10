@@ -256,6 +256,24 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   background: #365254;
   transform: none;
 }
+.runtime-overlay.live-active .runtime-tool-window .runtime-live-control,
+.runtime-overlay.live-active .runtime-dialogues-window .runtime-live-control {
+  box-sizing: border-box;
+  min-height: 48px;
+  color: var(--as-text);
+  background: rgba(36, 59, 62, .92);
+  border: 2px solid var(--as-border-strong);
+  border-radius: var(--as-radius-control);
+  font: 700 16px/1.2 system-ui, sans-serif;
+  box-shadow: 0 3px 10px #0004;
+}
+.runtime-overlay.live-active .runtime-tool-window .runtime-live-control:hover:not(:disabled),
+.runtime-overlay.live-active .runtime-dialogues-window .runtime-live-control:hover:not(:disabled) {
+  background: #365254;
+  transform: none;
+}
+.runtime-overlay.live-active .runtime-scene-tool-content .runtime-scene-background { width: 100%; }
+.runtime-overlay.live-active .runtime-dialogue-actions .runtime-live-control { width: 100%; }
 .runtime-overlay .as-icon-button {
   box-sizing: border-box;
   display: inline-grid;
