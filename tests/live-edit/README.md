@@ -8,6 +8,8 @@ El workflow `adventure-studio-live-edit-visual.yml` usa la imagen oficial `mcr.m
 
 ## Ejecución local con Chromium/Playwright ya instalados
 
+La escena de prueba incluye fondos sintéticos apaisado y vertical para comprobar que el encuadre automático cubra los cuatro bordes sin bandas negras. La suite compara los límites del fondo con los del escenario y revisa ventanas, controles ×/✓ y el recorrido transaccional Hot Spot → Acciones → Hablar → Nuevo diálogo.
+
 Desde esta carpeta:
 
 ```sh
