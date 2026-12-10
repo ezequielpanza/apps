@@ -23,6 +23,8 @@ jobs:
         run: npm install --no-save --prefix tests/live-edit playwright@1.57.0
       - name: Verify Live Edit at desktop and mobile sizes
         run: node tests/live-edit/verify.mjs
+      - name: Verify published PWA assets in mobile viewport (read-only)
+        run: node tests/live-edit/verify-published-mobile.mjs
       - name: Save synthetic screenshots
         if: always()
         uses: actions/upload-artifact@v4
