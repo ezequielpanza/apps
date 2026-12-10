@@ -326,6 +326,7 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-overlay .runtime-tool-window.as-window-modal .as-window-title { color: var(--as-text); font: 700 20px/1.2 system-ui, sans-serif; }
 .runtime-overlay .runtime-tool-window.as-window-modal .runtime-tool-window-body { display: flex; flex-direction: column; gap: 12px; }
 .runtime-overlay .runtime-dialogues-window.as-window-modal {
+  box-sizing: border-box;
   z-index: 120;
   top: calc(50% + 8px);
   left: 50%;
