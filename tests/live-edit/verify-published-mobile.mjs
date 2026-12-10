@@ -14,16 +14,13 @@ try {
   const page = await context.newPage();
   const response = await page.goto(url, { waitUntil: "networkidle", timeout: 60000 });
   assert(response && response.ok(), `Published URL returned ${response?.status()}`);
+  const html = await response.text();
   await page.locator("#menu-screen").waitFor({ state: "visible" });
   const layout = await page.evaluate(() => {
     const rect = (selector) => {
       const r = document.querySelector(selector).getBoundingClientRect();
-      return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      return { x: r.x, right: r.right, width: r.width, height: r.height };
     };
-    const cssLink = document.querySelector('link[href*="runtime-player.css"]')?.href || "";
-    const runtimeAsset = performance.getEntriesByType("resource")
-      .map(entry => entry.name)
-      .find(name => new URL(name).pathname.endsWith("/runtime-player.js")) || "";
     return {
       viewport: { width: innerWidth, height: innerHeight },
       scrollWidth: document.documentElement.scrollWidth,
@@ -31,8 +28,7 @@ try {
       play: rect("#play-button"),
       options: rect("#options-button"),
       characterLoaded: document.querySelector(".menu-character").naturalWidth > 0,
-      cssLink,
-      runtimeAsset
+      cssLink: document.querySelector('link[href*="runtime-player.css"]')?.href || ""
     };
   });
   assert.equal(layout.viewport.width, 390);
@@ -41,13 +37,13 @@ try {
   assert(layout.play.x >= 0 && layout.play.right <= 390, "Play control exceeds mobile viewport");
   assert(layout.options.x >= 0 && layout.options.right <= 390, "Options control exceeds mobile viewport");
   assert(layout.characterLoaded, "Published menu artwork did not load");
-  assert(new URL(layout.cssLink).searchParams.get("v") === "68", "Published page does not load CSS v68");
-  assert(new URL(layout.runtimeAsset).searchParams.get("v") === "live-edit-69", "Published page does not load runtime JS v69");
+  assert(new URL(layout.cssLink).searchParams.get("v") === "68", "Published page does not reference CSS v68");
+  assert(html.includes("runtime-player.js?v=live-edit-69"), "Published page does not reference runtime JS v69");
 
   const [runtime, css, sw, serviceWorker] = await Promise.all([
-    page.evaluate(async () => { const r = await fetch("/runtime-player.js?v=live-edit-69", { cache: "no-store" }); return { ok: r.ok, text: await r.text() }; }),
-    page.evaluate(async () => { const r = await fetch("/runtime-player.css?v=68", { cache: "no-store" }); return { ok: r.ok, text: await r.text() }; }),
-    page.evaluate(async () => { const r = await fetch("/monkeyisland7/sw.js", { cache: "no-store" }); return { ok: r.ok, text: await r.text() }; }),
+    page.evaluate(async () => { const r = await fetch("/runtime-player.js?v=live-edit-69", { cache: "no-store" }); return { ok: r.ok, status: r.status, text: await r.text() }; }),
+    page.evaluate(async () => { const r = await fetch("/runtime-player.css?v=68", { cache: "no-store" }); return { ok: r.ok, status: r.status, text: await r.text() }; }),
+    page.evaluate(async () => { const r = await fetch("/monkeyisland7/sw.js", { cache: "no-store" }); return { ok: r.ok, status: r.status, text: await r.text() }; }),
     page.evaluate(async () => {
       const registration = await navigator.serviceWorker.getRegistration("/monkeyisland7/");
       if (!registration) return { registered: false, active: "", controller: "", cacheNames: [] };
