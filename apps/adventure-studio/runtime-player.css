@@ -538,7 +538,7 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 }
 
 /* Keep the dialogue cancel mark optically consistent on narrow viewports. */
-.runtime-dialogues-window > header > #runtimeDialogueWindowClose {
+.runtime-dialogues-window > header .as-window-header-actions > #runtimeDialogueWindowClose {
   box-sizing: border-box;
   flex: 0 0 48px;
   width: 48px;
