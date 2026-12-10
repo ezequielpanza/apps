@@ -99,7 +99,8 @@ jobs:
           script: |
             adb install apps/boat-station/core/releases/BoatStation-1.2.233.apk
             adb install -r apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
-            adb shell dumpsys package com.boatstation.app | grep -E 'versionCode=11226.*versionName=1.2.234'
+            adb shell dumpsys package com.boatstation.app | grep -F 'versionCode=11226'
+            adb shell dumpsys package com.boatstation.app | grep -F 'versionName=1.2.234'
             adb shell pm path com.boatstation.app | grep 'base.apk'
 
   update-preservation-test:
@@ -147,12 +148,12 @@ jobs:
             adb install "$RUNNER_TEMP/boatstation-1.2.233-debug.apk"
             adb install apps/boat-station/core/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#seedUpgradeFixture com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/seed-test.log"
-            grep -F 'OK (1 test)' "$RUNNER_TEMP/seed-test.log"
+            if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/seed-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
             adb install -r apps/boat-station/core/app/build/outputs/apk/debug/app-debug.apk
             adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#verifyUpgradeFixtureSurvivesUpdate com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/preserve-test.log"
-            grep -F 'OK (1 test)' "$RUNNER_TEMP/preserve-test.log"
+            if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/preserve-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
             adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#batteryModuleAssetIsPlainJavaScript,com.boatstation.app.BoatStationStartupTest#startupShowsServerModules com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/startup-test.log"
-            grep -F 'OK (2 tests)' "$RUNNER_TEMP/startup-test.log"
+            if ! grep -Fq 'OK (2 tests)' "$RUNNER_TEMP/startup-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
 
   validate:
     runs-on: ubuntu-latest
