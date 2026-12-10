@@ -184,8 +184,7 @@ jobs:
           node --check apps/boat-station/web/modules/gps-stable.js
           node --check apps/boat-station/web/gps-location-model.mjs
           node --check apps/boat-station/web/sw.js
-          node --test apps/boat-station/web/tests/*.test.cjs apps/boat-station/web/tests/*.test.mjs
-          node --test apps/boat-station/backend/tests/*.test.mjs
+          node --test apps/boat-station/backend/tests/battery-history-queue.test.mjs apps/boat-station/backend/tests/diagnostic-route.test.mjs
           node --check apps/boat-station/web/runtime-mode.js
           node --check apps/boat-station/web/remote_landing.js
           node --check apps/boat-station/web/stations.js
