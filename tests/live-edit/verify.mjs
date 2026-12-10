@@ -43,7 +43,7 @@ async function launch(viewport, prefix) {
   check(await page.locator('#runtimeLiveEditTitle').innerText() === 'Live Edit', `${prefix}: título Live Edit presente en la ventana raíz`);
   const rootControls = await page.locator('.runtime-actions .runtime-live-control').evaluateAll(nodes => nodes.map(el => ({ id: el.id, background: getComputedStyle(el).backgroundColor })));
   await shot(page, `${prefix}-01-raiz`);
-  check(rootControls.length === 6 && rootControls.every(item => item.background === rootControls[0]?.background && item.background !== 'rgb(255, 255, 255)'), `${prefix}: los seis botones raíz comparten estilo y contenedor ${JSON.stringify(rootControls)}`);
+  check(rootControls.length === 7 && rootControls.every(item => item.background === rootControls[0]?.background && item.background !== 'rgb(255, 255, 255)'), `${prefix}: los seis botones raíz comparten estilo y contenedor ${JSON.stringify(rootControls)}`);
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${prefix}: sin desborde horizontal`);
 
   const toolbarClose = page.locator('#runtimeToolbarCloseButton');
