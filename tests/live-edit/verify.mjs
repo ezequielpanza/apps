@@ -41,13 +41,18 @@ async function launch(viewport, prefix) {
   check(rootStyle !== 'rgba(0, 0, 0, 0)' && rootStyle !== 'transparent', `${prefix}: raíz con superficie visible`);
   check(xBox && xBox.width >= 40 && xBox.height >= 40 && xBox.x >= rootRect.x && xBox.y >= rootRect.y, `${prefix}: X raíz alineada dentro del encabezado`);
   check(await page.locator('#runtimeLiveEditTitle').innerText() === 'Live Edit', `${prefix}: título Live Edit presente en la ventana raíz`);
+  const rootControls = await page.locator('.runtime-actions .runtime-live-control').evaluateAll(nodes => nodes.map(el => ({ id: el.id, background: getComputedStyle(el).backgroundColor })));
+  check(rootControls.length === 6 && rootControls.every(item => item.background === rootControls[0].background && item.background !== 'rgb(255, 255, 255)'), `${prefix}: los seis botones raíz comparten estilo y contenedor`);
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${prefix}: sin desborde horizontal`);
   await shot(page, `${prefix}-01-raiz`);
 
   const toolbarClose = page.locator('#runtimeToolbarCloseButton');
   check(await rootWindow.locator('.runtime-toolbar-header #runtimeToolbarCloseButton').count() === 1, `${prefix}: X está dentro del encabezado raíz`);
   await toolbarClose.click();
-  check(await rootWindow.isHidden() && await page.locator('#runtimeMenuButton').evaluate(el => document.activeElement === el), `${prefix}: X raíz sale de Live Edit y devuelve foco`);
+  await rootWindow.waitFor({ state: 'hidden' });
+  check(await rootWindow.isHidden(), `${prefix}: X raíz cierra Live Edit`);
+  await page.waitForFunction(() => document.activeElement?.id === 'runtimeMenuButton');
+  check(await page.locator('#runtimeMenuButton').evaluate(el => document.activeElement === el), `${prefix}: X raíz devuelve foco al menú`);
   await page.locator('#runtimeMenuButton').click();
   await page.locator('#runtimeLiveModeToggle').click();
 
@@ -119,6 +124,7 @@ async function launch(viewport, prefix) {
   // New page, independent state: cancel the dialogue editor itself before saving.
   await page.close();
   const cancelPage = await context.newPage();
+  cancelPage.on('pageerror', error => pageErrors.push(error.stack || error.message));
   await cancelPage.goto('http://127.0.0.1:4173/');
   await cancelPage.locator('#fixtureLaunch').click();
   await cancelPage.locator('#runtimeToolbar').waitFor({ state: 'visible', timeout: 12000 });
