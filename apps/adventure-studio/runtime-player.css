@@ -560,3 +560,12 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   background: #151f24 !important;
   box-shadow: 0 4px 0 #151f24;
 }
+
+/* Place the sticky header at the modal's actual top edge; no scrollable padding gap. */
+.runtime-overlay.live-active .runtime-dialogues-window.as-window-modal {
+  padding-top: 0 !important;
+}
+.runtime-overlay.live-active .runtime-dialogues-window.as-window-modal > .as-window-header {
+  top: 0 !important;
+  margin: 0 calc(-1 * clamp(16px, 4vw, 24px)) 12px !important;
+}
