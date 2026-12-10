@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   diagnostics-volume-test:
-    needs: update-preservation-test
+    needs: release-update-test
     timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
@@ -111,72 +111,17 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot
           script: |
             adb install apps/boat-station/core/releases/BoatStation-1.2.233.apk
-            adb install -r apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
-            adb shell dumpsys package com.boatstation.app | grep -F 'versionCode=11226'
-            adb shell dumpsys package com.boatstation.app | grep -F 'versionName=1.2.234'
-            adb shell pm path com.boatstation.app | grep 'base.apk'
             adb install apps/boat-station/core/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#seedUpgradeFixture com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/signed-seed-test.log"
             if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/signed-seed-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
             adb install -r apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
+            adb shell dumpsys package com.boatstation.app | grep -F 'versionCode=11226'
+            adb shell dumpsys package com.boatstation.app | grep -F 'versionName=1.2.234'
+            adb shell pm path com.boatstation.app | grep 'base.apk'
             adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#verifyUpgradeFixtureSurvivesUpdate com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/signed-preserve-test.log"
             if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/signed-preserve-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
             adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#batteryModuleAssetIsPlainJavaScript,com.boatstation.app.BoatStationStartupTest#startupShowsServerModules com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/signed-startup-test.log"
             if ! grep -Fq 'OK (2 tests)' "$RUNNER_TEMP/signed-startup-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
-
-  update-preservation-test:
-    needs: release-update-test
-    timeout-minutes: 20
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout update source
-        uses: actions/checkout@v4
-      - name: Checkout 1.2.233 base source
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          path: base
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Install Android platform
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.10.2'
-      - name: Build base, update, and instrumentation APKs
-        run: |
-          set -euo pipefail
-          gradle -p base/apps/boat-station/core :app:assembleDebug --stacktrace
-          cp base/apps/boat-station/core/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/boatstation-1.2.233-debug.apk"
-          gradle -p apps/boat-station/core :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
-      - name: Install 1.2.233, seed local history and queue, update in place, verify
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: yes
-        with:
-          api-level: 30
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot
-          script: |
-            set -euo pipefail
-            adb install "$RUNNER_TEMP/boatstation-1.2.233-debug.apk"
-            adb install apps/boat-station/core/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#seedUpgradeFixture com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/seed-test.log"
-            if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/seed-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
-            adb install -r apps/boat-station/core/app/build/outputs/apk/debug/app-debug.apk
-            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#verifyUpgradeFixtureSurvivesUpdate com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/preserve-test.log"
-            if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/preserve-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
-            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#batteryModuleAssetIsPlainJavaScript,com.boatstation.app.BoatStationStartupTest#startupShowsServerModules com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/startup-test.log"
-            if ! grep -Fq 'OK (2 tests)' "$RUNNER_TEMP/startup-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
 
   validate:
     runs-on: ubuntu-latest
