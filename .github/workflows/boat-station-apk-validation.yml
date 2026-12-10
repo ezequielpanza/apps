@@ -34,6 +34,8 @@ jobs:
           gradle-version: '8.10.2'
       - name: Seed and export 447,000 native samples on emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: yes
         with:
           api-level: 35
           arch: x86_64
@@ -87,6 +89,8 @@ jobs:
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.boatstation.app' versionCode='11226' versionName='1.2.234'"
       - name: Install 1.2.233, then update in place
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: yes
         with:
           api-level: 35
           arch: x86_64
@@ -131,6 +135,8 @@ jobs:
           gradle -p apps/boat-station/core :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
       - name: Install 1.2.233, seed local history and queue, update in place, verify
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: yes
         with:
           api-level: 35
           arch: x86_64
