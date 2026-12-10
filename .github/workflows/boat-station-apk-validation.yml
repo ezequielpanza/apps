@@ -37,10 +37,10 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: yes
         with:
-          api-level: 35
+          api-level: 30
           arch: x86_64
-          profile: pixel_7
-          emulator-options: -no-window -no-audio -no-boot-anim
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot
           script: gradle -p apps/boat-station/core :app:connectedDebugAndroidTest --stacktrace
 
   release-update-test:
@@ -92,10 +92,10 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: yes
         with:
-          api-level: 35
+          api-level: 30
           arch: x86_64
-          profile: pixel_7
-          emulator-options: -no-window -no-audio -no-boot-anim
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot
           script: |
             adb install apps/boat-station/core/releases/BoatStation-1.2.233.apk
             adb install -r apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
@@ -139,10 +139,10 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: yes
         with:
-          api-level: 35
+          api-level: 30
           arch: x86_64
-          profile: pixel_7
-          emulator-options: -no-window -no-audio -no-boot-anim
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot
           script: |
             set -euo pipefail
             adb install "$RUNNER_TEMP/boatstation-1.2.233-debug.apk"
