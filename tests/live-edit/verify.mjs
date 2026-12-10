@@ -60,6 +60,8 @@ async function launch(viewport, prefix) {
   const scene = page.locator('#runtimeScenesPanel');
   await scene.waitFor({ state: 'visible' });
   await alignedPair(page, scene, prefix + ': Escena');
+  const sceneRect = await scene.boundingBox();
+  if (viewport.width < 500) check(sceneRect && sceneRect.x >= 0 && sceneRect.y >= 0 && sceneRect.x + sceneRect.width <= view.width + 1 && sceneRect.y + sceneRect.height <= view.height + 1, `${prefix}: ventana Escena completa dentro del viewport ${JSON.stringify(sceneRect)}`);
   await shot(page, `${prefix}-02-escena`);
   const originalName = await page.locator('#runtimeSceneSelect').inputValue().catch(async () => page.locator('#runtimeSceneRenameName').getAttribute('value'));
   await page.locator('#runtimeSceneRenameButton').click();
@@ -106,6 +108,8 @@ async function launch(viewport, prefix) {
   const text = page.locator('#runtimeDialogueLines textarea').first();
   await text.fill('Texto inventado para la verificación.');
   await alignedPair(page, page.locator('#runtimeDialoguesWindow'), prefix + ': Diálogo');
+  const dialogueRect = await page.locator('#runtimeDialoguesWindow').boundingBox();
+  if (viewport.width < 500) check(dialogueRect && dialogueRect.x >= 0 && dialogueRect.y >= 0 && dialogueRect.x + dialogueRect.width <= view.width + 1 && dialogueRect.y + dialogueRect.height <= view.height + 1, `${prefix}: ventana Diálogos completa dentro del viewport ${JSON.stringify(dialogueRect)}`);
   await shot(page, `${prefix}-04-dialogo`);
   await page.locator('#runtimeDialogueSave').click();
   const afterSave = await page.evaluate(() => ({
