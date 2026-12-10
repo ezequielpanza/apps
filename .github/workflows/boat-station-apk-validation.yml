@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   diagnostics-volume-test:
-    runs-on: ubuntu-24.04
+    runs-on: macos-14
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -36,13 +36,13 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          arch: x86_64
+          arch: arm64-v8a
           profile: pixel_7
           emulator-options: -no-window -no-audio -no-boot-anim
           script: gradle -p apps/boat-station/core :app:connectedDebugAndroidTest --stacktrace
 
   release-update-test:
-    runs-on: ubuntu-24.04
+    runs-on: macos-14
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -89,7 +89,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          arch: x86_64
+          arch: arm64-v8a
           profile: pixel_7
           emulator-options: -no-window -no-audio -no-boot-anim
           script: |
