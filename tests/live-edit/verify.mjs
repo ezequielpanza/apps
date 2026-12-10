@@ -28,7 +28,7 @@ async function checkRootGrid(page,prefix){
   const sameRow=a=>a.every(r=>r&&Math.abs(r.y-a[0].y)<=2),ascending=a=>a.every((r,i)=>!i||r.x>a[i-1].x);
   check(rects.length===6&&rects.every(Boolean)&&sameRow(row1)&&sameRow(row2)&&row2[0].y>row1[0].bottom&&ascending(row1)&&ascending(row2),`${prefix}: orden visual 3 columnas × 2 filas ${JSON.stringify(metrics.rects.map(x=>({id:x.id,rect:x.rect})))}`);
   check(rects.every(r=>r.width>=56&&r.height>=56),`${prefix}: los seis accesos ofrecen target mínimo 56×56 ${JSON.stringify(metrics.rects.map(x=>({id:x.id,width:x.rect?.width,height:x.rect?.height})))}`);
-  check(metrics.rects.every(x=>x.whiteSpace==='normal'&&x.scrollWidth<=x.clientWidth+1&&x.scrollHeight<=x.clientHeight+1),`${prefix}: etiquetas pueden ajustarse sin recorte`);
+  check(metrics.rects.every(x=>x.whiteSpace==='normal'&&x.scrollWidth<=x.clientWidth+1&&x.scrollHeight<=x.clientHeight+1),`${prefix}: etiquetas pueden ajustarse sin recorte ${JSON.stringify(metrics.rects.map(x=>({id:x.id,whiteSpace:x.whiteSpace,wrap:x.wrap,scrollWidth:x.scrollWidth,clientWidth:x.clientWidth,scrollHeight:x.scrollHeight,clientHeight:x.clientHeight})))}`);
   const r=metrics.root,s=metrics.safe;
   const mobile=view.width<600,positionOK=mobile?Math.abs(r.x+r.width/2-view.width/2)<=1&&r.y>=s.top+7&&r.y<=s.top+10:r.x>=s.left+10&&r.x<=s.left+16&&r.y>=s.top+20&&r.y<=s.top+28;
   check(positionOK&&r.right<=view.width-s.right-7&&r.bottom<=view.height-s.bottom-7,`${prefix}: raíz centrada/anclada y dentro de safe area ${JSON.stringify({root:r,safe:s,view})}`);
