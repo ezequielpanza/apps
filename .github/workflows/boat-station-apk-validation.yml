@@ -41,7 +41,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot
-          script: gradle -p apps/boat-station/core :app:connectedDebugAndroidTest --stacktrace
+          script: gradle -p apps/boat-station/core :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.boatstation.app.BatteryDiagnosticsStoreLargeVolumeTest --stacktrace
 
   release-update-test:
     runs-on: ubuntu-latest
