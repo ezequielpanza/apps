@@ -1,4 +1,4 @@
-const CACHE="monkey-island-7-v72";
+const CACHE="monkey-island-7-v73";
 const CORE=["./","./index.html","./monkeyisland7.asproject.json?rev=room-scale-1-8","./app.webmanifest","./icons/mi7-icon-192.png","./icons/mi7-icon-512.png","./icons/mi7-icon-maskable-512.png","./assets/concept-art/guybrush-threepwood.webp","./assets/animations/stand.gif","./assets/animations/walk.gif","./assets/animations/talk.gif","../runtime-player.js?v=live-edit-56","../project-model.js?v=inventory-1","../runtime-player.css?v=47"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
