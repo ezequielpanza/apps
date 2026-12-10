@@ -13,9 +13,7 @@ permissions:
 
 jobs:
   diagnostics-volume-test:
-    runs-on: ubuntu-latest
-    env:
-      ANDROID_I_WANT_MY_TCG: 'yes'
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,9 +42,7 @@ jobs:
           script: gradle -p apps/boat-station/core :app:connectedDebugAndroidTest --stacktrace
 
   release-update-test:
-    runs-on: ubuntu-latest
-    env:
-      ANDROID_I_WANT_MY_TCG: 'yes'
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
