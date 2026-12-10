@@ -4,7 +4,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   const overlay=document.getElementById('runtimeOverlay');
   const stage=document.getElementById('runtimeStage');
   const worldLayer=document.getElementById('runtimeWorldLayer')||stage;
-  const stageWrap=overlay.querySelector('.runtime-stage-wrap');
+  const stageWrap=overlay.querySelector('.runtime-stage-wrap')||document.querySelector('.runtime-stage-wrap');
   const bgImage=document.getElementById('runtimeBackground');
   const walkLayer=document.getElementById('runtimeWalkLayer');
   const actionLayer=document.getElementById('runtimeActionLayer');
