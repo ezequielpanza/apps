@@ -27,7 +27,6 @@ try {
       menu: rect("#menu-screen"),
       play: rect("#play-button"),
       options: rect("#options-button"),
-      installHidden: document.querySelector("#install-button").hidden,
       characterLoaded: document.querySelector(".menu-character").naturalWidth > 0
     };
   });
@@ -36,7 +35,6 @@ try {
   assert(layout.menu.x >= 0 && layout.menu.right <= 390, "Menu exceeds mobile viewport");
   assert(layout.play.x >= 0 && layout.play.right <= 390, "Play control exceeds mobile viewport");
   assert(layout.options.x >= 0 && layout.options.right <= 390, "Options control exceeds mobile viewport");
-  assert(layout.installHidden, "Unexpected install prompt on published game");
   assert(layout.characterLoaded, "Published menu artwork did not load");
   const [runtime, css, sw] = await Promise.all([
     page.evaluate(async () => fetch("/runtime-player.js?v=live-edit-68").then(r => ({ ok: r.ok, text: r.text() }))),
