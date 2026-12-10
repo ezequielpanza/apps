@@ -51,6 +51,8 @@ public class MainActivityV100 extends MainActivity {
     private File remoteBatteryCsvFile;
     private String remoteBatteryCsvId = "";
     private boolean remoteBatteryCsvRunning = false;
+    private long pendingBatteryCsvFrom = Long.MIN_VALUE;
+    private long pendingBatteryCsvTo = Long.MAX_VALUE;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -81,9 +83,11 @@ public class MainActivityV100 extends MainActivity {
         return null;
     }
 
-    private boolean startRemoteBatteryDiagnosticsExport(String requestId) {
+    private boolean startRemoteBatteryDiagnosticsExport(String requestId) { return startRemoteBatteryDiagnosticsExport(requestId, Long.MIN_VALUE, Long.MAX_VALUE); }
+
+    private boolean startRemoteBatteryDiagnosticsExport(String requestId, long fromMs, long toMs) {
         String id = requestId == null ? "" : requestId.trim();
-        if (!id.matches("[A-Za-z0-9-]{16,64}")) return false;
+        if (!id.matches("[A-Za-z0-9-]{16,64}") || toMs < fromMs) return false;
         synchronized (remoteBatteryCsvLock) {
             if (remoteBatteryCsvRunning) return false;
             if (remoteBatteryCsvFile != null) try { remoteBatteryCsvFile.delete(); } catch (Exception ignored) {}
@@ -96,7 +100,7 @@ public class MainActivityV100 extends MainActivity {
             boolean ok = false;
             long size = 0;
             try (OutputStream output = new BufferedOutputStream(new FileOutputStream(file))) {
-                BatteryDiagnosticsStore.get(MainActivityV100.this).exportCsv(output);
+                BatteryDiagnosticsStore.get(MainActivityV100.this).exportCsv(output, fromMs, toMs);
                 output.flush();
                 size = file.length();
                 ok = true;
@@ -164,7 +168,10 @@ public class MainActivityV100 extends MainActivity {
         i.addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(i,REQ_IMPORT_ZIP);
     }
-    private void chooseBatteryDiagnosticsExport() {
+    private void chooseBatteryDiagnosticsExport() { chooseBatteryDiagnosticsExport(Long.MIN_VALUE, Long.MAX_VALUE); }
+
+    private void chooseBatteryDiagnosticsExport(long fromMs, long toMs) {
+        pendingBatteryCsvFrom = fromMs; pendingBatteryCsvTo = toMs;
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.setType("text/csv");
         i.putExtra(Intent.EXTRA_TITLE,"BoatStation-diagnostico-baterias.csv");
@@ -188,10 +195,11 @@ public class MainActivityV100 extends MainActivity {
             pendingExportJson="";
             eval("window.BoatStation&&BoatStation.onZipExported&&BoatStation.onZipExported("+ok+")");
         } else if(requestCode==REQ_EXPORT_BATTERY_DIAGNOSTICS){
+            long from = pendingBatteryCsvFrom, to = pendingBatteryCsvTo;
             Thread worker=new Thread(()->{
                 boolean ok=false;
                 try(OutputStream output=getContentResolver().openOutputStream(uri,"wt")){
-                    if(output!=null){BatteryDiagnosticsStore.get(MainActivityV100.this).exportCsv(output);ok=true;}
+                    if(output!=null && BatteryDiagnosticsStore.get(MainActivityV100.this).countSamples(from,to)>0){BatteryDiagnosticsStore.get(MainActivityV100.this).exportCsv(output,from,to);output.flush();ok=true;}
                 }catch(Exception ignored){}
                 final boolean success=ok;
                 runOnUiThread(()->eval("window.BoatStationDiagnostics&&BoatStationDiagnostics.onExported&&BoatStationDiagnostics.onExported("+success+")"));
@@ -238,8 +246,22 @@ public class MainActivityV100 extends MainActivity {
         @JavascriptInterface public void exportZip(String json){pendingExportJson=json==null?"":json;runOnUiThread(MainActivityV100.this::chooseExportZip);}
         @JavascriptInterface public void exportBatteryDiagnosticsCsv(){runOnUiThread(MainActivityV100.this::chooseBatteryDiagnosticsExport);}
         @JavascriptInterface public boolean startRemoteBatteryDiagnosticsExport(String requestId){return MainActivityV100.this.startRemoteBatteryDiagnosticsExport(requestId);}
+        @JavascriptInterface public boolean startRemoteBatteryDiagnosticsExportRange(String requestId,long fromMs,long toMs){return MainActivityV100.this.startRemoteBatteryDiagnosticsExport(requestId,fromMs,toMs);}
         @JavascriptInterface public String readRemoteBatteryDiagnosticsCsvChunk(String requestId,long offset,int maxBytes){return MainActivityV100.this.readRemoteBatteryDiagnosticsCsvChunk(requestId,offset,maxBytes);}
         @JavascriptInterface public boolean finishRemoteBatteryDiagnosticsExport(String requestId){return MainActivityV100.this.finishRemoteBatteryDiagnosticsExport(requestId);}
+        @JavascriptInterface public boolean exportBatteryDiagnosticsCsvRange(String fromMs,String toMs){
+            try { long from=Long.parseLong(fromMs), to=Long.parseLong(toMs); if(to<from)return false; runOnUiThread(()->chooseBatteryDiagnosticsExport(from,to)); return true; }
+            catch(Exception ignored){return false;}
+        }
+        @JavascriptInterface public boolean queryBatteryDiagnosticsRange(String requestId,long fromMs,long toMs,int offset,int limit){
+            String id=requestId==null?"":requestId.trim();
+            if(!id.matches("[A-Za-z0-9-]{16,64}")||toMs<fromMs||offset<0||limit<1||limit>100)return false;
+            Thread worker=new Thread(()->{
+                JSONObject result=BatteryDiagnosticsStore.get(MainActivityV100.this).querySamples(fromMs,toMs,offset,limit);
+                boolean ok=!result.has("error");
+                eval("window.BoatStationDiagnostics&&BoatStationDiagnostics.onRemoteQueryReady&&BoatStationDiagnostics.onRemoteQueryReady("+JSONObject.quote(id)+","+JSONObject.quote(result.toString())+","+ok+")");
+            },"BoatStation-NativeDiagnosticsQuery"); worker.start(); return true;
+        }
         @JavascriptInterface public void importZip(){runOnUiThread(MainActivityV100.this::chooseImportZip);}
         @JavascriptInterface public void restoreNativeConfig(String banks,String batteries){try{new JSONArray(banks);new JSONArray(batteries);getSharedPreferences(PREFS,MODE_PRIVATE).edit().putString("battery_banks_v1",banks).putString("battery_configs_v2",batteries).apply();}catch(Exception ignored){}}
         @JavascriptInterface public void restartApp(){runOnUiThread(()->{Intent i=getIntent();finish();startActivity(i);});}

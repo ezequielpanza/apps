@@ -74,6 +74,20 @@ jobs:
           BOAT_STATION_KEY_ALIAS: boatstation
         run: gradle -p apps/boat-station/core :app:assembleRelease --stacktrace
 
+      - name: Verify update package and original signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
+          BASE=apps/boat-station/core/releases/BoatStation-1.2.230.apk
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$APKSIGNER" verify --verbose "$BASE"
+          "$APKSIGNER" verify --verbose "$APK"
+          cert_digest() { "$APKSIGNER" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':'; }
+          test "$(cert_digest "$BASE")" = "$(cert_digest "$APK")"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.boatstation.app' versionCode='11224' versionName='1.2.232'"
+
       - name: Stage APK
         run: |
           mkdir -p apps/boat-station/core/releases

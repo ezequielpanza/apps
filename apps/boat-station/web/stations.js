@@ -40,7 +40,7 @@ window.addEventListener('boatstation-qr-scanned',event=>{const status=$('#smStat
 async function loadClients(){const w=$('#smClients');if(!w)return;const id=identity();try{const r=await fetchTimed(`${backend}/api/station/${encodeURIComponent(id.stationId)}/clients`,{headers:{Authorization:'Bearer '+id.token},cache:'no-store'});const d=await r.json();w.innerHTML=d.clients?.length?d.clients.map((c,i)=>'<div class="sm-row"><div class="sm-main"><div class="sm-name">'+esc(c.name||('Cliente '+(i+1)))+'</div><div class="sm-sub">Conectado ahora</div></div></div>').join(''):'Ningún cliente conectado ahora'}catch{w.textContent='Sin conexión con el servidor'}}
 async function sendRemoteCommand(command,payload=null){if(isLocal)return false;const a=active();if(!a)return false;try{const r=await fetchTimed(`${backend}/api/station/${encodeURIComponent(a.stationId)}/commands`,{method:'POST',headers:{Authorization:'Bearer '+a.token,'content-type':'application/json'},body:JSON.stringify({command,payload}),cache:'no-store'},7000);if(r.ok){requestImmediateSync();return true}}catch(e){console.warn('Boat Station command',e)}return false}window.BoatStationRemoteCommand={send:sendRemoteCommand};
 // Remote speech runs on the server Core so it keeps Boat Station's configured alarm voice.
-let pendingTtsText=null;window.addEventListener('boatstation-tts-voices',()=>{if(pendingTtsText===null)return;const text=pendingTtsText;pendingTtsText=null;window.CoreBridge?.speak?.(text)});function dispatchCoreCommand(command,payload){if(command==='audio.tts.speak'){const text=String(payload?.text||'').trim(),bridge=window.CoreBridge;if(!text||text.length>500||typeof bridge?.speak!=='function')return false;if(typeof bridge.isTtsReady==='function'&&!bridge.isTtsReady())pendingTtsText=text;else bridge.speak(text);return true}if(window.BoatStation?.executeBoatStatusCommand?.(command,payload))return true;if(window.BoatStationDiagnostics?.executeRemoteCommand?.(command,payload))return true;if(window.BoatStationSystem?.executeRemoteCommand?.(command,payload))return true;window.BoatStationGpsState?.executeRemoteCommand?.(command,payload);window.BoatStationBatteryState?.executeRemoteCommand?.(command,payload);return false}
+let pendingTtsText=null;window.addEventListener('boatstation-tts-voices',()=>{if(pendingTtsText===null)return;const text=pendingTtsText;pendingTtsText=null;window.CoreBridge?.speak?.(text)});function dispatchCoreCommand(command,payload){if(command==='audio.tts.speak'){const text=String(payload?.text||'').trim(),bridge=window.CoreBridge;if(!text||text.length>500||typeof bridge?.speak!=='function')return false;if(typeof bridge.isTtsReady==='function'&&!bridge.isTtsReady())pendingTtsText=text;else bridge.speak(text);return true}if(window.BoatStation?.executeBoatStatusCommand?.(command,payload))return true;if(window.BoatStationDiagnostics?.executeRemoteCommand?.(command,payload))return true;if(window.BoatStationSystem?.executeRemoteCommand?.(command,payload))return true;window.BoatStationGpsState?.executeRemoteCommand?.(command,payload);return window.BoatStationBatteryState?.executeRemoteCommand?.(command,payload)===true}
 async function reportBatteryCsvExportError(requestId,message){
   try{
     const id=identity(),url=`${backend}/api/station/${encodeURIComponent(id.stationId)}/exports/${encodeURIComponent(requestId)}/error`;
@@ -75,6 +75,16 @@ async function uploadBatteryDiagnosticsCsv(detail){
   }
 }
 window.addEventListener('boatstation-diagnostics-csv-ready',event=>{uploadBatteryDiagnosticsCsv(event.detail)});
+async function uploadBatteryDiagnosticsQuery(detail){
+  const requestId=String(detail?.requestId||'');
+  if(!/^[A-Za-z0-9-]{16,64}$/.test(requestId))return;
+  const id=identity(),url=`${backend}/api/station/${encodeURIComponent(id.stationId)}/diagnostics/${encodeURIComponent(requestId)}/result`;
+  try{
+    const response=await fetchTimed(url,{method:'POST',headers:{Authorization:'Bearer '+id.token,'content-type':'application/json'},body:JSON.stringify({ok:!!detail.ok,result:detail.result||{}}),cache:'no-store'},15000);
+    if(!response.ok)throw new Error('El servidor no aceptó el resultado de lectura nativa (HTTP '+response.status+').');
+  }catch(error){console.warn('Boat Station native diagnostics query',error)}
+}
+window.addEventListener('boatstation-diagnostics-query-ready',event=>{uploadBatteryDiagnosticsQuery(event.detail)});
 async function consumeCommands(){
   const id=identity();
   try{
