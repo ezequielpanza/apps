@@ -37,9 +37,9 @@ try {
   assert(layout.options.x >= 0 && layout.options.right <= 390, "Options control exceeds mobile viewport");
   assert(layout.characterLoaded, "Published menu artwork did not load");
   const [runtime, css, sw] = await Promise.all([
-    page.evaluate(async () => fetch("/runtime-player.js?v=live-edit-68").then(r => ({ ok: r.ok, text: r.text() }))),
-    page.evaluate(async () => fetch("/runtime-player.css?v=57").then(r => ({ ok: r.ok, text: r.text() }))),
-    page.evaluate(async () => fetch("/monkeyisland7/sw.js").then(r => ({ ok: r.ok, text: r.text() })))
+    page.evaluate(async () => { const r = await fetch("/runtime-player.js?v=live-edit-68"); return { ok: r.ok, text: await r.text() }; }),
+    page.evaluate(async () => { const r = await fetch("/runtime-player.css?v=57"); return { ok: r.ok, text: await r.text() }; }),
+    page.evaluate(async () => { const r = await fetch("/monkeyisland7/sw.js"); return { ok: r.ok, text: await r.text() }; })
   ]);
   assert(runtime.ok && runtime.text.includes("runtimeHotspotCancelButton"), "Live Edit runtime v68 is not served");
   assert(css.ok && css.text.includes("box-sizing: border-box"), "Live Edit CSS v57 is not served");
