@@ -38,13 +38,13 @@ try {
   assert(layout.characterLoaded, "Published menu artwork did not load");
   const [runtime, css, sw] = await Promise.all([
     page.evaluate(async () => { const r = await fetch("/runtime-player.js?v=live-edit-68"); return { ok: r.ok, text: await r.text() }; }),
-    page.evaluate(async () => { const r = await fetch("/runtime-player.css?v=57"); return { ok: r.ok, text: await r.text() }; }),
+    page.evaluate(async () => { const r = await fetch("/runtime-player.css?v=62"); return { ok: r.ok, text: await r.text() }; }),
     page.evaluate(async () => { const r = await fetch("/monkeyisland7/sw.js"); return { ok: r.ok, text: await r.text() }; })
   ]);
   assert(runtime.ok && runtime.text.includes("runtimeHotspotCancelButton"), "Live Edit runtime v68 is not served");
-  assert(css.ok && css.text.includes("box-sizing: border-box"), "Live Edit CSS v57 is not served");
-  assert(sw.ok && sw.text.includes("monkey-island-7-v80") && sw.text.includes("live-edit-68") && sw.text.includes("runtime-player.css?v=57"), "PWA cache v80 does not reference the new assets");
-  console.log("PUBLISHED_MOBILE_RESULT=" + JSON.stringify({ url, ...layout, runtimeV68: true, cssV57: true, cacheV80: true }));
+  assert(css.ok && css.text.includes("box-sizing: border-box"), "Live Edit CSS v62 is not served");
+  assert(sw.ok && sw.text.includes("monkey-island-7-v85") && sw.text.includes("live-edit-68") && sw.text.includes("runtime-player.css?v=62"), "PWA cache v85 does not reference the new assets");
+  console.log("PUBLISHED_MOBILE_RESULT=" + JSON.stringify({ url, ...layout, runtimeV68: true, cssV62: true, cacheV85: true }));
   await context.close();
 } finally {
   await browser.close();
