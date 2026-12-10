@@ -43,6 +43,8 @@ public final class BoatStationStartupTest {
         JSONObject row=new JSONObject().put("time",1_796_875_200_000L).put("voltage",13.37)
                 .put("origin","estimated").put("testMarker","upgrade-fixture");
         assertTrue(store.appendObserved(row.toString()));
+        assertTrue("Fixture must be waiting in the persistent FIFO queue",
+                store.queueStatus().optInt("pending", 0) == 1);
         assertTrue(new java.io.File(context.getDatabasePath("boat_station_battery_chart_history.db").getPath()).exists());
         store.close();
     }
@@ -54,6 +56,10 @@ public final class BoatStationStartupTest {
         JSONObject restored=store.rows(1_796_875_200_000L,1_796_875_200_000L,5).getJSONObject(0);
         assertTrue(restored.getLong("time")==1_796_875_200_000L);
         assertTrue("Row fields changed during update", "upgrade-fixture".equals(restored.getString("testMarker")));
+        assertTrue("Pending FIFO row was lost or marked confirmed during update",
+                store.queueStatus().optInt("pending", 0) == 1);
+        assertTrue("Pending queue no longer contains the fixture",
+                store.pendingRows(5).getJSONObject(0).optString("testMarker").equals("upgrade-fixture"));
         store.close();
     }
 
