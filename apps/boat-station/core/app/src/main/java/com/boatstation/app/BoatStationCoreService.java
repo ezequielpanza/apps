@@ -104,6 +104,8 @@ public class BoatStationCoreService extends Service implements LocationListener 
     private static final long SYNC_INTERVAL_MS = 5000L;
     private static final String PREF_SYNC_INTERVAL_SECONDS = "syncIntervalSeconds";
     private static final String PREF_WIFI_ONLY = "wifiOnly";
+    private static final String PREF_HISTORY_SYNC_MODE = "batteryHistorySyncMode";
+    private static final String PREF_HISTORY_SYNC_ERROR = "batteryHistorySyncError";
     private static final long MAX_BACKOFF_MS = 60000L;
     private static final int HTTP_TIMEOUT_MS = 7000;
     private static final String TAG = "BoatStationCore";
@@ -756,13 +758,38 @@ public class BoatStationCoreService extends Service implements LocationListener 
         BoatStationCoreService service=activeService;if(service==null)return false;service.setSyncIntervalSeconds(seconds);return true;
     }
 
+    public static void requestImmediateSync() {
+        BoatStationCoreService service = activeService;
+        if (service != null) { Handler handler = service.syncHandler; if (handler != null) handler.post(() -> service.scheduleSync(0L)); }
+    }
+
+    public static boolean isNetworkAvailableNow() { BoatStationCoreService service=activeService; return service!=null&&service.networkAvailable(); }
+    public static String getBatteryHistorySyncError() { BoatStationCoreService service=activeService; return service==null?"":service.getSharedPreferences(PREFS,MODE_PRIVATE).getString(PREF_HISTORY_SYNC_ERROR,""); }
+
+    public static boolean updateBatteryHistorySyncMode(String mode) {
+        BoatStationCoreService service = activeService;
+        if (service == null || !("automatic".equals(mode) || "manual".equals(mode))) return false;
+        service.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(PREF_HISTORY_SYNC_MODE, mode).apply();
+        return true;
+    }
+
+    public static boolean syncBatteryHistoryNow() {
+        BoatStationCoreService service = activeService;
+        if (service == null) return false;
+        service.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("batteryHistorySyncForced", true).apply();
+        requestImmediateSync();
+        return true;
+    }
+
     private long nextSyncDelay() {
         if (!networkAvailable()) return 10000L;
         if (consecutiveSyncFailures > 0) {
             int exponent = Math.min(consecutiveSyncFailures - 1, 5);
             return Math.min(MAX_BACKOFF_MS, 2000L * (1L << exponent));
         }
-        return Math.max(SYNC_INTERVAL_MS,Math.min(600000L,1000L*getSharedPreferences(PREFS, MODE_PRIVATE).getInt(PREF_SYNC_INTERVAL_SECONDS,5)));
+        SharedPreferences prefs=getSharedPreferences(PREFS, MODE_PRIVATE);
+        if(MODE_SERVER.equals(prefs.getString(PREF_SYNC_MODE,""))&&"automatic".equals(prefs.getString(PREF_HISTORY_SYNC_MODE,"automatic")))return SYNC_INTERVAL_MS;
+        return Math.max(SYNC_INTERVAL_MS,Math.min(600000L,1000L*prefs.getInt(PREF_SYNC_INTERVAL_SECONDS,5)));
     }
 
     private boolean networkAvailable() {
@@ -822,6 +849,32 @@ public class BoatStationCoreService extends Service implements LocationListener 
                 .put("snapshot", remoteSnapshot);
         String url = trimSlash(backend) + "/api/station/" + Uri.encode(stationId) + "/state";
         request(url, "POST", null, body.toString());
+        syncBatteryChartHistory(stationId, token, backend);
+    }
+
+    private void syncBatteryChartHistory(String stationId, String token, String backend) throws Exception {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String mode = prefs.getString(PREF_HISTORY_SYNC_MODE, "automatic");
+        boolean forced = prefs.getBoolean("batteryHistorySyncForced", false);
+        if (!forced && !"automatic".equals(mode)) return;
+        BatteryChartHistoryStore store = BatteryChartHistoryStore.get(this);
+        JSONArray rows = store.pendingRows(50);
+        if (rows.length() == 0) { prefs.edit().putBoolean("batteryHistorySyncForced", false).remove(PREF_HISTORY_SYNC_ERROR).apply(); return; }
+        long first = rows.optJSONObject(0).optLong("time"), last = rows.optJSONObject(rows.length() - 1).optLong("time");
+        String batchId = "chart-" + first + "-" + last;
+        JSONObject payload = new JSONObject().put("batchId", batchId).put("rows", rows);
+        String endpoint = trimSlash(backend) + "/api/station/" + Uri.encode(stationId) + "/battery-history/sync";
+        try {
+            JSONObject ack = new JSONObject(request(endpoint, "POST", token, payload.toString()));
+            if (!ack.optBoolean("ok") || !batchId.equals(ack.optString("batchId")) || ack.optInt("confirmedRows", -1) != rows.length() || ack.optLong("confirmedThrough", -1L) != last)
+                throw new IOException("Cloudflare did not confirm the entire FIFO batch");
+            store.markConfirmedThrough(last);
+            prefs.edit().putBoolean("batteryHistorySyncForced", false).remove(PREF_HISTORY_SYNC_ERROR).apply();
+            if (store.queueStatus().optInt("pending", 0) > 0) requestImmediateSync();
+        } catch (Exception error) {
+            prefs.edit().putString(PREF_HISTORY_SYNC_ERROR, String.valueOf(error.getMessage())).apply();
+            throw error;
+        }
     }
 
     private void pollServerTtsCommands() throws Exception {
