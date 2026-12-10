@@ -690,7 +690,7 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   stroke-linejoin: round;
 }
 .runtime-overlay.live-active .runtime-actor { pointer-events: none; }
-@media (max-width: 520px) {
+@media (max-width: 600px) {
   .runtime-overlay.live-active .runtime-perspective-anchors { grid-template-columns: minmax(0, 1fr); }
   .runtime-overlay.live-active .runtime-character-perspective { gap: 6px; padding: 8px; }
 }
