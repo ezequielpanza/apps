@@ -1,7 +1,7 @@
 import{STORAGE_KEYS,TYPES,bucketFor,ensureGameResource,ensureResource,findNode,loadResources,loadTree,removeReferencesTo,saveProject}from'./project-model.js?v=scene-2';
 import{createProjectTreeController}from'./project-tree.js?v=scene-1';
 import{createRoomEditor}from'./room-editor.js?v=scene-4';
-import{createRuntimePlayer}from'./runtime-player.js?v=live-edit-66';
+import{createRuntimePlayer}from'./runtime-player.js?v=live-edit-68';
 import{createBackgroundEditor}from'./background-editor.js';
 import{createCharacterEditor}from'./character-editor.js';
 import{createGameSettingsEditor}from'./game-settings-editor.js';
@@ -164,7 +164,8 @@ function createDialogueResource(gameId){const gameNode=findNode(tree,gameId)?.no
 
 const treeController=createProjectTreeController({treeElement:els.tree,menuElement:els.menu,getTree:()=>tree,getSelectedId:()=>selectedId,setSelectedId:id=>{selectedId=id;},save:()=>{save();renderWorkspace();},openEditor,openGameSectionEditor,openRoomSectionEditor,onCreateResource:createResource,onDeleteResource:deleteResourceTree,getRoomSectionCount,getRoomBackgrounds,onOpenBackground:openBackground});
 
-const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId})=>{save();localStorage.removeItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId);localStorage.removeItem("adventureStudioLiveActionZonesV1:"+gameId+":"+roomId);},onInventarioChange:({gameId})=>{save();treeController.render();},onCreateDialogue:createDialogueResource,onDialogueChange:()=>{save();treeController.render();}});
+const liveCommittedActionZones=new Map();for(const[gameId,game]of Object.entries(resources.games||{}))for(const[roomId,room]of Object.entries(game.rooms||{}))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(room.actionZones||[]));
+const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId,actionZones})=>{if(Array.isArray(actionZones))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(actionZones));save();localStorage.removeItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId);localStorage.removeItem("adventureStudioLiveActionZonesV1:"+gameId+":"+roomId);},onInventarioChange:({gameId})=>{save();treeController.render();},onCreateDialogue:createDialogueResource,onDialogueChange:({gameId,includeActionZones=false}={})=>{const game=resources.games?.[gameId],draftZones=[];if(game&&includeActionZones)for(const[roomId,room]of Object.entries(game.rooms||{}))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(room.actionZones||[]));if(game&&!includeActionZones)for(const[roomId,room]of Object.entries(game.rooms||{})){draftZones.push([room,room.actionZones]);const committed=liveCommittedActionZones.get(gameId+':'+roomId);if(committed!==undefined)room.actionZones=JSON.parse(committed);}save();for(const[room,zones]of draftZones)room.actionZones=zones;treeController.render();},onSceneChange:()=>{save();treeController.render();return true;}});
 document.getElementById('playButton').addEventListener('click',()=>runtimePlayer.open());
 const panelLimits={project:{min:170,max:420,key:STORAGE_KEYS.projectWidth,css:'--project-width'},inspector:{min:220,max:480,key:STORAGE_KEYS.inspectorWidth,css:'--inspector-width'}};
 function clamp(value,min,max){return Math.min(Math.max(value,min),max);}
