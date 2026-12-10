@@ -104,7 +104,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   walkSaveButton.textContent='✔';walkSaveButton.setAttribute('aria-label','Guardar y cerrar Área Caminable');walkSaveButton.className='runtime-tool-icon-button runtime-tool-save';walkSaveButton.title='Guardar y cerrar';
   walkWindow.controls.append(walkCancelButton,walkSaveButton);
   const walkHelp=document.createElement('p');walkHelp.textContent='Arrastrá los nodos para delimitar por dónde puede caminar el personaje.';walkWindow.body.append(walkHelp);
-  walkEditActions.remove();
+  walkEditActions?.remove();
 
   const hotspotWindow=makeLiveToolWindow('runtimeHotspotWindow','Hot Spots');
   const hotspotCancelButton=hotspotWindow.makeButton('×','Cancelar y cerrar Hot Spots','runtime-tool-cancel');
@@ -117,9 +117,9 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   hotspotDeleteButton.textContent='−';hotspotDeleteButton.setAttribute('aria-label','Eliminar Hot Spot');hotspotDeleteButton.title='Eliminar Hot Spot';hotspotDeleteButton.className='runtime-tool-icon-button runtime-tool-remove';const hotspotRenameButton=document.createElement('button');hotspotRenameButton.type='button';hotspotRenameButton.id='runtimeHotspotRenameButton';hotspotRenameButton.textContent='✎';hotspotRenameButton.setAttribute('aria-label','Renombrar Hot Spot');hotspotRenameButton.title='Renombrar Hot Spot';hotspotRenameButton.className='runtime-tool-icon-button runtime-tool-rename';hotspotRenameButton.disabled=true;hotspotSelectRow.append(hotspotSelectLabel,hotspotAddButton,hotspotDeleteButton,hotspotRenameButton);
   const hotspotEmpty=document.createElement('p');hotspotEmpty.className='runtime-tool-empty';hotspotEmpty.textContent='';hotspotEmpty.hidden=true;
   hotspotWindow.body.append(hotspotSelectRow,hotspotActionsPanel);
-  hotspotEditActions.remove();
-  hotspotSelectedActions.remove();
-  hotspotActionsButton.remove();
+  hotspotEditActions?.remove();
+  hotspotSelectedActions?.remove();
+  hotspotActionsButton?.remove();
   hotspotActionsPanel.classList.add('runtime-hotspot-properties');
   hotspotActionsPanel.hidden=true;
 
