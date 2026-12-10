@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   diagnostics-volume-test:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
           script: gradle -p apps/boat-station/core :app:connectedDebugAndroidTest --stacktrace
 
   release-update-test:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
