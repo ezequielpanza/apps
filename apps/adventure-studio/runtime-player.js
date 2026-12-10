@@ -264,7 +264,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
     const value=Math.max(.1,Math.min(3,raw));return{value,raw,clamped:value!==raw};
   }
   function depthFactorAt(y){return perspectiveValueAt(y).value;}
-  function depthScaleAt(y){const base=Number(context?.placement?.scale);return(Math.isFinite(base)&&base>0?base:1)*depthFactorAt(y);}
+  function depthScaleAt(y){const base=Number(context?.placement?.scale);return(Number.isFinite(base)&&base>0?base:1)*depthFactorAt(y);}
   function updatePerspectiveControls(){
     if(!context)return;const state=perspectiveState(),height=Number(context.game.settings.height)||1080;
     perspectiveEnabledInput.checked=state.enabled;perspectiveControls.far.yOutput.textContent='Y: '+Math.round(state.farY);perspectiveControls.near.yOutput.textContent='Y: '+Math.round(state.nearY);
