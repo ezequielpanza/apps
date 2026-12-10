@@ -29,7 +29,10 @@ async function launch(viewport, prefix) {
   await page.goto('http://127.0.0.1:4173/');
   await page.locator('#fixtureLaunch').click();
   const rootWindow = page.locator('#runtimeToolbar');
-  await rootWindow.waitFor({ state: 'visible' });
+  try { await rootWindow.waitFor({ state: 'visible', timeout: 12000 }); } catch (error) {
+    const state = await page.evaluate(() => ({ overlayHidden: document.querySelector('#runtimeOverlay').hidden, toolbarHidden: document.querySelector('#runtimeToolbar').hidden, menuHidden: document.querySelector('#runtimeMenuPanel').hidden, liveChecked: document.querySelector('#runtimeLiveModeToggle').checked, status: document.querySelector('#runtimeStatus').textContent, startError: window.fixtureState?.startError || null }));
+    throw new Error(`No abrió la ventana raíz: ${JSON.stringify(state)}; page errors=${JSON.stringify(pageErrors)}; ${error.message}`);
+  }
   const rootRect = await rootWindow.boundingBox();
   const view = page.viewportSize();
   const rootStyle = await rootWindow.evaluate(el => getComputedStyle(el).backgroundColor);
@@ -118,6 +121,7 @@ async function launch(viewport, prefix) {
   const cancelPage = await context.newPage();
   await cancelPage.goto('http://127.0.0.1:4173/');
   await cancelPage.locator('#fixtureLaunch').click();
+  await cancelPage.locator('#runtimeToolbar').waitFor({ state: 'visible', timeout: 12000 });
   await cancelPage.locator('#runtimeActionZonesToggle').click();
   await cancelPage.locator('#runtimeHotspotDialogue').selectOption('__new_dialogue__');
   await cancelPage.locator('#runtimeDialogueNameInput').fill('Diálogo que se cancela');
