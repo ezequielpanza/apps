@@ -106,11 +106,8 @@ jobs:
             adb shell dumpsys package com.boatstation.app | grep -F 'versionName=1.2.234'
             adb shell pm path com.boatstation.app | grep 'base.apk'
             adb shell monkey -p com.boatstation.app 1
-            for attempt in $(seq 1 30); do
-              adb shell uiautomator dump /sdcard/boatstation-window.xml >/dev/null 2>&1 || true
-              if adb shell cat /sdcard/boatstation-window.xml | grep -Fq 'Baterías'; then break; fi
-              sleep 1
-            done
+            sleep 30
+            adb shell uiautomator dump /sdcard/boatstation-window.xml
             adb shell cat /sdcard/boatstation-window.xml | grep -F 'Baterías'
 
   update-preservation-test:
