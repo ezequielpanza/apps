@@ -569,3 +569,128 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   top: 0 !important;
   margin: 0 calc(-1 * clamp(16px, 4vw, 24px)) 12px !important;
 }
+
+
+/* Character perspective editor and stable Live Edit viewport framing. */
+.runtime-overlay.live-active .runtime-stage-wrap {
+  position: absolute;
+  inset: 0 0 40px 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: auto;
+  contain: layout size;
+}
+.runtime-overlay.live-active .runtime-stage {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.runtime-overlay.live-active .runtime-character-perspective {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--as-border);
+  border-radius: var(--as-radius-control);
+  background: rgba(13, 20, 24, .55);
+}
+.runtime-overlay.live-active .runtime-character-perspective h3 {
+  margin: 0;
+  color: var(--as-text);
+  font: 700 16px/1.2 system-ui, sans-serif;
+}
+.runtime-overlay.live-active .runtime-perspective-help,
+.runtime-overlay.live-active .runtime-perspective-preview,
+.runtime-overlay.live-active .runtime-perspective-warning {
+  margin: 0;
+  color: var(--as-text-muted);
+  font: 13px/1.35 system-ui, sans-serif;
+}
+.runtime-overlay.live-active .runtime-perspective-enabled {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--as-text);
+  font: 600 14px/1.3 system-ui, sans-serif;
+}
+.runtime-overlay.live-active .runtime-perspective-anchors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.runtime-overlay.live-active .runtime-perspective-anchor {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--as-border);
+  border-radius: var(--as-radius-control);
+  background: var(--as-surface-raised);
+}
+.runtime-overlay.live-active .runtime-perspective-anchor > strong {
+  color: var(--as-text);
+  font: 700 14px/1.2 system-ui, sans-serif;
+}
+.runtime-overlay.live-active .runtime-perspective-readouts {
+  display: grid;
+  gap: 2px;
+  color: var(--as-text-muted);
+  font: 12px/1.25 system-ui, sans-serif;
+}
+.runtime-overlay.live-active .runtime-perspective-anchor-controls {
+  display: grid;
+  grid-template-columns: 40px 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+}
+.runtime-overlay .runtime-perspective-anchor-controls .runtime-perspective-adjust {
+  flex-basis: 40px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  max-width: 40px;
+  max-height: 40px;
+}
+.runtime-overlay.live-active .runtime-perspective-set-y {
+  min-height: 40px;
+  padding: 6px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.runtime-overlay.live-active .runtime-perspective-warning { color: #ffd28a; }
+.runtime-overlay.live-active .runtime-perspective-anchor:focus-within { border-color: var(--as-border-strong); }
+.runtime-overlay.live-active .runtime-perspective-guides {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.runtime-overlay.live-active .runtime-perspective-guide-line {
+  stroke: #f0dca4;
+  stroke-width: 2;
+  stroke-dasharray: 10 8;
+  opacity: .48;
+  vector-effect: non-scaling-stroke;
+}
+.runtime-overlay.live-active .runtime-perspective-guide-label {
+  fill: #f7edcf;
+  font: 600 20px/1 system-ui, sans-serif;
+  paint-order: stroke;
+  stroke: #111a1e;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.runtime-overlay.live-active .runtime-actor { pointer-events: none; }
+@media (max-width: 520px) {
+  .runtime-overlay.live-active .runtime-perspective-anchors { grid-template-columns: minmax(0, 1fr); }
+  .runtime-overlay.live-active .runtime-character-perspective { gap: 6px; padding: 8px; }
+}
