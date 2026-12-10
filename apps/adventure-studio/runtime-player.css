@@ -82,6 +82,7 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-tool-window>header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
 .runtime-tool-window>header strong{font-size:19px}
 .runtime-tool-window-controls{display:flex;align-items:center;gap:8px}
+.runtime-tool-window-controls>.runtime-tool-icon-button{box-sizing:border-box;display:inline-flex;flex:0 0 44px;align-items:center;justify-content:center;width:44px;min-width:44px;max-width:44px;height:44px;min-height:44px;max-height:44px;padding:0;font-size:20px;line-height:1}
 .runtime-tool-icon-button,.runtime-list-icon-button{display:inline-flex;flex:0 0 42px;align-items:center;justify-content:center;width:42px;height:42px;padding:0;border:1px solid #d8c48c;border-radius:10px;background:#24353a;color:#f7edcf;font:600 23px/1 system-ui,sans-serif;cursor:pointer}
 .runtime-tool-icon-button:hover,.runtime-list-icon-button:hover{background:#354b50}
 .runtime-tool-icon-button:disabled,.runtime-list-icon-button:disabled{opacity:.42;cursor:default}
