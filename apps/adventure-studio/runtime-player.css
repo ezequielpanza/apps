@@ -621,8 +621,24 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-overlay.live-active .runtime-perspective-anchors {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
+.runtime-overlay.live-active .runtime-perspective-set-y {
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.runtime-overlay .runtime-character-size-handle {
+  position: absolute;
+  z-index: 8;
+  width: 72px;
+  height: 28px;
+  transform: translate(18px, -50%);
+  accent-color: #e2b96d;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.runtime-overlay .runtime-character-size-handle[hidden] { display: none !important; }
 .runtime-overlay.live-active .runtime-perspective-anchor {
   display: grid;
   gap: 6px;
@@ -691,6 +707,6 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 }
 .runtime-overlay.live-active .runtime-actor { pointer-events: none; }
 @media (max-width: 600px) {
-  .runtime-overlay.live-active .runtime-perspective-anchors { grid-template-columns: minmax(0, 1fr); }
+  .runtime-overlay.live-active .runtime-perspective-anchors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .runtime-overlay.live-active .runtime-character-perspective { gap: 6px; padding: 8px; }
 }

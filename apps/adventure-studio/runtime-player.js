@@ -57,31 +57,21 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   const talkButton=document.getElementById('runtimeTalkButton');
   const perspectiveEditor=document.createElement('section');perspectiveEditor.className='runtime-character-perspective';perspectiveEditor.setAttribute('aria-labelledby','runtimePerspectiveTitle');
   const perspectiveTitle=document.createElement('h3');perspectiveTitle.id='runtimePerspectiveTitle';perspectiveTitle.textContent='Perspectiva';
-  const perspectiveHelp=document.createElement('p');perspectiveHelp.className='runtime-perspective-help';perspectiveHelp.textContent='Arrastrá al personaje y fijá las alturas y tamaños de Arriba y Abajo. Entre y fuera de las guías, el cambio continúa suavemente.';
-  const perspectiveEnabledLabel=document.createElement('label');perspectiveEnabledLabel.className='runtime-perspective-enabled';
-  const perspectiveEnabledInput=document.createElement('input');perspectiveEnabledInput.type='checkbox';perspectiveEnabledInput.id='runtimePerspectiveEnabled';
-  perspectiveEnabledLabel.append(perspectiveEnabledInput,document.createTextNode(' Aplicar perspectiva'));
   const perspectiveAnchors=document.createElement('div');perspectiveAnchors.className='runtime-perspective-anchors';
   const perspectiveControls={};
   function createPerspectiveAnchor(key,label){
-    const card=document.createElement('article');card.className='runtime-perspective-anchor';card.dataset.anchor=key;
-    const heading=document.createElement('strong');heading.textContent=label;
-    const readouts=document.createElement('div');readouts.className='runtime-perspective-readouts';
-    const yOutput=document.createElement('output');yOutput.id='runtimePerspective'+(key==='far'?'Far':'Near')+'Y';yOutput.textContent='Y: —';
-    const scaleOutput=document.createElement('output');scaleOutput.id='runtimePerspective'+(key==='far'?'Far':'Near')+'Scale';scaleOutput.textContent='—%';
-    readouts.append(yOutput,scaleOutput);
-    const controls=document.createElement('div');controls.className='runtime-perspective-anchor-controls';
-    const minus=document.createElement('button');minus.type='button';minus.className='as-icon-button runtime-perspective-adjust';minus.textContent='−';minus.setAttribute('aria-label','Reducir tamaño '+label.toLowerCase());minus.id='runtimePerspective'+(key==='far'?'Far':'Near')+'Minus';
-    const plus=document.createElement('button');plus.type='button';plus.className='as-icon-button runtime-perspective-adjust';plus.textContent='+';plus.setAttribute('aria-label','Aumentar tamaño '+label.toLowerCase());plus.id='runtimePerspective'+(key==='far'?'Far':'Near')+'Plus';
-    const setY=document.createElement('button');setY.type='button';setY.className='as-button runtime-perspective-set-y';setY.textContent='Fijar Y actual';setY.id='runtimePerspective'+(key==='far'?'Far':'Near')+'SetY';setY.setAttribute('aria-label','Fijar altura actual como ancla '+label.toLowerCase());
-    controls.append(minus,plus,setY);card.append(heading,readouts,controls);
-    perspectiveControls[key]={card,yOutput,scaleOutput,minus,plus,setY};return card;
+    const button=document.createElement('button');button.type='button';button.className='as-button runtime-perspective-set-y';button.textContent='Fijar tamaño '+label.toLowerCase();button.id='runtimePerspective'+(key==='far'?'Far':'Near')+'SetY';button.setAttribute('aria-label','Fijar altura y tamaño '+label.toLowerCase());
+    const yOutput=document.createElement('output'),scaleOutput=document.createElement('output');yOutput.hidden=true;scaleOutput.hidden=true;
+    perspectiveControls[key]={yOutput,scaleOutput,setY:button};return button;
   }
-  perspectiveAnchors.append(createPerspectiveAnchor('far','Arriba'),createPerspectiveAnchor('near','Abajo'));
-  const perspectivePreview=document.createElement('p');perspectivePreview.className='runtime-perspective-preview';perspectivePreview.id='runtimePerspectivePreview';perspectivePreview.setAttribute('aria-live','polite');
-  const perspectiveWarning=document.createElement('p');perspectiveWarning.className='runtime-perspective-warning';perspectiveWarning.id='runtimePerspectiveWarning';perspectiveWarning.setAttribute('role','status');
-  perspectiveEditor.append(perspectiveTitle,perspectiveHelp,perspectiveEnabledLabel,perspectiveAnchors,perspectivePreview,perspectiveWarning);
+  perspectiveAnchors.append(createPerspectiveAnchor('far','Lejos'),createPerspectiveAnchor('near','Cerca'));
+  const perspectivePreview=document.createElement('p');perspectivePreview.className='runtime-perspective-preview';perspectivePreview.id='runtimePerspectivePreview';perspectivePreview.hidden=true;
+  const perspectiveWarning=document.createElement('p');perspectiveWarning.className='runtime-perspective-warning';perspectiveWarning.id='runtimePerspectiveWarning';perspectiveWarning.hidden=true;
+  const perspectiveEnabledInput={checked:true};
+  perspectiveEditor.append(perspectiveTitle,perspectiveAnchors,perspectivePreview,perspectiveWarning);
   characterPanel.insertBefore(perspectiveEditor,talkButton);
+  const characterSizeHandle=document.createElement('input');characterSizeHandle.type='range';characterSizeHandle.className='runtime-character-size-handle';characterSizeHandle.min='50';characterSizeHandle.max='250';characterSizeHandle.value='100';characterSizeHandle.setAttribute('aria-label','Cambiar tamaño actual del personaje');if(actor.parentElement)actor.parentElement.append(characterSizeHandle);
+  characterSizeHandle.addEventListener('input',()=>{previewScaleFactor=Number(characterSizeHandle.value)/100;renderActor();});
   const perspectiveGuides=document.createElementNS('http://www.w3.org/2000/svg','svg');perspectiveGuides.classList.add('runtime-perspective-guides');perspectiveGuides.setAttribute('aria-hidden','true');perspectiveGuides.hidden=true;
   if(actor.parentElement)actor.parentElement.insertBefore(perspectiveGuides,actor);
   const inventoryButton=document.getElementById('runtimeInventarioButton');
@@ -137,7 +127,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   if(dialogueCloseButton){dialogueCloseButton.className='as-icon-button';dialogueHeaderControls.append(dialogueCloseButton);}
   if(dialogueSaveButton){dialogueSaveButton.textContent='✓';dialogueSaveButton.className='as-icon-button as-icon-button--confirm';dialogueSaveButton.setAttribute('aria-label','Guardar y cerrar Diálogos');dialogueSaveButton.title='Guardar y cerrar';dialogueSaveButton.disabled=true;dialogueHeaderControls.append(dialogueSaveButton);}
 
-  let liveModeEnabled=false,pendingHotspotPlacement=false,pendingHotspotName=null,deletedSceneIds=new Set(),selectedHotspotId=null,context=null,blobUrl=null,editMode=null,hotspotActionsOpen=false,roomLoadToken=0,position={x:0,y:0},target=null,route=[],lastFrame=0,frame=0,raf=0,dialoguePlayback=null,dialogueTimer=0,talkAnimationTimer=0,showAreas=false,showActionZones=false,facing=1,talkUntil=0,pendingActionZoneId=null,stageScale=1,panGesture=null,lastDragClick=null,manualPanActive=false,panOffsetX=0,panOffsetY=0,walkEditSnapshot=null,nodeGesture=null,hotspotEditSnapshot=null,characterEditSnapshot=null,perspectiveChanged=false,panEdgeFrame=0,panEdgeTime=0;
+  let liveModeEnabled=false,pendingHotspotPlacement=false,pendingHotspotName=null,deletedSceneIds=new Set(),selectedHotspotId=null,context=null,blobUrl=null,editMode=null,hotspotActionsOpen=false,roomLoadToken=0,position={x:0,y:0},target=null,route=[],lastFrame=0,frame=0,raf=0,dialoguePlayback=null,dialogueTimer=0,talkAnimationTimer=0,showAreas=false,showActionZones=false,facing=1,talkUntil=0,pendingActionZoneId=null,stageScale=1,panGesture=null,lastDragClick=null,manualPanActive=false,panOffsetX=0,panOffsetY=0,walkEditSnapshot=null,nodeGesture=null,hotspotEditSnapshot=null,characterEditSnapshot=null,perspectiveChanged=false,previewScaleFactor=1,panEdgeFrame=0,panEdgeTime=0;
 
 
   function makeLiveToolWindow(id,title){
@@ -264,7 +254,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
     const value=Math.max(.1,Math.min(3,raw));return{value,raw,clamped:value!==raw};
   }
   function depthFactorAt(y){return perspectiveValueAt(y).value;}
-  function depthScaleAt(y){const base=Number(context?.placement?.scale);return(Number.isFinite(base)&&base>0?base:1)*depthFactorAt(y);}
+  function depthScaleAt(y){const base=Number(context?.placement?.scale);return(Number.isFinite(base)&&base>0?base:1)*depthFactorAt(y)*(editMode==='character'?previewScaleFactor:1);}
   function updatePerspectiveControls(){
     if(!context)return;const state=perspectiveState(),height=Number(context.game.settings.height)||1080;
     perspectiveEnabledInput.checked=state.enabled;perspectiveControls.far.yOutput.textContent='Y: '+Math.round(state.farY);perspectiveControls.near.yOutput.textContent='Y: '+Math.round(state.nearY);
@@ -284,9 +274,9 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   }
   function ensurePerspectiveConfig(){if(!context)return null;context.room.depthScaling??={enabled:true,farScale:.55,nearScale:1.2};const cfg=context.room.depthScaling;const far=Number(cfg.farScale),near=Number(cfg.nearScale);cfg.farScale=Math.max(.1,Math.min(3,Number.isFinite(far)&&far>0?far:.55));cfg.nearScale=Math.max(.1,Math.min(3,Number.isFinite(near)&&near>0?near:1.2));return cfg;}
   function setPerspectiveAnchorY(which){
-    if(!context)return;const state=perspectiveState(),cfg=ensurePerspectiveConfig(),y=Math.max(0,Math.min(Number(context.game.settings.height)||1080,position.y));
-    if(which==='far'){cfg.farY=y;if(!Number.isFinite(Number(cfg.nearY)))cfg.nearY=state.nearY;}else{cfg.nearY=y;if(!Number.isFinite(Number(cfg.farY)))cfg.farY=state.farY;}
-    cfg.enabled=true;perspectiveChanged=true;updatePerspectiveControls();renderActor();status.textContent='Altura de '+(which==='far'?'Arriba':'Abajo')+' fijada en Y '+Math.round(y)+'.';
+    if(!context)return;const state=perspectiveState(),cfg=ensurePerspectiveConfig(),y=Math.max(0,Math.min(Number(context.game.settings.height)||1080,position.y)),factor=Math.max(.1,Math.min(3,perspectiveValueAt(y).value*previewScaleFactor));
+    if(which==='far'){cfg.farY=y;cfg.farScale=factor;if(!Number.isFinite(Number(cfg.nearY)))cfg.nearY=state.nearY;}else{cfg.nearY=y;cfg.nearScale=factor;if(!Number.isFinite(Number(cfg.farY)))cfg.farY=state.farY;}
+    cfg.enabled=true;previewScaleFactor=1;characterSizeHandle.value='100';perspectiveChanged=true;updatePerspectiveControls();renderActor();status.textContent='Tamaño '+(which==='far'?'lejos':'cerca')+' fijado en Y '+Math.round(y)+'.';
   }
   function adjustPerspectiveScale(which,delta){
     if(!context)return;const cfg=ensurePerspectiveConfig(),key=which==='far'?'farScale':'nearScale',next=Math.round(Math.max(.1,Math.min(3,cfg[key]+delta))*100)/100;
@@ -295,7 +285,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   function cancelPersonajeEdit(){
     if(!characterEditSnapshot){setEditMode(null);return;}const snapshot=characterEditSnapshot;
     if(context&&context.roomNode.id===snapshot.roomId){if(snapshot.depthScaling===null)delete context.room.depthScaling;else context.room.depthScaling=JSON.parse(JSON.stringify(snapshot.depthScaling));}
-    characterEditSnapshot=null;perspectiveChanged=false;position={...snapshot.position};target=null;route=[];pendingActionZoneId=null;manualPanActive=snapshot.manualPanActive;
+    characterEditSnapshot=null;perspectiveChanged=false;previewScaleFactor=1;characterSizeHandle.value='100';position={...snapshot.position};target=null;route=[];pendingActionZoneId=null;manualPanActive=snapshot.manualPanActive;
     if(raf){cancelAnimationFrame(raf);raf=0;}stage.classList.remove('character-dragging');renderActor();setEditMode(null);status.textContent='Cambios de Personaje descartados.';
   }
   function savePersonajeEdit(){
@@ -307,7 +297,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   }
   
   function setActorAnimation(name){const value=context?.character?.animations?.[name],src=typeof value==='string'?value:value?.dataUrl||value?.url||'';if(src){if(actor.dataset.animation!==name){const image=document.createElement('img');image.alt='';image.draggable=false;image.src=src;actor.replaceChildren(image);actor.dataset.animation=name;}}else if(actor.dataset.animation!=='fallback'){actor.innerHTML=characterSvg;actor.dataset.animation='fallback';}actor.classList.toggle('walking',name==='walk');actor.classList.toggle('step',frame%2===1);const flip=(context?.character?.mirrorHorizontal?-1:1)*facing;actor.style.transform='translate(-50%,-100%) scale('+depthScaleAt(position.y)+') scaleX('+flip+')';}
-  function renderActor(){const {width,height}=context.game.settings;actor.style.left=(position.x/width*100)+'%';actor.style.top=(position.y/height*100)+'%';actor.style.width=(6.2*width/stageContentWidth)+'%';actor.style.height=(16*height/stageContentHeight)+'%';setActorAnimation(target?'walk':performance.now()<talkUntil?'talk':'stand');centerStageOnActor();updatePerspectiveControls();}
+  function renderActor(){const {width,height}=context.game.settings;actor.style.left=(position.x/width*100)+'%';actor.style.top=(position.y/height*100)+'%';actor.style.width=(6.2*width/stageContentWidth)+'%';actor.style.height=(16*height/stageContentHeight)+'%';setActorAnimation(target?'walk':performance.now()<talkUntil?'talk':'stand');characterSizeHandle.hidden=editMode!=='character';characterSizeHandle.style.left=(position.x/width*100)+'%';characterSizeHandle.style.top=((position.y-90)/height*100)+'%';centerStageOnActor();updatePerspectiveControls();}
 
   function cloneWalkAreas(areas){return(areas||[]).map(area=>({...area,points:(area.points||[]).map(point=>({...point}))}));}
   function cloneActionZones(zones){return(zones||[]).map(zone=>({...zone,points:(zone.points||[]).map(point=>({...point}))}));}
@@ -321,7 +311,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   async function loadRoom(next,message,arrivalHotspotId=null){stopDialogue();if(!next){status.textContent='La Escena de destino no tiene fondo y área caminable.';return false;}const requestId=++roomLoadToken,w=Number(next.game.settings.width)||1920,h=Number(next.game.settings.height)||1080,blob=await assets.get(next.bg.assetKey,next.bg.sourceUrl,next.bg.sourceEncoding,next.bg.type);if(requestId!==roomLoadToken)return false;if(!blob){status.textContent='No pude cargar el fondo de esta habitación.';return false;}const nextUrl=URL.createObjectURL(blob),preload=new Image();preload.src=nextUrl;try{await preload.decode();}catch{URL.revokeObjectURL(nextUrl);if(requestId===roomLoadToken)status.textContent='No pude decodificar el fondo de esta habitación.';return false;}if(requestId!==roomLoadToken){URL.revokeObjectURL(nextUrl);return false;}const previousUrl=blobUrl;context=next;context.bg.scaleMode='auto';context.bg.initialX=0;context.bg.initialY=0;manualPanActive=false;panOffsetX=0;panOffsetY=0;stage.style.transform='none';stage.style.transformOrigin='center center';sizeStage(w,h);applyBackgroundLayout(context.bg,w,h);bgImage.src=nextUrl;blobUrl=nextUrl;position=(arrivalHotspotId&&context.actionZones.find(zone=>zone.id===arrivalHotspotId)?findWalkPointBesideHotspot(context.actionZones.find(zone=>zone.id===arrivalHotspotId)):null)||findSpawn(w,h,context.walkAreas);target=null;route=[];pendingActionZoneId=null;facing=1;talkUntil=0;renderAreas();renderActionZones();renderActor();if(previousUrl)URL.revokeObjectURL(previousUrl);status.textContent=message||'Hacé clic en el piso para caminar o en una zona para interactuar.';return true;}
   function setMenuOpen(open){setHidden(menuPanel,!open);menuButton.setAttribute('aria-expanded',String(open));}
   function setEditMode(mode){const previousMode=editMode;editMode=mode;hotspotActionsOpen=false;setHidden(hotspotActionsPanel,true);overlay.classList.remove('live-hotspot-actions');if(mode!=='hotspots'){pendingHotspotPlacement=false;pendingHotspotName=null;selectedHotspotId=null;}overlay.classList.toggle('live-floor-editing',mode==='floor');overlay.classList.toggle('live-hotspot-editing',mode==='hotspots');overlay.classList.toggle('live-character-editing',mode==='character');overlay.classList.toggle('live-inventory-editing',mode==='inventory');overlay.classList.toggle('live-scene-editing',mode==='scene');setHidden(characterPanel,mode!=='character');setHidden(inventoryPanel,mode!=='inventory');setHidden(inventoryWindow.win,mode!=='inventory');setHidden(scenePanel,mode!=='scene');setHidden(sceneWindow.win,mode!=='scene');setHidden(walkWindow.win,mode!=='floor');setHidden(hotspotWindow.win,mode!=='hotspots');setHidden(toolbar,!liveModeEnabled||Boolean(mode&&mode!=='character')||overlay.classList.contains('live-dialogues-open'));editModeLabel.textContent=mode==='floor'?'Área Caminable':mode==='hotspots'?'Edición de Hot Spots':mode==='character'?'Edición de Personaje':mode==='inventory'?'Edición de Inventario':mode==='scene'?'Edición de Escenas':'';setHidden(editModeLabel,!mode);if(mode)setMenuOpen(false);updateHotspotSelectionControls();if(previousMode!==mode)requestAnimationFrame(()=>{if(context&&!overlay.hidden){resizeRuntime();centerStageOnActor();}});}
-  function beginPersonajeEdit(){if(!context)return;characterPanelName.textContent=context.character?.name||'Guybrush';characterEditSnapshot={roomId:context.roomNode.id,depthScaling:JSON.parse(JSON.stringify(context.room.depthScaling??null)),position:{...position},manualPanActive};perspectiveChanged=false;setEditMode('character');updatePerspectiveControls();status.textContent=(context.character?.name||'Guybrush')+' seleccionado. Arrastrá el personaje para previsualizar la perspectiva.';requestAnimationFrame(()=>characterCloseButton.focus());}
+  function beginPersonajeEdit(){if(!context)return;characterPanelName.textContent=context.character?.name||'Guybrush';characterEditSnapshot={roomId:context.roomNode.id,depthScaling:JSON.parse(JSON.stringify(context.room.depthScaling??null)),position:{...position},manualPanActive};perspectiveChanged=false;previewScaleFactor=1;characterSizeHandle.value='100';setEditMode('character');updatePerspectiveControls();status.textContent=(context.character?.name||'Guybrush')+' seleccionado. Arrastrá el personaje para previsualizar la perspectiva.';requestAnimationFrame(()=>characterCloseButton.focus());}
 
   function sceneTreeSection(){const gameNode=findNode(getTree(),context?.gameId)?.node;return gameNode?.children?.find(node=>node.kind==='game-section'&&node.sectionKey==='rooms')||null;}
   function sceneNodes(){return(sceneTreeSection()?.children||[]).filter(node=>node.kind==='item'&&node.itemType==='room');}
@@ -424,8 +414,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   hotspotDialogueSelect?.addEventListener('change',()=>{const value=hotspotDialogueSelect.value;if(value==='__new_dialogue__'){createDialogueItem();return;}updateSelectedHotspot('dialogueId',value);});
   characterCloseButton.addEventListener('click',cancelPersonajeEdit);
   characterAcceptButton.addEventListener('click',savePersonajeEdit);
-  perspectiveEnabledInput.addEventListener('change',()=>{const cfg=ensurePerspectiveConfig();cfg.enabled=perspectiveEnabledInput.checked;perspectiveChanged=true;updatePerspectiveControls();renderActor();});
-  for(const which of ['far','near']){perspectiveControls[which].minus.addEventListener('click',()=>adjustPerspectiveScale(which,-.05));perspectiveControls[which].plus.addEventListener('click',()=>adjustPerspectiveScale(which,.05));perspectiveControls[which].setY.addEventListener('click',()=>setPerspectiveAnchorY(which));}
+  for(const which of ['far','near'])perspectiveControls[which].setY.addEventListener('click',()=>setPerspectiveAnchorY(which));
   characterEditButton?.addEventListener('click',beginPersonajeEdit);
   inventoryButton?.addEventListener('click',beginInventarioEdit);
   sceneButton?.addEventListener('click',beginSceneEdit);
