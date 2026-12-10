@@ -548,3 +548,15 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   padding: 0;
   font: 700 27px/1 Arial, sans-serif;
 }
+/* Cover the modal's top padding while its header stays sticky on short screens. */
+.runtime-overlay.live-active .runtime-dialogues-window.as-window-modal > .as-window-header {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 20 !important;
+  isolation: isolate;
+  margin: calc(-1 * clamp(16px, 4vw, 24px)) calc(-1 * clamp(16px, 4vw, 24px)) 12px;
+  padding: clamp(16px, 4vw, 24px) clamp(16px, 4vw, 24px) 8px;
+  border-radius: 13px 13px 0 0;
+  background: #151f24 !important;
+  box-shadow: 0 4px 0 #151f24;
+}
