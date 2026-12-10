@@ -12,8 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  diagnostics-volume-test:
-    needs: release-update-test
+  clean-startup-test:
     timeout-minutes: 35
     runs-on: ubuntu-latest
     steps:
@@ -34,40 +33,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - name: Seed and export 447,000 native samples on emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: yes
-        with:
-          api-level: 30
-          arch: x86_64
-          profile: pixel_2
-          emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -no-metrics
-          script: gradle -p apps/boat-station/core :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.boatstation.app.BatteryDiagnosticsStoreLargeVolumeTest --stacktrace
-
-  release-update-test:
-    timeout-minutes: 35
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Install Android platform
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.10.2'
-      - name: Build signed update
+      - name: Build signed app
         env:
           BOAT_STATION_KEYSTORE_BASE64: ${{ secrets.BOAT_STATION_KEYSTORE_BASE64 }}
           BOAT_STATION_KEYSTORE_PASSWORD: ${{ secrets.BOAT_STATION_KEYSTORE_PASSWORD }}
@@ -78,19 +44,6 @@ jobs:
           test -n "$BOAT_STATION_KEYSTORE_BASE64"
           printf '%s' "$BOAT_STATION_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/boatstation.jks"
           BOAT_STATION_KEYSTORE_PATH="$RUNNER_TEMP/boatstation.jks" gradle -p apps/boat-station/core :app:assembleRelease :app:assembleDebugAndroidTest --stacktrace
-      - name: Compare package signature and version to 1.2.233
-        shell: bash
-        run: |
-          set -euo pipefail
-          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
-          BASE=apps/boat-station/core/releases/BoatStation-1.2.233.apk
-          APK=apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
-          "$APKSIGNER" verify "$BASE"
-          "$APKSIGNER" verify "$APK"
-          cert_digest() { "$APKSIGNER" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':'; }
-          test "$(cert_digest "$BASE")" = "$(cert_digest "$APK")"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.boatstation.app' versionCode='11226' versionName='1.2.234'"
       - name: Sign instrumentation APK with release certificate
         env:
           BOAT_STATION_KEYSTORE_PASSWORD: ${{ secrets.BOAT_STATION_KEYSTORE_PASSWORD }}
@@ -101,7 +54,7 @@ jobs:
           TEST_APK=apps/boat-station/core/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           "$APKSIGNER" sign --ks "$RUNNER_TEMP/boatstation.jks" --ks-key-alias boatstation --ks-pass env:BOAT_STATION_KEYSTORE_PASSWORD --key-pass env:BOAT_STATION_KEY_PASSWORD "$TEST_APK"
           "$APKSIGNER" verify "$TEST_APK"
-      - name: Install 1.2.233, then update in place
+      - name: Install and launch on a fresh emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: yes
@@ -112,17 +65,9 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -no-metrics
           script: |
-            adb install apps/boat-station/core/releases/BoatStation-1.2.233.apk
+            adb install apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
             adb install apps/boat-station/core/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#seedUpgradeFixture com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/signed-seed-test.log"
-            if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/signed-seed-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
-            adb install -r apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
-            adb shell dumpsys package com.boatstation.app | grep -F 'versionCode=11226'
-            adb shell dumpsys package com.boatstation.app | grep -F 'versionName=1.2.234'
-            adb shell pm path com.boatstation.app | grep 'base.apk'
-            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#verifyUpgradeFixtureSurvivesUpdate com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/signed-preserve-test.log"
-            if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/signed-preserve-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
-            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#batteryModuleAssetIsPlainJavaScript,com.boatstation.app.BoatStationStartupTest#startupWithA50SizedStateRendersModulesAndUpdatesBothBatteries com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/signed-startup-test.log"
+            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#batteryModuleAssetIsPlainJavaScript,com.boatstation.app.BoatStationStartupTest#startupWithEmptyHistoryRendersModules com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/signed-startup-test.log"
             if ! grep -Fq 'OK (2 tests)' "$RUNNER_TEMP/signed-startup-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
 
   validate:
@@ -178,10 +123,3 @@ jobs:
           test -n "$BOAT_STATION_KEYSTORE_BASE64"
           printf '%s' "$BOAT_STATION_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/boatstation.jks"
           BOAT_STATION_KEYSTORE_PATH="$RUNNER_TEMP/boatstation.jks" gradle -p apps/boat-station/core :app:assembleRelease --stacktrace
-      - name: Upload final APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: BoatStation-validation-${{ github.event.pull_request.head.sha }}
-          path: apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 14

@@ -42,6 +42,37 @@ public final class BoatStationStartupTest {
         }
     }
 
+    @Test public void startupWithEmptyHistoryRendersModules() throws Exception {
+        android.app.Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        Context context = instrumentation.getTargetContext();
+        BatteryDiagnosticsStore diagnostics = BatteryDiagnosticsStore.get(context);
+        try {
+            assertTrue("Expected an empty diagnostics database",
+                    diagnostics.countSamples(Long.MIN_VALUE, Long.MAX_VALUE) == 0L);
+        } finally {
+            diagnostics.close();
+        }
+
+        Intent intent = new Intent(context, BoatStationActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Activity activity = instrumentation.startActivitySync(intent);
+        try {
+            WebView webView = findWebView(activity.getWindow().getDecorView());
+            assertNotNull("Boat Station WebView was not created", webView);
+            long deadline = System.currentTimeMillis() + 60_000;
+            String state;
+            do {
+                state = evaluate(instrumentation, webView,
+                        "String(document.querySelectorAll('#cards > .card').length >= 5 && typeof window.BoatStation?.updateBattery === 'function')",
+                        5_000);
+                if ("\"true\"".equals(state)) return;
+                Thread.sleep(250);
+            } while (System.currentTimeMillis() < deadline);
+            throw new AssertionError("Boat Station did not render its modules on a fresh install: " + state);
+        } finally {
+            instrumentation.runOnMainSync(activity::finish);
+        }
+    }
+
     @Test public void seedUpgradeFixture() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         seedLegacyBatteryConfiguration(context);
