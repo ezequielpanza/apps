@@ -14,6 +14,8 @@ permissions:
 jobs:
   diagnostics-volume-test:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -43,6 +45,8 @@ jobs:
 
   release-update-test:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
