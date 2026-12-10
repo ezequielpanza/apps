@@ -236,6 +236,18 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   max-height: calc(80dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 } }
 
+/* Keep compact mobile Live Edit panels above the scene and inside the usable viewport. */
+@media (max-width: 600px) {
+  .runtime-overlay .as-window-modal {
+    box-sizing: border-box;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    z-index: 120;
+  }
+  .runtime-overlay .runtime-dialogues-window.as-window-modal {
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+}
+
 /* Live Edit root controls are a shared nautical window, separate from game HUD. */
 .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window {
   position: fixed;
