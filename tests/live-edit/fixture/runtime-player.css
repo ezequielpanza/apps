@@ -391,6 +391,7 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   width: min(420px, calc(94vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   max-height: calc(100dvh - 48px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 18px;
   border: 1px solid var(--as-border-strong);
   border-radius: var(--as-radius-window);
