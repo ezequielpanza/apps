@@ -14,7 +14,7 @@ permissions:
 jobs:
   diagnostics-volume-test:
     needs: release-update-test
-    timeout-minutes: 20
+    timeout-minutes: 35
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -42,11 +42,12 @@ jobs:
           api-level: 30
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -no-metrics
           script: gradle -p apps/boat-station/core :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.boatstation.app.BatteryDiagnosticsStoreLargeVolumeTest --stacktrace
 
   release-update-test:
-    timeout-minutes: 20
+    timeout-minutes: 35
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -108,7 +109,8 @@ jobs:
           api-level: 30
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -no-metrics
           script: |
             adb install apps/boat-station/core/releases/BoatStation-1.2.233.apk
             adb install apps/boat-station/core/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -120,7 +122,7 @@ jobs:
             adb shell pm path com.boatstation.app | grep 'base.apk'
             adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#verifyUpgradeFixtureSurvivesUpdate com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/signed-preserve-test.log"
             if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/signed-preserve-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
-            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#batteryModuleAssetIsPlainJavaScript,com.boatstation.app.BoatStationStartupTest#startupShowsServerModules com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/signed-startup-test.log"
+            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#batteryModuleAssetIsPlainJavaScript,com.boatstation.app.BoatStationStartupTest#startupWithA50SizedStateRendersModulesAndUpdatesBothBatteries com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/signed-startup-test.log"
             if ! grep -Fq 'OK (2 tests)' "$RUNNER_TEMP/signed-startup-test.log"; then adb logcat -d -t 1500 AndroidRuntime:E ActivityManager:E '*:S'; exit 1; fi
 
   validate:
