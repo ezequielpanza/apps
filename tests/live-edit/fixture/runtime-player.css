@@ -437,6 +437,7 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   min-width: 0;
   width: 100%;
 }
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-scene-editor > .runtime-live-control,
 .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-floor-editor > .runtime-live-control,
 .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-hotspot-editor > .runtime-live-control,
 .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-inventory-editor > .runtime-live-control,
@@ -478,6 +479,7 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
     min-width: 0;
     width: 100%;
   }
+  .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-scene-editor > .runtime-live-control,
   .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-floor-editor > .runtime-live-control,
   .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-hotspot-editor > .runtime-live-control,
   .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-inventory-editor > .runtime-live-control,
