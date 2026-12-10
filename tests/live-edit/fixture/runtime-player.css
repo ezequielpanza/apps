@@ -366,16 +366,6 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   color: var(--as-text);
 }
 .runtime-overlay .runtime-dialogues-window > .as-window-header { margin: 0 0 12px; }
-.runtime-overlay.live-active .runtime-dialogues-window.as-window-modal > .as-window-header > .as-window-header-actions > #runtimeDialogueWindowClose {
-  box-sizing: border-box;
-  flex: 0 0 48px;
-  width: 48px;
-  min-width: 48px;
-  height: 48px;
-  min-height: 48px;
-  padding: 0;
-  font: 700 27px/1 Arial, system-ui, sans-serif;
-}
 .runtime-overlay .runtime-dialogues-window .as-window-title { color: var(--as-text); font: 700 20px/1.2 system-ui, sans-serif; }
 .runtime-overlay .runtime-dialogue-select-row { grid-template-columns: minmax(0, 1fr) 48px 48px 48px; align-items: end; gap: 8px; }
 .runtime-overlay .runtime-dialogue-name-form { display: grid; gap: 12px; }
@@ -545,4 +535,16 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
     white-space: normal;
     overflow-wrap: anywhere;
   }
+}
+
+/* Keep the dialogue cancel mark optically consistent on narrow viewports. */
+.runtime-dialogues-window > header > #runtimeDialogueWindowClose {
+  box-sizing: border-box;
+  flex: 0 0 48px;
+  width: 48px;
+  min-width: 48px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0;
+  font: 700 27px/1 Arial, sans-serif;
 }
