@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.MotionEvent;
+import android.os.SystemClock;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.ConsoleMessage;
@@ -97,6 +99,45 @@ public final class BoatStationStartupTest {
         }
     }
 
+    @Test public void mountedModuleCollapsesAndFreshSampleReplacesCachedReading() throws Exception {
+        android.app.Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+        Activity activity=instrumentation.startActivitySync(new Intent(instrumentation.getTargetContext(),BoatStationActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            WebView webView=findWebView(activity.getWindow().getDecorView());
+            assertNotNull("Boat Station WebView was not created",webView);
+            CopyOnWriteArrayList<String> console=new CopyOnWriteArrayList<>();
+            instrumentation.runOnMainSync(()->webView.setWebChromeClient(new WebChromeClient(){
+                @Override public boolean onConsoleMessage(ConsoleMessage message){console.add(message.messageLevel()+": "+message.message());return true;}
+            }));
+            long deadline=System.currentTimeMillis()+30_000; String state="not ready";
+            while(System.currentTimeMillis()<deadline){
+                try {state=evaluate(instrumentation,webView,"JSON.stringify({ready:document.readyState,card:!!document.querySelector('#cards .card[data-id=\\\"batteries\\\"]'),toggle:!!document.querySelector('#cards .card[data-id=\\\"batteries\\\"] .collapse-toggle'),overview:!!document.querySelector('.battery-overview')})",1_500);
+                    JSONObject ready=new JSONObject(String.valueOf(new JSONTokener(state).nextValue()));
+                    if(ready.optBoolean("card")&&ready.optBoolean("toggle")&&ready.optBoolean("overview"))break;
+                } catch(Exception ignored) {} Thread.sleep(250);
+            }
+            JSONObject ready=new JSONObject(String.valueOf(new JSONTokener(state).nextValue()));
+            assertTrue("Mounted battery module/collapse control did not appear: "+state+" console="+console,ready.optBoolean("toggle"));
+            long oldTime=System.currentTimeMillis()-10*60_000L;
+            evaluate(instrumentation,webView,"window.BoatStation.updateBattery({id:'sample-fixture',name:'Muestra prueba',capacityAh:100,soc:68,remainingAh:68,voltage:13.11,current:0,time:"+oldTime+",connected:true});'sent'",2_000);
+            String cached=evaluate(instrumentation,webView,"JSON.stringify({fresh:document.querySelector('.battery-mini-freshness')?.dataset.freshness||'',at:document.querySelector('.battery-mini-freshness')?.dataset.sampleAt||'',text:document.querySelector('.battery-mini')?.innerText||''})",2_000);
+            JSONObject cachedState=new JSONObject(String.valueOf(new JSONTokener(cached).nextValue()));
+            assertTrue("Cached measurement was not distinguished from a recent sample: "+cached,cachedState.optString("fresh").equals("stale")&&cachedState.optString("text").contains("13.11 V"));
+            tapWebElement(instrumentation,webView,"#cards .card[data-id=\\\"batteries\\\"] .collapse-toggle");
+            String collapsed=evaluate(instrumentation,webView,"JSON.stringify({collapsed:document.querySelector('#cards .card[data-id=\\\"batteries\\\"]')?.classList.contains('collapsed'),expanded:document.querySelector('#cards .card[data-id=\\\"batteries\\\"] .collapse-toggle')?.getAttribute('aria-expanded')})",2_000);
+            JSONObject collapsedState=new JSONObject(String.valueOf(new JSONTokener(collapsed).nextValue()));
+            assertTrue("Tap did not collapse mounted module: "+collapsed,collapsedState.optBoolean("collapsed")&&"false".equals(collapsedState.optString("expanded")));
+            long freshTime=System.currentTimeMillis();
+            evaluate(instrumentation,webView,"window.BoatStation.updateBattery({id:'sample-fixture',name:'Muestra prueba',capacityAh:100,soc:73,remainingAh:73,voltage:13.24,current:0,time:"+freshTime+",connected:true});'sent'",2_000);
+            String fresh=evaluate(instrumentation,webView,"JSON.stringify({fresh:document.querySelector('.battery-mini-freshness')?.dataset.freshness||'',at:document.querySelector('.battery-mini-freshness')?.dataset.sampleAt||'',text:document.querySelector('.battery-mini')?.innerText||'',value:window.BoatStationBatteryState.exportRemoteState().batteries.find(x=>x.id==='sample-fixture')?.voltage})",2_000);
+            JSONObject freshState=new JSONObject(String.valueOf(new JSONTokener(fresh).nextValue()));
+            assertTrue("Second BMS sample did not replace cached reading: "+fresh,freshState.optString("fresh").equals("fresh")&&freshState.optDouble("value",0)==13.24&&freshState.optString("text").contains("13.24 V")&&freshState.optInt("at",0)>cachedState.optInt("at",0));
+            tapWebElement(instrumentation,webView,"#cards .card[data-id=\\\"batteries\\\"] .collapse-toggle");
+            String expanded=evaluate(instrumentation,webView,"JSON.stringify({collapsed:document.querySelector('#cards .card[data-id=\\\"batteries\\\"]')?.classList.contains('collapsed'),height:document.querySelector('#cards .card[data-id=\\\"batteries\\\"] .card-body')?.getBoundingClientRect().height||0,text:document.querySelector('.battery-mini')?.innerText||''})",2_000);
+            JSONObject expandedState=new JSONObject(String.valueOf(new JSONTokener(expanded).nextValue()));
+            assertTrue("Expanded battery card did not reveal updated reading: "+expanded, !expandedState.optBoolean("collapsed")&&expandedState.optDouble("height",0)>0&&expandedState.optString("text").contains("13.24 V"));
+        } finally { instrumentation.runOnMainSync(activity::finish); }
+    }
     @Test public void seedUpgradeFixture() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         seedLegacyBatteryConfiguration(context);
@@ -274,6 +315,19 @@ public final class BoatStationStartupTest {
             seed.loadDataWithBaseURL("https://appassets.androidplatform.net/assets/index.html","<!doctype html><meta charset='utf-8'><body>fixture</body>","text/html","UTF-8",null);
         });
         Thread.sleep(1_500);
+    }
+
+    private static void tapWebElement(android.app.Instrumentation instrumentation,WebView webView,String selector) throws Exception {
+        String raw=evaluate(instrumentation,webView,"(function(){var e=document.querySelector("+JSONObject.quote(selector)+");if(!e)return 'null';var r=e.getBoundingClientRect();return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2})})()",2_000);
+        Object parsed=new JSONTokener(raw).nextValue(); assertTrue("Tap target is missing: "+selector,parsed instanceof String);
+        JSONObject point=new JSONObject((String)parsed); int[] origin=new int[2];
+        instrumentation.runOnMainSync(()->webView.getLocationOnScreen(origin));
+        float x=origin[0]+(float)point.getDouble("x"), y=origin[1]+(float)point.getDouble("y");
+        long down=SystemClock.uptimeMillis();
+        MotionEvent press=MotionEvent.obtain(down,down,MotionEvent.ACTION_DOWN,x,y,0);
+        MotionEvent release=MotionEvent.obtain(down,down+80,MotionEvent.ACTION_UP,x,y,0);
+        try {instrumentation.sendPointerSync(press);instrumentation.sendPointerSync(release);} finally {press.recycle();release.recycle();}
+        Thread.sleep(250);
     }
 
     private static String evaluate(android.app.Instrumentation instrumentation,WebView webView,String js,long timeoutMs) throws Exception {
