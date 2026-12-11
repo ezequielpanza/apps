@@ -111,14 +111,18 @@ public final class BoatStationStartupTest {
             }));
             long deadline=System.currentTimeMillis()+30_000; String state="not ready";
             while(System.currentTimeMillis()<deadline){
-                try {state=evaluate(instrumentation,webView,"JSON.stringify({ready:document.readyState,card:!!document.querySelector('#cards .card[data-id=batteries]'),toggle:!!document.querySelector('#cards .card[data-id=batteries] .collapse-toggle'),overview:!!document.querySelector('.battery-overview')})",1_500);
+                try {state=evaluate(instrumentation,webView,"JSON.stringify({ready:document.readyState,card:!!document.querySelector('#cards .card[data-id=batteries]'),toggle:!!document.querySelector('#cards .card[data-id=batteries] .collapse-toggle'),overview:!!document.querySelector('.battery-overview'),gpsFresh:!!document.querySelector('#cards .card[data-id=gps] [data-gps-freshness]')})",1_500);
                     JSONObject ready=new JSONObject(String.valueOf(new JSONTokener(state).nextValue()));
-                    if(ready.optBoolean("card")&&ready.optBoolean("toggle")&&ready.optBoolean("overview"))break;
+                    if(ready.optBoolean("card")&&ready.optBoolean("toggle")&&ready.optBoolean("overview")&&ready.optBoolean("gpsFresh"))break;
                 } catch(Exception ignored) {} Thread.sleep(250);
             }
             JSONObject ready=new JSONObject(String.valueOf(new JSONTokener(state).nextValue()));
             assertTrue("Mounted battery module/collapse control did not appear: "+state+" console="+console,ready.optBoolean("toggle"));
             long oldTime=System.currentTimeMillis()-10*60_000L;
+            evaluate(instrumentation,webView,"window.BoatStation.updateGPS({lat:18.0,lon:-66.0,time:"+oldTime+"});'sent'",2_000);
+            String oldGps=evaluate(instrumentation,webView,"JSON.stringify({state:document.querySelector('#cards .card[data-id=gps] [data-gps-freshness]')?.dataset.gpsFreshness||'',lat:document.querySelector('#cards .card[data-id=gps] [data-gps-lat]')?.textContent||''})",2_000);
+            JSONObject oldGpsState=new JSONObject(String.valueOf(new JSONTokener(oldGps).nextValue()));
+            assertTrue("Cached GPS position was not marked stale: "+oldGps,oldGpsState.optString("state").equals("stale"));
             evaluate(instrumentation,webView,"window.BoatStation.updateBattery({id:'sample-fixture',name:'Muestra prueba',capacityAh:100,soc:68,remainingAh:68,voltage:13.11,current:0,time:"+oldTime+",connected:true});'sent'",2_000);
             String cached=evaluate(instrumentation,webView,"JSON.stringify({fresh:(()=>{const m=[...document.querySelectorAll('.battery-mini')].find(x=>x.querySelector('.battery-mini-head strong')?.textContent==='Muestra prueba');return m})()?.querySelector('.battery-mini-freshness')?.dataset.freshness||'',at:(()=>{const m=[...document.querySelectorAll('.battery-mini')].find(x=>x.querySelector('.battery-mini-head strong')?.textContent==='Muestra prueba');return m})()?.querySelector('.battery-mini-freshness')?.dataset.sampleAt||'',text:(()=>{const m=[...document.querySelectorAll('.battery-mini')].find(x=>x.querySelector('.battery-mini-head strong')?.textContent==='Muestra prueba');return m})()?.innerText||''})",2_000);
             JSONObject cachedState=new JSONObject(String.valueOf(new JSONTokener(cached).nextValue()));
@@ -128,6 +132,10 @@ public final class BoatStationStartupTest {
             JSONObject collapsedState=new JSONObject(String.valueOf(new JSONTokener(collapsed).nextValue()));
             assertTrue("Tap did not collapse mounted module: "+collapsed,collapsedState.optBoolean("collapsed")&&"false".equals(collapsedState.optString("expanded")));
             long freshTime=System.currentTimeMillis();
+            evaluate(instrumentation,webView,"window.BoatStation.updateGPS({lat:18.01,lon:-66.01,time:"+freshTime+"});'sent'",2_000);
+            String freshGps=evaluate(instrumentation,webView,"JSON.stringify({state:document.querySelector('#cards .card[data-id=gps] [data-gps-freshness]')?.dataset.gpsFreshness||'',lat:document.querySelector('#cards .card[data-id=gps] [data-gps-lat]')?.textContent||''})",2_000);
+            JSONObject freshGpsState=new JSONObject(String.valueOf(new JSONTokener(freshGps).nextValue()));
+            assertTrue("Fresh GPS fix did not update the visible position: "+freshGps,freshGpsState.optString("state").equals("fresh")&&!freshGpsState.optString("lat").isEmpty());
             evaluate(instrumentation,webView,"window.BoatStation.updateBattery({id:'sample-fixture',name:'Muestra prueba',capacityAh:100,soc:73,remainingAh:73,voltage:13.24,current:0,time:"+freshTime+",connected:true});'sent'",2_000);
             String fresh=evaluate(instrumentation,webView,"JSON.stringify({fresh:(()=>{const m=[...document.querySelectorAll('.battery-mini')].find(x=>x.querySelector('.battery-mini-head strong')?.textContent==='Muestra prueba');return m})()?.querySelector('.battery-mini-freshness')?.dataset.freshness||'',at:(()=>{const m=[...document.querySelectorAll('.battery-mini')].find(x=>x.querySelector('.battery-mini-head strong')?.textContent==='Muestra prueba');return m})()?.querySelector('.battery-mini-freshness')?.dataset.sampleAt||'',text:(()=>{const m=[...document.querySelectorAll('.battery-mini')].find(x=>x.querySelector('.battery-mini-head strong')?.textContent==='Muestra prueba');return m})()?.innerText||'',value:window.BoatStationBatteryState.exportRemoteState().batteries.find(x=>x.id==='sample-fixture')?.voltage})",2_000);
             JSONObject freshState=new JSONObject(String.valueOf(new JSONTokener(fresh).nextValue()));
