@@ -41,7 +41,7 @@
 (async function(){
   const params=new URLSearchParams(location.search),isLocal=window.BoatStationRuntime?.isServer()??(params.get('mode')==='station'||!!window.CoreBridge||!!window.BoatStationCore||!!window.NativeBridge);if(isLocal||window.BoatStationRuntime?.isNative())document.title='Boat Station';const menu=document.getElementById('menuSheet');
   const brandVersion=document.getElementById('brandVersion');const showBrandVersion=value=>{const version=String(value||'').trim();if(brandVersion&&/^\d+\.\d+\.\d+$/.test(version))brandVersion.textContent=' '+version};showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.());if(brandVersion&&!brandVersion.textContent)fetch('./APK_VERSION?v='+Date.now(),{cache:'no-store'}).then(response=>response.ok?response.text():'').then(showBrandVersion).catch(()=>{});window.addEventListener('boatstation-core-ready',()=>showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.()));
-  try{await import('./app.js')}catch(err){console.error('Boat Station UI failed to start',err);return}
+  try{await import('./app.js')}catch(err){console.error('Boat Station UI failed to start',err);window.dispatchEvent(new CustomEvent('boatstation-ui-error',{detail:{message:String(err?.message||err)}}));return}
   try{await import('./stability-runtime.js')}catch(err){console.warn('Boat Station stability runtime unavailable',err)}
   try{await import('./page-interactions.js')}catch(err){console.warn('Boat Station page interactions unavailable',err)}
   try{await import('./module-layout-settings.js')}catch(err){console.warn('Boat Station module layout settings unavailable',err)}
