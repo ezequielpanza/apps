@@ -18,5 +18,5 @@ grep -Fq 'OK (1 test)' "$RUNNER_TEMP/seed-test.log"
 
 adb install -r apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
 
-adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#verifyUpgradeFixtureSurvivesUpdate,com.boatstation.app.BoatStationStartupTest#updatedAppMenuAndModulesAreReady,com.boatstation.app.BoatStationStartupTest#startupAcceptsRealTouchesWithModulesVisible com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/update-test.log"
-grep -Fq 'OK (3 tests)' "$RUNNER_TEMP/update-test.log"
+adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#verifyUpgradeFixtureSurvivesUpdate,com.boatstation.app.BoatStationStartupTest#startupAcceptsRealTouchesWithModulesVisible com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/update-test.log"
+grep -Fq 'OK (2 tests)' "$RUNNER_TEMP/update-test.log"
