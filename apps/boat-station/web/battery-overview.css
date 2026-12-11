@@ -219,3 +219,7 @@ details.battery-history-soc-curve:not([open])>.battery-history-soc-curve-content
 /* Separación de las herramientas de cálculo de SOC. */
 .battery-history-soc-curve-content .battery-soc-retrospective,
 .battery-history-soc-curve-content .battery-soc-estimated-row{border-top:1px solid #29475a;padding-top:10px;margin-top:10px}
+
+.battery-mini-freshness{max-width:82px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:7px;line-height:1.1;color:var(--muted)}
+.battery-mini-freshness.fresh{color:#9be080}.battery-mini-freshness.stale{color:#ffadad}.battery-mini-freshness.unknown{color:#d2c58a}
+.collapse-toggle{width:28px;height:28px;flex:0 0 28px;padding:0;border:1px solid #24516a;border-radius:8px;background:#0b2639;color:#d9edf5;font-size:18px;line-height:1;touch-action:manipulation}.collapse-toggle:active{color:var(--accent);background:#12364d}.collapse-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
