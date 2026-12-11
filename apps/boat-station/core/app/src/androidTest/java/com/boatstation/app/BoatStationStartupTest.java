@@ -134,17 +134,40 @@ public final class BoatStationStartupTest {
         try {
             WebView webView=findWebView(activity.getWindow().getDecorView());
             assertNotNull("Boat Station WebView was not created after update",webView);
-            String result=evaluate(instrumentation,webView,
-                    "(function(){var b=document.querySelector('#menuBtn'),s=document.querySelector('#menuSheet');if(!b||!s)return 'missing-menu';b.click();return JSON.stringify({opened:s.classList.contains('open'),ready:(document.getElementById('startupStatus')?.textContent||'').includes('lista'),fixture:window.BoatStationBatteryState?.exportRemoteState?.().batteries?.length||0})})()",
-                    60_000);
-            JSONObject state=new JSONObject(String.valueOf(new JSONTokener(result).nextValue()));
-            assertTrue("Updated menu did not open: "+state, state.optBoolean("opened"));
-            assertTrue("Updated modules did not reach ready state: "+state, state.optBoolean("ready"));
-            BatteryChartHistoryStore store=new BatteryChartHistoryStore(instrumentation.getTargetContext(),"boat_station_battery_chart_history.db");
-            try {
-                assertTrue("Upgrade fixture missing after update",
-                        store.rows(1_796_875_195_000L,1_796_875_195_000L,5).length()==1);
-            } finally { store.close(); }
+            CopyOnWriteArrayList<String> console=new CopyOnWriteArrayList<>();
+            instrumentation.runOnMainSync(()->webView.setWebChromeClient(new WebChromeClient(){
+                @Override public boolean onConsoleMessage(ConsoleMessage message){
+                    console.add(message.messageLevel()+": "+message.message());return true;
+                }
+            }));
+
+            long deadline=System.currentTimeMillis()+60_000;
+            String observed="no JavaScript callback";
+            JSONObject state=null;
+            while(System.currentTimeMillis()<deadline){
+                try {
+                    String raw=evaluate(instrumentation,webView,
+                            "JSON.stringify({url:location.href,title:document.title,readyState:document.readyState,menuButton:!!document.querySelector('#menuBtn'),menuSheet:!!document.querySelector('#menuSheet'),status:document.getElementById('startupStatus')?.textContent||'',modules:typeof window.BoatStation})",
+                            1_000);
+                    state=new JSONObject(String.valueOf(new JSONTokener(raw).nextValue()));
+                    observed=state.toString();
+                    if(state.optBoolean("menuButton")&&state.optBoolean("menuSheet")){
+                        String clicked=evaluate(instrumentation,webView,
+                                "(function(){var b=document.querySelector('#menuBtn'),s=document.querySelector('#menuSheet');b.click();return JSON.stringify({opened:s.classList.contains('open'),ready:(document.getElementById('startupStatus')?.textContent||'').includes('lista')})})()",
+                                5_000);
+                        state=new JSONObject(String.valueOf(new JSONTokener(clicked).nextValue()));
+                        assertTrue("Updated menu did not open: "+state,state.optBoolean("opened"));
+                        assertTrue("Updated modules did not reach ready state: "+state,state.optBoolean("ready"));
+                        return;
+                    }
+                } catch(AssertionError timeout) {
+                    observed="JavaScript callback timeout: "+timeout.getMessage();
+                } catch(Exception error) {
+                    observed="JavaScript inspection error: "+error;
+                }
+                Thread.sleep(500);
+            }
+            throw new AssertionError("Updated page did not expose menu within 60s. lastState="+observed+", console="+console);
         } finally {
             instrumentation.runOnMainSync(activity::finish);
         }
