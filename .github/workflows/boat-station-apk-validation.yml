@@ -139,3 +139,10 @@ jobs:
           test -n "$BOAT_STATION_KEYSTORE_BASE64"
           printf '%s' "$BOAT_STATION_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/boatstation.jks"
           BOAT_STATION_KEYSTORE_PATH="$RUNNER_TEMP/boatstation.jks" gradle -p apps/boat-station/core :app:assembleRelease --stacktrace
+      - name: Upload signed APK build candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoatStation-1.2.236-build-${{ github.sha }}
+          path: apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
