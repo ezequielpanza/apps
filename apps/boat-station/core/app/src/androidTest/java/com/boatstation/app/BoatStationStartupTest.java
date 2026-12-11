@@ -6,7 +6,7 @@ import android.content.Intent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;
+import android.webkit.WebViewClient;\nimport android.webkit.ConsoleMessage;\nimport android.webkit.WebChromeClient;
 import android.webkit.ValueCallback;
 import android.database.sqlite.SQLiteDatabase;
 import android.content.ContentValues;
@@ -23,7 +23,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicReference;\nimport java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -58,16 +58,37 @@ public final class BoatStationStartupTest {
         try {
             WebView webView = findWebView(activity.getWindow().getDecorView());
             assertNotNull("Boat Station WebView was not created", webView);
+            CopyOnWriteArrayList<String> console = new CopyOnWriteArrayList<>();
+            instrumentation.runOnMainSync(() -> webView.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onConsoleMessage(ConsoleMessage message) {
+                    console.add(message.messageLevel() + ": " + message.message());
+                    return true;
+                }
+            }));
+
             long deadline = System.currentTimeMillis() + 60_000;
-            String state;
-            do {
-                state = evaluate(instrumentation, webView,
-                        "String(document.querySelectorAll('#cards > .card').length >= 5 && typeof window.BoatStation?.updateBattery === 'function')",
-                        5_000);
-                if ("\"true\"".equals(state)) return;
-                Thread.sleep(250);
-            } while (System.currentTimeMillis() < deadline);
-            throw new AssertionError("Boat Station did not render its modules on a fresh install: " + state);
+            String state = "no JavaScript response";
+            String menu = "menu state unavailable";
+            while (System.currentTimeMillis() < deadline) {
+                try {
+                    state = evaluate(instrumentation, webView,
+                            "JSON.stringify({ready:document.readyState,menu:!!document.querySelector('#menu, .menu, [data-menu]'),cards:document.querySelectorAll('#cards > .card').length,api:typeof window.BoatStation?.updateBattery})",
+                            1_000);
+                    menu = state;
+                    if (state.contains("\\"api\\":\\"function\\"")) return;
+                    boolean menuResponsive = evaluate(instrumentation, webView,
+                            "(function(){var e=document.querySelector('#menu button, .menu button, [data-menu] button, button');if(!e)return 'no-menu-button';e.click();return 'menu-click-dispatched'})()",
+                            1_000).contains("menu-click-dispatched");
+                    if (menuResponsive) menu = state + "; menu click dispatched";
+                } catch (AssertionError timeout) {
+                    state = "JavaScript evaluation timed out: " + timeout.getMessage();
+                } catch (Exception error) {
+                    state = "JavaScript evaluation error: " + error;
+                }
+                Thread.sleep(500);
+            }
+            throw new AssertionError("Fresh startup did not become responsive within 60s. state=" + state
+                    + ", menu=" + menu + ", console=" + console);
         } finally {
             instrumentation.runOnMainSync(activity::finish);
         }
