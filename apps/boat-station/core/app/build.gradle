@@ -19,8 +19,9 @@ android {
         minSdk 26
         targetSdk 35
 
-        versionCode 11229
-        versionName '1.2.237'
+        versionCode 11230
+        versionName '1.2.238-diagnostic'
+        buildConfigField 'boolean', 'DIAGNOSTIC_MODE', 'true'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
