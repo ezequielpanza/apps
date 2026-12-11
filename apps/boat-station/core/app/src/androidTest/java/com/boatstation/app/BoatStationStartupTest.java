@@ -6,7 +6,9 @@ import android.content.Intent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;\nimport android.webkit.ConsoleMessage;\nimport android.webkit.WebChromeClient;
+import android.webkit.WebViewClient;
+import android.webkit.ConsoleMessage;
+import android.webkit.WebChromeClient;
 import android.webkit.ValueCallback;
 import android.database.sqlite.SQLiteDatabase;
 import android.content.ContentValues;
@@ -23,7 +25,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;\nimport java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -53,8 +56,8 @@ public final class BoatStationStartupTest {
             diagnostics.close();
         }
 
-        Intent intent = new Intent(context, BoatStationActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        Activity activity = instrumentation.startActivitySync(intent);
+        Activity activity = instrumentation.startActivitySync(
+                new Intent(context, BoatStationActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
             WebView webView = findWebView(activity.getWindow().getDecorView());
             assertNotNull("Boat Station WebView was not created", webView);
@@ -68,18 +71,17 @@ public final class BoatStationStartupTest {
 
             long deadline = System.currentTimeMillis() + 60_000;
             String state = "no JavaScript response";
-            String menu = "menu state unavailable";
+            String menu = "menu not opened";
             while (System.currentTimeMillis() < deadline) {
                 try {
                     state = evaluate(instrumentation, webView,
-                            "JSON.stringify({ready:document.readyState,menu:!!document.querySelector('#menu, .menu, [data-menu]'),cards:document.querySelectorAll('#cards > .card').length,api:typeof window.BoatStation?.updateBattery})",
+                            "JSON.stringify({ready:document.readyState,menuButton:!!document.querySelector('#menuBtn'),sheet:!!document.querySelector('#menuSheet'),cards:document.querySelectorAll('#cards > .card').length})",
                             1_000);
-                    menu = state;
-                    if (state.contains("\\"api\\":\\"function\\"")) return;
-                    boolean menuResponsive = evaluate(instrumentation, webView,
-                            "(function(){var e=document.querySelector('#menu button, .menu button, [data-menu] button, button');if(!e)return 'no-menu-button';e.click();return 'menu-click-dispatched'})()",
-                            1_000).contains("menu-click-dispatched");
-                    if (menuResponsive) menu = state + "; menu click dispatched";
+                    boolean opened = evaluate(instrumentation, webView,
+                            "(function(){var b=document.querySelector('#menuBtn'),s=document.querySelector('#menuSheet');if(!b||!s)return false;b.click();return s.classList.contains('open')})()",
+                            1_000).contains("true");
+                    menu = opened ? "menuSheet opened after menuBtn click" : "menuSheet did not open after menuBtn click";
+                    if (opened) return;
                 } catch (AssertionError timeout) {
                     state = "JavaScript evaluation timed out: " + timeout.getMessage();
                 } catch (Exception error) {
@@ -87,7 +89,7 @@ public final class BoatStationStartupTest {
                 }
                 Thread.sleep(500);
             }
-            throw new AssertionError("Fresh startup did not become responsive within 60s. state=" + state
+            throw new AssertionError("Fresh startup menu check failed within 60s. state=" + state
                     + ", menu=" + menu + ", console=" + console);
         } finally {
             instrumentation.runOnMainSync(activity::finish);
