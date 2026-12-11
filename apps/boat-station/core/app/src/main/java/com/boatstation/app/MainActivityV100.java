@@ -31,6 +31,8 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -46,6 +48,7 @@ public class MainActivityV100 extends MainActivity {
     private static final String LAST_BACKUP = "last_backup_time";
     private static final String BACKUP_NAME = "boat-station-config.json";
     private WebView appWebView;
+    private final ExecutorService chartHistoryIo=Executors.newSingleThreadExecutor(r->{Thread thread=new Thread(r,"BoatStation-chart-history");thread.setPriority(Thread.MIN_PRIORITY);thread.setDaemon(true);return thread;});
     private String pendingExportJson = "";
     private final Object remoteBatteryCsvLock = new Object();
     private File remoteBatteryCsvFile;
@@ -241,6 +244,16 @@ public class MainActivityV100 extends MainActivity {
         @JavascriptInterface public int importBatteryChartHistory(String json){return BatteryChartHistoryStore.get(MainActivityV100.this).importLegacy(json);}
         @JavascriptInterface public String getBatteryChartHistoryStatus(){return BatteryChartHistoryStore.get(MainActivityV100.this).queueStatus().toString();}
         @JavascriptInterface public String queryBatteryChartHistory(long from,long to,int limit){return BatteryChartHistoryStore.get(MainActivityV100.this).rows(from,to,limit).toString();}
+        @JavascriptInterface public boolean queryBatteryChartHistoryAsync(String requestId,long from,long to,int limit){
+            if(requestId==null||!requestId.matches("[A-Za-z0-9_-]{1,80}")||to<from)return false;
+            try{chartHistoryIo.execute(()->{
+                String rows;
+                try{rows=BatteryChartHistoryStore.get(MainActivityV100.this).rows(from,to,limit).toString();}
+                catch(Exception error){rows="[]";}
+                WebView target=appWebView;
+                if(target!=null){String js="window.__bsBatteryChartHistoryResult&&window.__bsBatteryChartHistoryResult("+JSONObject.quote(requestId)+","+JSONObject.quote(rows)+")";target.post(()->{try{if(appWebView==target)target.evaluateJavascript(js,null);}catch(Exception ignored){}});}
+            });return true;}catch(Exception ignored){return false;}
+        }
         @JavascriptInterface public void chooseDataFolder(){runOnUiThread(MainActivityV100.this::chooseFolder);}
         @JavascriptInterface public boolean hasDataFolder(){return folderUri()!=null;}
         @JavascriptInterface public String getDataFolderLabel(){Uri u=folderUri();return u==null?"":folderLabel(u);}

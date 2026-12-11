@@ -9,6 +9,23 @@ const ZOOMS=[['1 min',60000],['5 min',5*60000],['10 min',10*60000],['15 min',15*
 export const CURRENT_HISTORY_SCALE_AMPS=40;
 const CURRENT_FILL_TRANSPARENCY_KEY='bs.batteries.currentFillTransparency.v1';
 const CURRENT_LINE_COLORS=['#20d7e5','#ffc857','#c5a1ff','#ff8294','#65dda5','#ff9d54','#76a9ff'];
+let nativeHistoryRequestSequence=0;
+const nativeHistoryRequests=new Map();
+if(typeof window!=='undefined')window.__bsBatteryChartHistoryResult=(requestId,raw)=>{
+  const pending=nativeHistoryRequests.get(String(requestId));if(!pending)return;
+  nativeHistoryRequests.delete(String(requestId));clearTimeout(pending.timer);
+  try{pending.resolve(JSON.parse(raw))}catch(error){pending.reject(error)}
+};
+function queryNativeBatteryChartHistory(from,to,limit){
+  const bridge=window.StorageBridge;if(typeof bridge?.queryBatteryChartHistoryAsync!=='function')return null;
+  const requestId=`chart-${Date.now()}-${++nativeHistoryRequestSequence}`;
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{nativeHistoryRequests.delete(requestId);reject(new Error('La consulta del histórico local no respondió'))},30000);
+    nativeHistoryRequests.set(requestId,{resolve,reject,timer});
+    try{if(bridge.queryBatteryChartHistoryAsync(requestId,from,to,limit)!==true)throw new Error('No se pudo iniciar la consulta del histórico local')}
+    catch(error){nativeHistoryRequests.delete(requestId);clearTimeout(timer);reject(error)}
+  });
+}
 const num=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
 const validColor=(value,fallback='')=>/^#[0-9a-f]{6}$/i.test(String(value??''))?String(value):fallback;
@@ -377,7 +394,12 @@ export function createBatteriesModule(requestRender,openManager){
     if(!root?.querySelector?.('[data-battery-history-chart]'))return;
     const range=visibleHistoryRange(),key=`${range.from}:${range.to}:${range.intervalMs}`;if(key===historyFetchKey&&Date.now()-historyFetchAt<5000)return;historyFetchKey=key;historyFetchAt=Date.now();
     if(state.remoteAuthoritative){window.BoatStationHistoryTransport?.readRange?.(range.from,range.to,5000).then(result=>{if(!result||key!==historyFetchKey)return;state.remoteOldest=Number(result.firstTime)||state.remoteOldest;mergeHistoryRows(result.rows);queueDraw(root)}).catch(()=>{});return}
-    try{const status=JSON.parse(window.StorageBridge?.getBatteryChartHistoryStatus?.()||'{}');state.localOldest=Number(status.firstTime)||state.localOldest;const raw=window.StorageBridge?.queryBatteryChartHistory?.(range.from,range.to,5000);if(raw){const rows=JSON.parse(raw);if(Array.isArray(rows)&&rows.length){mergeHistoryRows(rows);queueDraw(root)}}}catch(error){console.warn('Boat Station: no se pudo releer el histórico SQLite local',error)}
+    try{
+      const status=JSON.parse(window.StorageBridge?.getBatteryChartHistoryStatus?.()||'{}');state.localOldest=Number(status.firstTime)||state.localOldest;
+      const pending=queryNativeBatteryChartHistory(range.from,range.to,5000);
+      if(pending){pending.then(rows=>{if(key!==historyFetchKey||!Array.isArray(rows))return;if(rows.length){mergeHistoryRows(rows);queueDraw(root)}}).catch(error=>console.warn('Boat Station: no se pudo releer el histórico SQLite local',error));return}
+      const raw=window.StorageBridge?.queryBatteryChartHistory?.(range.from,range.to,5000);if(raw){const rows=JSON.parse(raw);if(Array.isArray(rows)&&rows.length){mergeHistoryRows(rows);queueDraw(root)}}
+    }catch(error){console.warn('Boat Station: no se pudo releer el histórico SQLite local',error)}
   }
   function changeHistoryZoom(next,anchorTime=null,anchorFraction=.5){
     next=Math.max(0,Math.min(ZOOMS.length-1,Number(next)||0));if(next===zoom)return;
