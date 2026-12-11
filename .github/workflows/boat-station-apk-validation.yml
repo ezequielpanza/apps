@@ -142,7 +142,7 @@ jobs:
       - name: Upload signed APK build candidate
         uses: actions/upload-artifact@v4
         with:
-          name: BoatStation-1.2.236-build-${{ github.sha }}
+          name: BoatStation-1.2.237-build-${{ github.sha }}
           path: apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
