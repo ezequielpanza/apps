@@ -34,6 +34,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+      - name: Read candidate version
+        id: version
+        run: echo "version=$(tr -d '\r\n ' < apps/boat-station/core/VERSION)" >> "$GITHUB_OUTPUT"
       - name: Build signed app
         env:
           BOAT_STATION_KEYSTORE_BASE64: ${{ secrets.BOAT_STATION_KEYSTORE_BASE64 }}
@@ -74,6 +77,13 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -no-metrics
           script: bash apps/boat-station/core/scripts/verify-apk-update.sh
+      - name: Upload tested APK candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoatStation-${{ steps.version.outputs.version }}-verified
+          path: apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
 
   validate:
     runs-on: ubuntu-latest
@@ -102,6 +112,7 @@ jobs:
       - name: Check changed web JavaScript and tests
         run: |
           node --check apps/boat-station/web/app.js
+          node --check apps/boat-station/web/module-card-controls.js
           node --check apps/boat-station/web/modules/batteries-clean.js
           python3 - <<'PYCODE'
           from pathlib import Path
@@ -111,7 +122,7 @@ jobs:
           node --check apps/boat-station/web/modules/gps-stable.js
           node --check apps/boat-station/web/gps-location-model.mjs
           node --check apps/boat-station/web/sw.js
-          node --test apps/boat-station/backend/tests/battery-history-queue.test.mjs apps/boat-station/backend/tests/diagnostic-route.test.mjs
+          node --test apps/boat-station/web/tests/module-collapse-freshness.test.mjs apps/boat-station/backend/tests/battery-history-queue.test.mjs apps/boat-station/backend/tests/diagnostic-route.test.mjs
           node --check apps/boat-station/web/runtime-mode.js
           node --check apps/boat-station/web/remote_landing.js
           node --check apps/boat-station/web/stations.js
@@ -128,3 +139,10 @@ jobs:
           test -n "$BOAT_STATION_KEYSTORE_BASE64"
           printf '%s' "$BOAT_STATION_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/boatstation.jks"
           BOAT_STATION_KEYSTORE_PATH="$RUNNER_TEMP/boatstation.jks" gradle -p apps/boat-station/core :app:assembleRelease --stacktrace
+      - name: Upload signed APK build candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoatStation-1.2.236-build-${{ github.sha }}
+          path: apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14

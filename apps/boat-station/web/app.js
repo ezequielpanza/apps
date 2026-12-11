@@ -5,6 +5,7 @@ import {createBatteriesModule} from './modules/batteries-clean.js';
 import {createPhoneModule} from './modules/phone.js';
 import {createSeaStateModule} from './modules/seastate.js';
 import {createPageLayoutEngine} from './page-layout.js';
+import {bindModuleCollapse,bindSampleFreshness} from './module-card-controls.js';
 import {createNotificationsMenu} from './notifications.js';
 
 const cards=document.getElementById('cards');
@@ -17,7 +18,7 @@ function migratedOrder(value){if(!Array.isArray(value))return[...ALL_MODULE_IDS]
 const ui={order:migratedOrder(savedOrder),collapsed:{}};
 if(!localStorage.getItem('bs.ui.solar.v1')){if(!ui.order.includes('solar'))ui.order.splice(Math.max(0,ui.order.indexOf('batteries')+1),0,'solar');localStorage.setItem('bs.ui.order',JSON.stringify(ui.order));localStorage.setItem('bs.ui.solar.v1','1')}
 const modules={};
-let lockedScrollY=0,sheetDrag=null,moduleMenuId=null,reorder=null,tapCandidate=null,refreshGesture=null;
+let lockedScrollY=0,sheetDrag=null,moduleMenuId=null,reorder=null,refreshGesture=null;
 let scanDevices=[];
 let scanSelection=new Map();
 let addedScanDevices=new Set();
@@ -58,7 +59,7 @@ function pager(count,current){return `<div class="pager">${Array.from({length:co
 function dragHandle(){return '<button class="drag-handle" type="button" aria-label="Mover módulo"><i></i><i></i><i></i><i></i><i></i><i></i></button>'}
 function resizeHandle(){return '<button class="resize-handle" type="button" aria-label="Cambiar tamaño del contenido"><i></i><i></i><i></i></button>'}
 function pageHtml(module,index,current){return `<div class="page" data-page="${index}"><div class="page-content">${module.page(index)}</div>${module.pages>1?pager(module.pages,current):""}</div>`}
-function moduleHtml(id){const module=modules[id],current=layout.getPage(id,module.pages);const pages=Array.from({length:module.pages},(_,i)=>pageHtml(module,i,current)).join('');return `<section class="card${ui.collapsed[id]?' collapsed':''}" data-id="${id}"><header class="card-head">${dragHandle()}<span class="dot"></span><span class="title">${module.name}</span><span class="summary">${module.summary()}</span><button class="more" type="button">⋮</button></header><div class="card-body"><div class="viewport"><div class="track">${pages}</div></div></div>${resizeHandle()}</section>`}
+function moduleHtml(id){const module=modules[id],current=layout.getPage(id,module.pages),collapsed=!!ui.collapsed[id],freshness=['gps','batteries'].includes(id)?'<span class="sample-status" data-sample-status data-state="unknown" aria-label="Estado de la última lectura">SIN DATO</span>':'';const pages=Array.from({length:module.pages},(_,i)=>pageHtml(module,i,current)).join('');return `<section class="card${collapsed?' collapsed':''}" data-id="${id}"><header class="card-head">${dragHandle()}<span class="dot"></span><span class="title">${module.name}</span><span class="summary">${module.summary()}</span>${freshness}<button class="collapse-toggle" type="button" data-collapse-module aria-expanded="${!collapsed}" aria-label="${collapsed?'Expandir':'Minimizar'} ${module.name}"><span data-collapse-icon aria-hidden="true">${collapsed?'›':'⌄'}</span></button><button class="more" type="button" aria-label="Opciones de ${module.name}">⋮</button></header><div class="card-body"><div class="viewport"><div class="track">${pages}</div></div></div>${resizeHandle()}</section>`}
 function saveOrder(){localStorage.setItem('bs.ui.order',JSON.stringify(ui.order))}
 
 const layout=createPageLayoutEngine(cards);
@@ -249,6 +250,8 @@ batteryCharge.addEventListener('input',e=>{if(chargeEditorKind==='bank'&&e.targe
 function requestBluetoothScan(){scanDevices=[];scanSelection.clear();addedScanDevices.clear();addingScannedBatteries=false;renderBluetoothScanner();openSheet(bluetoothScanner);let called=false;try{if(window.BoatStationCore?.openBluetoothScanner){window.BoatStationCore.openBluetoothScanner();called=true}else if(window.NativeBridge?.startBatteryScan){window.NativeBridge.startBatteryScan();called=true}}catch{}if(!called)renderBluetoothScanner('Esperando acceso Bluetooth del Core…')}
 
 renderAll();
+bindModuleCollapse(cards,ui,layout);
+bindSampleFreshness(cards);
 window.dispatchEvent(new Event('boatstation-ui-ready'));
 document.getElementById('menuBtn').onclick=()=>openSheet(menu);document.getElementById('addBtn').onclick=()=>{renderAddSheet();openSheet(add)};
 [menu,add,moduleMenu,notificationsMenu,batteryAlarmSettings].forEach(sheet=>sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet(sheet)}));
@@ -274,10 +277,10 @@ document.addEventListener('pointerup',e=>{if(!sheetDrag||e.pointerId!==sheetDrag
 document.addEventListener('pointercancel',()=>{if(!sheetDrag)return;const drag=sheetDrag;sheetDrag=null;drag.inner.style.transition='transform .16s ease';drag.inner.style.transform='translateY(0)';setTimeout(()=>{drag.inner.style.transition='';drag.inner.style.transform=''},160)});
 
 function finishReorder(){if(!reorder)return;reorder.card.classList.remove('reordering');ui.order=[...cards.querySelectorAll('.card')].map(card=>card.dataset.id);saveOrder();reorder=null}
-cards.addEventListener('pointerdown',e=>{if(document.body.classList.contains('menu-open')||e.target.closest('.resize-handle,.gps-map-shell,.gps-map'))return;const card=e.target.closest('.card');if(!card)return;const drag=e.target.closest('.drag-handle');if(drag){e.preventDefault();reorder={card,pointerId:e.pointerId};card.classList.add('reordering');try{drag.setPointerCapture(e.pointerId)}catch{};return}if(e.target.closest('button,input'))return;if(!e.target.closest('.card-head'))return;tapCandidate={id:card.dataset.id,card,x:e.clientX,y:e.clientY,t:Date.now()}},false);
-cards.addEventListener('pointermove',e=>{if(reorder){e.preventDefault();const moving=reorder.card,others=[...cards.querySelectorAll('.card')].filter(card=>card!==moving);let before=null;const expanded=document.documentElement.classList.contains('bs-dashboard-expanded'),count=document.documentElement.classList.contains('bs-dashboard-three')?3:2,bounds=cards.getBoundingClientRect(),columnOf=x=>Math.max(0,Math.min(count-1,Math.floor((x-bounds.left)/Math.max(1,bounds.width)*count))),targetColumn=columnOf(e.clientX);for(const card of others){const r=card.getBoundingClientRect(),column=columnOf(r.left+r.width/2);if(expanded?(column>targetColumn||(column===targetColumn&&e.clientY<r.top+r.height/2)):e.clientY<r.top+r.height/2){before=card;break}}if(before)cards.insertBefore(moving,before);else cards.appendChild(moving);return}if(tapCandidate&&(Math.abs(e.clientX-tapCandidate.x)>10||Math.abs(e.clientY-tapCandidate.y)>10))tapCandidate=null});
-cards.addEventListener('pointerup',e=>{if(reorder){finishReorder();return}if(!tapCandidate)return;const candidate=tapCandidate;tapCandidate=null;if(Math.abs(e.clientX-candidate.x)<8&&Math.abs(e.clientY-candidate.y)<8&&Date.now()-candidate.t<350){ui.collapsed[candidate.id]=!ui.collapsed[candidate.id];candidate.card.classList.toggle('collapsed',ui.collapsed[candidate.id]);if(!ui.collapsed[candidate.id])layout.mountCard(candidate.card)}});
-cards.addEventListener('pointercancel',()=>{tapCandidate=null;finishReorder()});
+cards.addEventListener('pointerdown',e=>{if(document.body.classList.contains('menu-open')||e.target.closest('.resize-handle,.gps-map-shell,.gps-map'))return;const card=e.target.closest('.card');if(!card)return;const drag=e.target.closest('.drag-handle');if(drag){e.preventDefault();reorder={card,pointerId:e.pointerId};card.classList.add('reordering');try{drag.setPointerCapture(e.pointerId)}catch{};return}},false);
+cards.addEventListener('pointermove',e=>{if(!reorder)return;e.preventDefault();const moving=reorder.card,others=[...cards.querySelectorAll('.card')].filter(card=>card!==moving);let before=null;const expanded=document.documentElement.classList.contains('bs-dashboard-expanded'),count=document.documentElement.classList.contains('bs-dashboard-three')?3:2,bounds=cards.getBoundingClientRect(),columnOf=x=>Math.max(0,Math.min(count-1,Math.floor((x-bounds.left)/Math.max(1,bounds.width)*count))),targetColumn=columnOf(e.clientX);for(const card of others){const r=card.getBoundingClientRect(),column=columnOf(r.left+r.width/2);if(expanded?(column>targetColumn||(column===targetColumn&&e.clientY<r.top+r.height/2)):e.clientY<r.top+r.height/2){before=card;break}}if(before)cards.insertBefore(moving,before);else cards.appendChild(moving)});
+cards.addEventListener('pointerup',()=>{if(reorder)finishReorder()});
+cards.addEventListener('pointercancel',()=>finishReorder());
 cards.addEventListener('click',e=>{const more=e.target.closest('.more');if(more){e.stopPropagation();openModuleMenu(more.closest('.card').dataset.id)}});
 
 const deck=document.createElement('div');deck.className='module-deck';cards.parentNode.insertBefore(deck,cards);deck.appendChild(cards);const refreshTab=document.createElement('div');refreshTab.className='hidden-refresh-module';refreshTab.textContent='Actualizar';deck.insertBefore(refreshTab,cards);
@@ -308,6 +311,7 @@ window.BoatStation={
   updateBattery:data=>modules.batteries.updateBattery(data),
   bluetoothDevices:list=>{scanDevices=Array.isArray(list)?list:[];if(bluetoothScanner.classList.contains('open'))renderBluetoothScanner(scanDevices.length?`${scanDevices.length} dispositivo${scanDevices.length===1?'':'s'} encontrado${scanDevices.length===1?'':'s'}`:'Escaneando dispositivos Bluetooth…')}
 };
+
 
 
 
