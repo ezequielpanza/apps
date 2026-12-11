@@ -73,17 +73,7 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -no-metrics
-          script: |
-            set -euo pipefail
-            BASE_APK=$(find "$RUNNER_TEMP/baseline" -name '*.apk' -type f | head -1)
-            test -n "$BASE_APK"
-            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$BASE_APK" | grep -F "package: name='com.boatstation.app' versionCode='11226' versionName='1.2.234'"
-            adb install "$BASE_APK"
-            adb install apps/boat-station/core/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#seedUpgradeFixture com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner
-            adb install -r apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
-            adb shell am instrument -w -e class com.boatstation.app.BoatStationStartupTest#verifyUpgradeFixtureSurvivesUpdate,com.boatstation.app.BoatStationStartupTest#updatedAppMenuAndModulesAreReady com.boatstation.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/update-test.log"
-            grep -Fq 'OK (2 tests)' "$RUNNER_TEMP/update-test.log" || { adb logcat -d -t 1500 AndroidRuntime:E '*:S'; exit 1; }
+          script: bash apps/boat-station/core/scripts/verify-apk-update.sh
 
   validate:
     runs-on: ubuntu-latest
