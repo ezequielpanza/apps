@@ -86,7 +86,7 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           cert_digest() { "$APKSIGNER" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':'; }
           test "$(cert_digest "$BASE")" = "$(cert_digest "$APK")"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.boatstation.app' versionCode='11225' versionName='1.2.233'"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.boatstation.app' versionCode='11227' versionName='1.2.235'"
 
       - name: Stage APK
         run: |
