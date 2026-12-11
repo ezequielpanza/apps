@@ -14,6 +14,7 @@ permissions:
 
 jobs:
   clean-startup-test:
+    needs: validate
     timeout-minutes: 35
     runs-on: ubuntu-latest
     steps:
