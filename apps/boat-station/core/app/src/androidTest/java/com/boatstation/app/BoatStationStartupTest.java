@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.MotionEvent;
+import android.os.SystemClock;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.ConsoleMessage;
@@ -95,6 +97,54 @@ public final class BoatStationStartupTest {
         } finally {
             instrumentation.runOnMainSync(activity::finish);
         }
+    }
+
+    @Test public void startupAcceptsRealTouchesWithModulesVisible() throws Exception {
+        android.app.Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+        Context context=instrumentation.getTargetContext();
+        final int historyRows=5_000;
+        seedLegacyHistoryForTouchTest(context,historyRows);
+        Activity activity=instrumentation.startActivitySync(new Intent(context,BoatStationActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            WebView webView=findWebView(activity.getWindow().getDecorView());
+            assertNotNull("Boat Station WebView was not created",webView);
+            long deadline=System.currentTimeMillis()+60_000;
+            String state="not ready";
+            do {
+                state=evaluate(instrumentation,webView,"JSON.stringify({ready:document.getElementById('startupStatus')?.textContent,cards:document.querySelectorAll('#cards>.card').length})",2_000);
+                Object decoded=new JSONTokener(state).nextValue();
+                if(decoded instanceof String)state=(String)decoded;
+                JSONObject parsed=new JSONObject(state);
+                if(parsed.optString("ready").contains("lista")&&parsed.optInt("cards")>=5)break;
+                Thread.sleep(100);
+            } while(System.currentTimeMillis()<deadline);
+            JSONObject ready=new JSONObject(state);
+            assertTrue("Modules were not visible before touch test: "+state,ready.optInt("cards")>=5);
+            assertTrue("UI did not reach ready state before touch test: "+state,ready.optString("ready").contains("lista"));
+            long migrationDeadline=System.currentTimeMillis()+8_000;int progress=0;
+            do {progress=Integer.parseInt(evaluate(instrumentation,webView,"Number(localStorage.getItem('bs.batteries.chartHistorySQLiteImportProgress.v1')||0).toString()",1_000).replace("\"",""));if(progress>0&&progress<historyRows)break;Thread.sleep(50);}while(System.currentTimeMillis()<migrationDeadline);
+            assertTrue("Could not observe a yielding legacy-history migration in progress: "+progress,progress>0&&progress<historyRows);
+            evaluate(instrumentation,webView,"window.__physicalInput={down:0,up:0,click:0};['pointerdown','pointerup','click'].forEach(t=>window.addEventListener(t,()=>window.__physicalInput[t==='pointerdown'?'down':t==='pointerup'?'up':'click']++,true));'armed'",2_000);
+
+            JSONObject menuRect=rect(instrumentation,webView,"document.querySelector('#menuBtn')");
+            touch(instrumentation,webView,menuRect,"tap",0);
+            String menuState="";long menuDeadline=System.currentTimeMillis()+2_000;
+            do {menuState=evaluate(instrumentation,webView,"JSON.stringify({open:document.querySelector('#menuSheet').classList.contains('open'),input:window.__physicalInput})",1_000);if(menuState.contains("true"))break;Thread.sleep(50);}while(System.currentTimeMillis()<menuDeadline);
+            assertTrue("A real Android touch did not open the menu: "+menuState,menuState.contains("\"open\":true"));
+            assertTrue("Menu tap did not produce real pointer/click events: "+menuState,menuState.contains("\"down\":1")&&menuState.contains("\"up\":1")&&menuState.contains("\"click\":1"));
+
+            evaluate(instrumentation,webView,"document.querySelector('#menuSheet').classList.remove('open');'closed'",1_000);
+            JSONObject handle=rect(instrumentation,webView,"(function(){const c=document.querySelector('#cards>.card:not(.collapsed)');c.scrollIntoView({block:'center'});return c.querySelector('.resize-handle')})()");
+            float initialHeight=Float.parseFloat(evaluate(instrumentation,webView,"parseFloat(document.querySelector('#cards>.card:not(.collapsed) .page[data-page=\\\"0\\\"]').style.getPropertyValue('--page-content-height')).toString()",1_000).replace("\"",""));
+            touch(instrumentation,webView,handle,"drag",80);
+            String resized=evaluate(instrumentation,webView,"JSON.stringify({height:parseFloat(document.querySelector('#cards>.card:not(.collapsed) .page[data-page=\\\"0\\\"]').style.getPropertyValue('--page-content-height')),input:window.__physicalInput})",2_000);
+            JSONObject after=new JSONObject(String.valueOf(new JSONTokener(resized).nextValue()));
+            assertTrue("Real resize-handle touch did not change module size (before="+initialHeight+", after="+after.optDouble("height")+"): "+resized,after.optDouble("height")>=initialHeight+30);
+            assertTrue("Resize touch did not reach the WebView pointer handlers: "+resized,after.getJSONObject("input").optInt("down")>=2&&after.getJSONObject("input").optInt("up")>=2);
+            int afterProgress=Integer.parseInt(evaluate(instrumentation,webView,"Number(localStorage.getItem('bs.batteries.chartHistorySQLiteImportProgress.v1')||0).toString()",1_000).replace("\"",""));
+            boolean migrationComplete=evaluate(instrumentation,webView,"String(localStorage.getItem('bs.batteries.chartHistorySQLiteImported.v1')==='1')",1_000).contains("true");
+            assertTrue("History migration did not advance while real touches were accepted (before="+progress+", after="+afterProgress+", complete="+migrationComplete+")",afterProgress>progress||migrationComplete);
+        } finally { instrumentation.runOnMainSync(activity::finish); }
     }
 
     @Test public void seedUpgradeFixture() throws Exception {
@@ -276,11 +326,43 @@ public final class BoatStationStartupTest {
         Thread.sleep(1_500);
     }
 
+    private static void seedLegacyHistoryForTouchTest(Context context,int count) throws Exception {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            WebView seed=new WebView(context);seed.getSettings().setDomStorageEnabled(true);
+            seed.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
+                view.evaluateJavascript("localStorage.removeItem('bs.batteries.chartHistorySQLiteImported.v1');localStorage.removeItem('bs.batteries.chartHistorySQLiteImportProgress.v1');localStorage.setItem('bs.batteries.history.v1',JSON.stringify(Array.from({length:"+count+"},(_,i)=>({time:1700000000000+i*5000,soc:50,current:1,voltage:13.1}))));'seeded'",null);
+            }});
+            seed.loadDataWithBaseURL("https://appassets.androidplatform.net/assets/index.html","<!doctype html><meta charset='utf-8'><body>touch fixture</body>","text/html","UTF-8",null);
+        });
+        Thread.sleep(2_000);
+    }
+
     private static String evaluate(android.app.Instrumentation instrumentation,WebView webView,String js,long timeoutMs) throws Exception {
         AtomicReference<String> result=new AtomicReference<>("null");CountDownLatch latch=new CountDownLatch(1);
         instrumentation.runOnMainSync(()->webView.evaluateJavascript(js,value->{result.set(value==null?"null":value);latch.countDown();}));
         assertTrue("WebView stopped responding to JavaScript",latch.await(timeoutMs,TimeUnit.MILLISECONDS));
         return result.get();
+    }
+
+    private static JSONObject rect(android.app.Instrumentation instrumentation,WebView webView,String elementExpression) throws Exception {
+        String raw=evaluate(instrumentation,webView,"(function(){const e="+elementExpression+";const r=e.getBoundingClientRect();return JSON.stringify({x:r.x,y:r.y,width:r.width,height:r.height})})()",2_000);
+        Object decoded=new JSONTokener(raw).nextValue();
+        return new JSONObject(String.valueOf(decoded));
+    }
+
+    private static void touch(android.app.Instrumentation instrumentation,WebView webView,JSONObject rect,String kind,int dragDistance) {
+        int[] location=new int[2];webView.getLocationOnScreen(location);float scale=webView.getScale();
+        float x=location[0]+(float)(rect.optDouble("x")+rect.optDouble("width")/2)*scale;
+        float y=location[1]+(float)(rect.optDouble("y")+rect.optDouble("height")/2)*scale;
+        long down=SystemClock.uptimeMillis();
+        instrumentation.sendPointerSync(MotionEvent.obtain(down,down,MotionEvent.ACTION_DOWN,x,y,0));
+        if("drag".equals(kind)){
+            for(int i=1;i<=4;i++){
+                long time=down+40L*i;
+                instrumentation.sendPointerSync(MotionEvent.obtain(down,time,MotionEvent.ACTION_MOVE,x,y+dragDistance*i/4f,0));
+            }
+        }
+        instrumentation.sendPointerSync(MotionEvent.obtain(down,SystemClock.uptimeMillis()+60,MotionEvent.ACTION_UP,x,y+("drag".equals(kind)?dragDistance:0),0));
     }
 
     private static WebView findWebView(View view) {
