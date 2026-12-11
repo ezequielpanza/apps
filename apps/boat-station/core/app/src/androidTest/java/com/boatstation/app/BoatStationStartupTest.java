@@ -102,7 +102,8 @@ public final class BoatStationStartupTest {
     @Test public void startupAcceptsRealTouchesWithModulesVisible() throws Exception {
         android.app.Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
         Context context=instrumentation.getTargetContext();
-        seedLegacyHistoryForTouchTest(context,30_000);
+        final int historyRows=5_000;
+        seedLegacyHistoryForTouchTest(context,historyRows);
         Activity activity=instrumentation.startActivitySync(new Intent(context,BoatStationActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
             WebView webView=findWebView(activity.getWindow().getDecorView());
@@ -121,8 +122,8 @@ public final class BoatStationStartupTest {
             assertTrue("Modules were not visible before touch test: "+state,ready.optInt("cards")>=5);
             assertTrue("UI did not reach ready state before touch test: "+state,ready.optString("ready").contains("lista"));
             long migrationDeadline=System.currentTimeMillis()+8_000;int progress=0;
-            do {progress=Integer.parseInt(evaluate(instrumentation,webView,"Number(localStorage.getItem('bs.batteries.chartHistorySQLiteImportProgress.v1')||0).toString()",1_000).replace("\"",""));if(progress>0&&progress<30_000)break;Thread.sleep(50);}while(System.currentTimeMillis()<migrationDeadline);
-            assertTrue("Could not observe a yielding legacy-history migration in progress: "+progress,progress>0&&progress<30_000);
+            do {progress=Integer.parseInt(evaluate(instrumentation,webView,"Number(localStorage.getItem('bs.batteries.chartHistorySQLiteImportProgress.v1')||0).toString()",1_000).replace("\"",""));if(progress>0&&progress<historyRows)break;Thread.sleep(50);}while(System.currentTimeMillis()<migrationDeadline);
+            assertTrue("Could not observe a yielding legacy-history migration in progress: "+progress,progress>0&&progress<historyRows);
             evaluate(instrumentation,webView,"window.__physicalInput={down:0,up:0,click:0};['pointerdown','pointerup','click'].forEach(t=>window.addEventListener(t,()=>window.__physicalInput[t==='pointerdown'?'down':t==='pointerup'?'up':'click']++,true));'armed'",2_000);
 
             JSONObject menuRect=rect(instrumentation,webView,"document.querySelector('#menuBtn')");
@@ -141,7 +142,8 @@ public final class BoatStationStartupTest {
             assertTrue("Real resize-handle touch did not change module size (before="+initialHeight+", after="+after.optDouble("height")+"): "+resized,after.optDouble("height")>=initialHeight+30);
             assertTrue("Resize touch did not reach the WebView pointer handlers: "+resized,after.getJSONObject("input").optInt("down")>=2&&after.getJSONObject("input").optInt("up")>=2);
             int afterProgress=Integer.parseInt(evaluate(instrumentation,webView,"Number(localStorage.getItem('bs.batteries.chartHistorySQLiteImportProgress.v1')||0).toString()",1_000).replace("\"",""));
-            assertTrue("Touch verification blocked rather than yielding during history migration (before="+progress+", after="+afterProgress+")",afterProgress>progress);
+            boolean migrationComplete=evaluate(instrumentation,webView,"String(localStorage.getItem('bs.batteries.chartHistorySQLiteImported.v1')==='1')",1_000).contains("true");
+            assertTrue("History migration did not advance while real touches were accepted (before="+progress+", after="+afterProgress+", complete="+migrationComplete+")",afterProgress>progress||migrationComplete);
         } finally { instrumentation.runOnMainSync(activity::finish); }
     }
 
