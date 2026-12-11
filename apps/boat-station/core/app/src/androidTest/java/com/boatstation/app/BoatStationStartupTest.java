@@ -18,6 +18,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.json.JSONObject;
 import org.json.JSONArray;
+import org.json.JSONTokener;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -136,8 +137,9 @@ public final class BoatStationStartupTest {
             String result=evaluate(instrumentation,webView,
                     "(function(){var b=document.querySelector('#menuBtn'),s=document.querySelector('#menuSheet');if(!b||!s)return 'missing-menu';b.click();return JSON.stringify({opened:s.classList.contains('open'),ready:(document.getElementById('startupStatus')?.textContent||'').includes('lista'),fixture:window.BoatStationBatteryState?.exportRemoteState?.().batteries?.length||0})})()",
                     60_000);
-            assertTrue("Updated menu did not open and reach ready state: "+result,
-                    result.contains("\\"opened\\":true") && result.contains("\\"ready\\":true"));
+            JSONObject state=new JSONObject(String.valueOf(new JSONTokener(result).nextValue()));
+            assertTrue("Updated menu did not open: "+state, state.optBoolean("opened"));
+            assertTrue("Updated modules did not reach ready state: "+state, state.optBoolean("ready"));
             BatteryChartHistoryStore store=new BatteryChartHistoryStore(instrumentation.getTargetContext(),"boat_station_battery_chart_history.db");
             try {
                 assertTrue("Upgrade fixture missing after update",
