@@ -26,7 +26,16 @@ public final class BoatStationDiagnosticTest {
         try {
             WebView webView=findWebView(activity.getWindow().getDecorView());
             assertNotNull("Boat Station WebView was not created",webView);
-            JSONObject ready=new JSONObject(evaluate(instrumentation,webView,"JSON.stringify({diagnostic:window.__bsDiagnosticMode,runtime:window.__bsModuleRuntimeStarted,cards:document.querySelectorAll('#cards>.card').length,placeholder:document.querySelector('#cards .placeholder')?.textContent,modules:performance.getEntriesByType('resource').filter(x=>x.name.includes('/modules/')).length})",10_000));
+            JSONObject ready=null;String state="WebView page has not loaded";long readyDeadline=System.currentTimeMillis()+30_000;
+            do {
+                try {
+                    state=evaluate(instrumentation,webView,"JSON.stringify({diagnostic:window.__bsDiagnosticMode,runtime:window.__bsModuleRuntimeStarted,cards:document.querySelectorAll('#cards>.card').length,placeholder:document.querySelector('#cards .placeholder')?.textContent,modules:performance.getEntriesByType('resource').filter(x=>x.name.includes('/modules/')).length})",2_000);
+                    JSONObject candidate=new JSONObject(state);
+                    if(candidate.optBoolean("diagnostic")&&candidate.optInt("cards")==9){ready=candidate;break;}
+                } catch(Exception ignored) { }
+                Thread.sleep(200);
+            } while(System.currentTimeMillis()<readyDeadline);
+            assertNotNull("Diagnostic UI failed to become ready: "+state,ready);
             assertTrue("Diagnostic entry point did not load",ready.optBoolean("diagnostic"));
             assertFalse("A module runtime was started",ready.optBoolean("runtime",true));
             assertEquals("Expected visible module cards",9,ready.optInt("cards"));
