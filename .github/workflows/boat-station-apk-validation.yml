@@ -34,6 +34,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+      - name: Read candidate version
+        id: version
+        run: echo "version=$(tr -d '\r\n ' < apps/boat-station/core/VERSION)" >> "$GITHUB_OUTPUT"
       - name: Build signed app
         env:
           BOAT_STATION_KEYSTORE_BASE64: ${{ secrets.BOAT_STATION_KEYSTORE_BASE64 }}
@@ -74,6 +77,13 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -no-metrics
           script: bash apps/boat-station/core/scripts/verify-apk-update.sh
+      - name: Upload tested APK candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoatStation-${{ steps.version.outputs.version }}-verified
+          path: apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
 
   validate:
     runs-on: ubuntu-latest
