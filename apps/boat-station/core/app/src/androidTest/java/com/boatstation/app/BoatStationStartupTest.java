@@ -126,6 +126,28 @@ public final class BoatStationStartupTest {
         store.close();
     }
 
+    @Test public void updatedAppMenuAndModulesAreReady() throws Exception {
+        android.app.Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+        Activity activity=instrumentation.startActivitySync(new Intent(
+                instrumentation.getTargetContext(),BoatStationActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            WebView webView=findWebView(activity.getWindow().getDecorView());
+            assertNotNull("Boat Station WebView was not created after update",webView);
+            String result=evaluate(instrumentation,webView,
+                    "(function(){var b=document.querySelector('#menuBtn'),s=document.querySelector('#menuSheet');if(!b||!s)return 'missing-menu';b.click();return JSON.stringify({opened:s.classList.contains('open'),ready:(document.getElementById('startupStatus')?.textContent||'').includes('lista'),fixture:window.BoatStationBatteryState?.exportRemoteState?.().batteries?.length||0})})()",
+                    60_000);
+            assertTrue("Updated menu did not open and reach ready state: "+result,
+                    result.contains("\\"opened\\":true") && result.contains("\\"ready\\":true"));
+            BatteryChartHistoryStore store=new BatteryChartHistoryStore(instrumentation.getTargetContext(),"boat_station_battery_chart_history.db");
+            try {
+                assertTrue("Upgrade fixture missing after update",
+                        store.rows(1_796_875_195_000L,1_796_875_195_000L,5).length()==1);
+            } finally { store.close(); }
+        } finally {
+            instrumentation.runOnMainSync(activity::finish);
+        }
+    }
+
     @Test public void verifyUpgradeFixtureSurvivesUpdate() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         assertTrue("SQLite history database disappeared during package update",context.getDatabasePath("boat_station_battery_chart_history.db").exists());
