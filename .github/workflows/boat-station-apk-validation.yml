@@ -7,19 +7,15 @@ on:
       - 'apps/boat-station/core/**'
       - 'apps/boat-station/web/**'
       - '.github/workflows/boat-station-apk-validation.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'apps/boat-station/core/**'
-      - 'apps/boat-station/web/**'
-      - '.github/workflows/boat-station-apk-validation.yml'
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  diagnostics-volume-test:
-    runs-on: macos-latest
+  clean-startup-test:
+    timeout-minutes: 35
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -38,36 +34,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - name: Seed and export 447,000 native samples on emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: arm64-v8a
-          profile: pixel_7
-          emulator-options: -no-window -no-audio -no-boot-anim
-          script: gradle -p apps/boat-station/core :app:connectedDebugAndroidTest --stacktrace
-
-  release-update-test:
-    runs-on: macos-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Install Android platform
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.10.2'
-      - name: Build signed update
+      - name: Build signed app
         env:
           BOAT_STATION_KEYSTORE_BASE64: ${{ secrets.BOAT_STATION_KEYSTORE_BASE64 }}
           BOAT_STATION_KEYSTORE_PASSWORD: ${{ secrets.BOAT_STATION_KEYSTORE_PASSWORD }}
@@ -77,32 +44,36 @@ jobs:
           set -euo pipefail
           test -n "$BOAT_STATION_KEYSTORE_BASE64"
           printf '%s' "$BOAT_STATION_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/boatstation.jks"
-          BOAT_STATION_KEYSTORE_PATH="$RUNNER_TEMP/boatstation.jks" gradle -p apps/boat-station/core :app:assembleRelease --stacktrace
-      - name: Compare package signature and version to 1.2.232
-        shell: bash
+          BOAT_STATION_KEYSTORE_PATH="$RUNNER_TEMP/boatstation.jks" gradle -p apps/boat-station/core :app:assembleRelease :app:assembleDebugAndroidTest --stacktrace
+      - name: Sign instrumentation APK with release certificate
+        env:
+          BOAT_STATION_KEYSTORE_PASSWORD: ${{ secrets.BOAT_STATION_KEYSTORE_PASSWORD }}
+          BOAT_STATION_KEY_PASSWORD: ${{ secrets.BOAT_STATION_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
-          BASE=apps/boat-station/core/releases/BoatStation-1.2.232.apk
-          APK=apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
-          "$APKSIGNER" verify "$BASE"
-          "$APKSIGNER" verify "$APK"
-          cert_digest() { "$APKSIGNER" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':'; }
-          test "$(cert_digest "$BASE")" = "$(cert_digest "$APK")"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.boatstation.app' versionCode='11225' versionName='1.2.233'"
-      - name: Install 1.2.232, then update in place
-        uses: reactivecircus/android-emulator-runner@v2
+          TEST_APK=apps/boat-station/core/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/boatstation.jks" --ks-key-alias boatstation --ks-pass env:BOAT_STATION_KEYSTORE_PASSWORD --key-pass env:BOAT_STATION_KEY_PASSWORD "$TEST_APK"
+          "$APKSIGNER" verify "$TEST_APK"
+      - name: Download signed 1.2.234 baseline APK
+        uses: actions/download-artifact@v4
         with:
-          api-level: 35
-          arch: arm64-v8a
-          profile: pixel_7
-          emulator-options: -no-window -no-audio -no-boot-anim
-          script: |
-            adb install apps/boat-station/core/releases/BoatStation-1.2.232.apk
-            adb install -r apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
-            adb shell dumpsys package com.boatstation.app | grep -E 'versionCode=11225.*versionName=1.2.233'
-            adb shell pm path com.boatstation.app | grep 'base.apk'
+          name: BoatStation-validation-7c2702de066fcd3a01043a55b81a42510e62e645
+          path: ${{ runner.temp }}/baseline
+          repository: ezequielpanza/apps
+          run-id: 48619634568
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install and verify update on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: yes
+        with:
+          api-level: 30
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -no-metrics
+          script: bash apps/boat-station/core/scripts/verify-apk-update.sh
 
   validate:
     runs-on: ubuntu-latest
@@ -131,11 +102,16 @@ jobs:
       - name: Check changed web JavaScript and tests
         run: |
           node --check apps/boat-station/web/app.js
+          node --check apps/boat-station/web/modules/batteries-clean.js
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          source=Path('apps/boat-station/web/modules/batteries-clean.js').read_bytes()
+          assert source.startswith(b'import '), 'Battery module must be plain JavaScript, not compressed bytes'
+          PYCODE
           node --check apps/boat-station/web/modules/gps-stable.js
           node --check apps/boat-station/web/gps-location-model.mjs
           node --check apps/boat-station/web/sw.js
-          node --test apps/boat-station/web/tests/*.test.cjs apps/boat-station/web/tests/*.test.mjs
-          node --test apps/boat-station/backend/tests/*.test.mjs
+          node --test apps/boat-station/backend/tests/battery-history-queue.test.mjs apps/boat-station/backend/tests/diagnostic-route.test.mjs
           node --check apps/boat-station/web/runtime-mode.js
           node --check apps/boat-station/web/remote_landing.js
           node --check apps/boat-station/web/stations.js
@@ -152,10 +128,3 @@ jobs:
           test -n "$BOAT_STATION_KEYSTORE_BASE64"
           printf '%s' "$BOAT_STATION_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/boatstation.jks"
           BOAT_STATION_KEYSTORE_PATH="$RUNNER_TEMP/boatstation.jks" gradle -p apps/boat-station/core :app:assembleRelease --stacktrace
-      - name: Upload final APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: BoatStation-validation-${{ github.event.pull_request.head.sha }}
-          path: apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 14

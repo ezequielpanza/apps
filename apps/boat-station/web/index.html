@@ -24,7 +24,15 @@
 </head>
 <body>
 <div class="app"><div class="topbar"><button id="menuBtn" class="iconbtn">☰</button><div class="brand">BOAT <b>STATION</b><small id="brandVersion" class="brand-version" aria-label="Versión"></small></div><button id="addBtn" class="iconbtn">＋</button></div><main id="cards" class="content"></main></div>
-<div id="menuSheet" class="sheet"><div class="sheet-inner"><div class="handle"></div><h3>Boat Station</h3></div></div>
+<div id="menuSheet" class="sheet"><div class="sheet-inner"><div class="handle"></div><h3>Boat Station</h3><p id="startupStatus" role="status" aria-live="polite">Iniciando módulos…</p></div></div>
+<script>
+(function(){
+  const button=document.getElementById('menuBtn'),sheet=document.getElementById('menuSheet'),status=document.getElementById('startupStatus');
+  button.addEventListener('click',()=>sheet.classList.add('open'));
+  window.addEventListener('boatstation-ui-ready',()=>{if(status)status.textContent='Boat Station lista'});
+  window.addEventListener('boatstation-ui-error',event=>{if(status)status.textContent='No se pudieron cargar los módulos: '+(event.detail?.message||'error desconocido')});
+})();
+</script>
 <div id="addSheet" class="sheet"><div class="sheet-inner"><div class="handle"></div><h3>Agregar módulo</h3></div></div>
 <script src="./leaflet.js"></script>
 <script src="./remote_landing.js"></script>
@@ -33,7 +41,7 @@
 (async function(){
   const params=new URLSearchParams(location.search),isLocal=window.BoatStationRuntime?.isServer()??(params.get('mode')==='station'||!!window.CoreBridge||!!window.BoatStationCore||!!window.NativeBridge);if(isLocal||window.BoatStationRuntime?.isNative())document.title='Boat Station';const menu=document.getElementById('menuSheet');
   const brandVersion=document.getElementById('brandVersion');const showBrandVersion=value=>{const version=String(value||'').trim();if(brandVersion&&/^\d+\.\d+\.\d+$/.test(version))brandVersion.textContent=' '+version};showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.());if(brandVersion&&!brandVersion.textContent)fetch('./APK_VERSION?v='+Date.now(),{cache:'no-store'}).then(response=>response.ok?response.text():'').then(showBrandVersion).catch(()=>{});window.addEventListener('boatstation-core-ready',()=>showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.()));
-  try{await import('./app.js')}catch(err){console.error('Boat Station UI failed to start',err);return}
+  try{await import('./app.js')}catch(err){console.error('Boat Station UI failed to start',err);window.dispatchEvent(new CustomEvent('boatstation-ui-error',{detail:{message:String(err?.message||err)}}));return}
   try{await import('./stability-runtime.js')}catch(err){console.warn('Boat Station stability runtime unavailable',err)}
   try{await import('./page-interactions.js')}catch(err){console.warn('Boat Station page interactions unavailable',err)}
   try{await import('./module-layout-settings.js')}catch(err){console.warn('Boat Station module layout settings unavailable',err)}
