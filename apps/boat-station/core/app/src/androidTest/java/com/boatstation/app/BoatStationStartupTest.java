@@ -116,6 +116,7 @@ public final class BoatStationStartupTest {
                     if(ready.optBoolean("card")&&ready.optBoolean("toggle")&&ready.optBoolean("overview")&&ready.optBoolean("gpsFresh"))break;
                 } catch(Exception ignored) {} Thread.sleep(250);
             }
+            if ("not ready".equals(state)) throw new AssertionError("WebView JavaScript/DOM did not respond within 30s; console="+console);
             JSONObject ready=new JSONObject(String.valueOf(new JSONTokener(state).nextValue()));
             assertTrue("Mounted battery module/collapse control did not appear: "+state+" console="+console,ready.optBoolean("toggle"));
             long oldTime=System.currentTimeMillis()-10*60_000L;
@@ -341,7 +342,7 @@ public final class BoatStationStartupTest {
     private static String evaluate(android.app.Instrumentation instrumentation,WebView webView,String js,long timeoutMs) throws Exception {
         AtomicReference<String> result=new AtomicReference<>("null");CountDownLatch latch=new CountDownLatch(1);
         instrumentation.runOnMainSync(()->webView.evaluateJavascript(js,value->{result.set(value==null?"null":value);latch.countDown();}));
-        assertTrue("WebView stopped responding to JavaScript",latch.await(timeoutMs,TimeUnit.MILLISECONDS));
+        if(!latch.await(timeoutMs,TimeUnit.MILLISECONDS)) throw new java.util.concurrent.TimeoutException("WebView did not respond to JavaScript within "+timeoutMs+"ms");
         return result.get();
     }
 
