@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(path.resolve('tests/live-edit/package.json'));
+const { chromium } = require('playwright');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'apps/adventure-studio');
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webp': 'image/webp', '.gif': 'image/gif', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  const pathname = decodeURIComponent(url.pathname);
+  const file = path.resolve(root, `.${pathname}${pathname.endsWith('/') ? 'index.html' : ''}`);
+  if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
+  fs.readFile(file, (error, data) => {
+    if (error) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'content-type': mime[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+    res.end(data);
+  });
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const address = server.address();
+const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+
+async function assertStatus(page, text) {
+  await page.waitForFunction(value => document.querySelector('#runtimeStatus')?.textContent.includes(value), text, { timeout: 15000 });
+}
+async function clickWorld(page, x, y) {
+  const rect = await page.locator('#runtimeWorldLayer').boundingBox();
+  assert.ok(rect, 'runtime world is visible');
+  await page.mouse.click(rect.x + x / 1920 * rect.width, rect.y + y / 1080 * rect.height);
+}
+async function assertSceneBackground(page, width) {
+  await page.waitForFunction(expected => {
+    const image = document.querySelector('#runtimeBackground');
+    return image?.complete && image.naturalWidth === expected;
+  }, width, { timeout: 10000 });
+}
+async function runViewport(viewport, mobile) {
+  const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1 });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(`http://127.0.0.1:${address.port}/monkeyisland7/`, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Jugar' }).click();
+  await page.locator('#runtimeOverlay:not([hidden])').waitFor();
+  await assertSceneBackground(page, 1920);
+
+  await clickWorld(page, 180, 940);
+  await assertStatus(page, 'Guybrush pasó a Pasadizo inundado hacia la luz lunar.');
+  await assertSceneBackground(page, 1672);
+
+  const passageActorStart = await page.locator('#runtimeActor').evaluate(el => parseFloat(el.style.left));
+  await clickWorld(page, 1840, 735);
+  await page.waitForFunction(start => parseFloat(document.querySelector('#runtimeActor')?.style.left) > start + 20, passageActorStart, { timeout: 5000 });
+  await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
+  await assertSceneBackground(page, 1672);
+
+  await clickWorld(page, 100, 460);
+  await assertStatus(page, 'Guybrush pasó a Pasadizo inundado hacia la luz lunar.');
+  await page.waitForTimeout(800);
+  assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo/);
+
+  await clickWorld(page, 1800, 500);
+  await assertStatus(page, 'Guybrush pasó a Aduana de la marea.');
+  await assertSceneBackground(page, 1672);
+  await clickWorld(page, 100, 480);
+  await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
+  await clickWorld(page, 100, 460);
+  await assertStatus(page, 'Guybrush pasó a Pasadizo inundado hacia la luz lunar.');
+  await page.waitForTimeout(800);
+  assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo/);
+
+  await clickWorld(page, 950, 450);
+  await assertStatus(page, 'Guybrush pasó a Calabozo de la prisión pirata.');
+  await assertSceneBackground(page, 1920);
+  await clickWorld(page, 180, 940);
+  await assertStatus(page, 'Guybrush pasó a Pasadizo inundado hacia la luz lunar.');
+  assert.deepEqual(errors, [], `sin errores de navegador (${mobile ? 'móvil' : 'escritorio'})`);
+  await context.close();
+  return `${mobile ? 'móvil' : 'escritorio'}: Jugar, pasadizo transitable hasta el umbral, Muelle ↔ Aduana, Muelle ↔ Pasadizo, Pasadizo ↔ Calabozo, sin rebote al aparecer`;
+}
+
+try {
+  const results = [await runViewport({ width: 1440, height: 900 }, false), await runViewport({ width: 390, height: 844 }, true)];
+  console.log(results.join('\n'));
+} finally {
+  await browser.close();
+  server.close();
+}
