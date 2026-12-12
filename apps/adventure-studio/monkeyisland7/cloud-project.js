@@ -36,7 +36,7 @@ function validateProject(project){
   for(const[roomId,assetKey]of Object.entries(BACKGROUND_KEYS)){
     const room=rooms[roomId],background=(room.backgrounds||[]).find(item=>item.assetKey===assetKey);
     if(!background)throw new Error('Falta un fondo publicado para la escena '+roomId+'.');
-    const embedded=(project.assets||[]).some(asset=>asset.assetKey===assetKey&&typeof asset.dataUrl==='string'&&asset.dataUrl.startsWith('data:image/'));
+    const embedded=(project.assets||[]).some(asset=>asset.assetKey===assetKey&&typeof asset.dataUrl==='string'&&asset.dataUrl.startsWith('data:'));
     if(!embedded&&!background.sourceUrl)throw new Error('El fondo '+assetKey+' no tiene un recurso publicado.');
   }
 
