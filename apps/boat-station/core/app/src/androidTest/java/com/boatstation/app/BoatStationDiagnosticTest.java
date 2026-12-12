@@ -43,11 +43,13 @@ public final class BoatStationDiagnosticTest {
 
             lastStep="wait for diagnostic document availability";
             JSONObject ready=awaitReady(ui,webView);
+            lastStep="verify ready state and disabled-module placeholders";
             assertTrue(failure("diagnostic entry point did not load"),ready.optBoolean("diagnostic"));
             assertFalse(failure("module runtime started"),ready.optBoolean("runtime",true));
             assertEquals(failure("expected visible module cards"),9,ready.optInt("cards"));
             assertEquals(failure("module JavaScript was fetched"),0,ready.optInt("modules"));
-            assertTrue(failure("cards do not identify disabled modules"),ready.optString("placeholder").contains("no se muestran lecturas"));
+            String placeholder=ready.optString("placeholder");
+            assertTrue(failure("diagnostic card placeholder is missing expected text: "+placeholder),placeholder.contains("Módulo detenido para diagnóstico")&&placeholder.contains("ni se muestran lecturas"));
 
             lastStep="scroll visible cards using Android swipe";
             ScreenGeometry screen=geometry(ui,webView);
