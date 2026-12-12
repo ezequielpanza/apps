@@ -54,7 +54,7 @@ async function runViewport(viewport, mobile) {
   await assertSceneBackground(page, 1536);
 
   await clickWorld(page, 180, 940);
-  await assertStatus(page, 'Guybrush pasó a Pasadizo inundado hacia la luz lunar.');
+  await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await assertSceneBackground(page, 1672);
 
   const passageActorStart = await page.locator('#runtimeActor').evaluate(el => parseFloat(el.style.left));
@@ -64,9 +64,9 @@ async function runViewport(viewport, mobile) {
   await assertSceneBackground(page, 1672);
 
   await clickWorld(page, 100, 460);
-  await assertStatus(page, 'Guybrush pasó a Pasadizo inundado hacia la luz lunar.');
+  await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await page.waitForTimeout(800);
-  assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo/);
+  assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo de las mareas/);
 
   await clickWorld(page, 1800, 500);
   await assertStatus(page, 'Guybrush pasó a Aduana de la marea.');
@@ -74,15 +74,15 @@ async function runViewport(viewport, mobile) {
   await clickWorld(page, 100, 480);
   await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
   await clickWorld(page, 100, 460);
-  await assertStatus(page, 'Guybrush pasó a Pasadizo inundado hacia la luz lunar.');
+  await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await page.waitForTimeout(800);
-  assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo/);
+  assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo de las mareas/);
 
   await clickWorld(page, 950, 450);
   await assertStatus(page, 'Guybrush pasó a Calabozo de la prisión pirata.');
   await assertSceneBackground(page, 1536);
   await clickWorld(page, 180, 940);
-  await assertStatus(page, 'Guybrush pasó a Pasadizo inundado hacia la luz lunar.');
+  await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   assert.deepEqual(errors, [], `sin errores de navegador (${mobile ? 'móvil' : 'escritorio'})`);
   await context.close();
   return `${mobile ? 'móvil' : 'escritorio'}: Jugar, pasadizo transitable hasta el umbral, Muelle ↔ Aduana, Muelle ↔ Pasadizo, Pasadizo ↔ Calabozo, sin rebote al aparecer`;
