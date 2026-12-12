@@ -73,6 +73,11 @@ async function startNavigationTrace(page) {
       .observe(status, { subtree: true, childList: true, characterData: true });
   });
 }
+async function waitForCloudProject(page) {
+  await page.waitForFunction(() => ['ready', 'error'].includes(document.documentElement.dataset.mi7CloudProject), { timeout: 20000 });
+  const state = await page.evaluate(() => ({ status: document.documentElement.dataset.mi7CloudProject, error: document.documentElement.dataset.mi7CloudError || '' }));
+  assert.equal(state.status, 'ready', `Cloudflare project load failed: ${JSON.stringify(state)}`);
+}
 async function assertSceneBackground(page, width) {
   await page.waitForFunction(expected => {
     const image = document.querySelector('#runtimeBackground');
@@ -146,7 +151,7 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${address.port}/monkeyisland7/`, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => document.documentElement.dataset.mi7CloudProject === 'ready', { timeout: 20000 });
+  await waitForCloudProject(page);
   if (serviceWorker) {
     await waitForServiceWorker(page);
     const cacheState = await page.evaluate(async () => {
@@ -160,7 +165,7 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
     assert.ok(!cacheState.keys.includes('monkey-island-7-v101-scenes'), `solo se retira la caché antigua de MI7: ${JSON.stringify(cacheState)}`);
     assert.equal(cacheState.projectCached, false, 'el export publicado no queda guardado en caché local de la PWA');
     await page.reload({ waitUntil: 'networkidle' });
-    await page.waitForFunction(() => document.documentElement.dataset.mi7CloudProject === 'ready', { timeout: 20000 });
+    await waitForCloudProject(page);
   }
   if (legacy) await assertLegacyCleanup(page);
   await page.getByRole('button', { name: 'Jugar' }).click();
