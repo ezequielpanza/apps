@@ -1,6 +1,7 @@
 name: Adventure Studio Live Edit visual
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "apps/adventure-studio/**"
