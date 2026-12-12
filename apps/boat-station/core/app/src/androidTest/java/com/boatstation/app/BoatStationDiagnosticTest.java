@@ -176,11 +176,11 @@ public final class BoatStationDiagnosticTest {
     }
 
     private void injectSwipe(android.app.Instrumentation instrumentation,Handler ui,Activity activity,Context context,WebView webView,AtomicBoolean resumed,float startFraction,float endFraction)throws Exception{
-        lastStep="scroll visible cards using Android swipe";InputState state=awaitSafeInputState(ui,activity,context,webView,resumed.get());Rect r=state.visibleRect;float x=r.centerX(),startY=r.top+r.height()*startFraction,endY=r.top+r.height()*endFraction;String coords="swipe start=("+x+","+startY+") end=("+x+","+endY+") visible="+r;
+        lastStep="scroll visible cards using Android swipe";InputState state=awaitSafeInputState(ui,activity,context,webView,resumed);Rect r=state.visibleRect;float x=r.centerX(),startY=r.top+r.height()*startFraction,endY=r.top+r.height()*endFraction;String coords="swipe start=("+x+","+startY+") end=("+x+","+endY+") visible="+r;
         verifyPath(state,x,startY,x,endY,coords);lastInputState.set(state.describe(coords));sendSwipe(instrumentation,x,startY,endY,state);
     }
     private void injectTouch(android.app.Instrumentation instrumentation,Handler ui,Activity activity,Context context,WebView webView,AtomicBoolean resumed,JSONObject rectCss,int distanceCss)throws Exception{
-        InputState state=awaitSafeInputState(ui,activity,context,webView,resumed.get());double viewportWidth=Double.parseDouble(evaluate(ui,webView,"String(window.innerWidth)",1_000));double viewportHeight=Double.parseDouble(evaluate(ui,webView,"String(window.innerHeight)",1_000));
+        InputState state=awaitSafeInputState(ui,activity,context,webView,resumed);double viewportWidth=Double.parseDouble(evaluate(ui,webView,"String(window.innerWidth)",1_000));double viewportHeight=Double.parseDouble(evaluate(ui,webView,"String(window.innerHeight)",1_000));
         float sx=state.width/(float)viewportWidth,sy=state.height/(float)viewportHeight;
         float x=state.x+(float)(rectCss.optDouble("x")+rectCss.optDouble("width")/2)*sx,y=state.y+(float)(rectCss.optDouble("y")+rectCss.optDouble("height")/2)*sy,endY=y+distanceCss*sy;
         String coords="target css="+rectCss+", viewport="+viewportWidth+"x"+viewportHeight+", scale="+sx+"x"+sy+", path=("+x+","+y+")->("+x+","+endY+")";
