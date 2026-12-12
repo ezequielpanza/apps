@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="character-editor.css" />
   <link rel="stylesheet" href="game-settings-editor.css" />
   <link rel="stylesheet" href="runtime-player.css?v=74" />
+  <link rel="stylesheet" href="shared-save/shared-save.css" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -35,6 +36,18 @@
         <button class="play-button" id="playButton" disabled><span>▶</span> Play</button>
       </div>
     </header>
+
+    <section class="shared-save-preview" id="sharedSavePreview" aria-label="Guardado compartido de prueba" hidden>
+      <strong>Live Edit · guardado compartido (preview local)</strong>
+      <label>API Worker <input id="sharedSaveApi" type="url" placeholder="Misma URL del editor o dirección del Worker" spellcheck="false"></label>
+      <label>JWT Access <input id="sharedSaveToken" type="password" autocomplete="off" spellcheck="false" placeholder="Lo agrega Access o pegá un JWT autorizado"></label>
+      <button id="sharedSaveInspect" type="button">Leer nube</button>
+      <button id="sharedSaveMigrate" type="button">Migrar local (solo nube vacía)</button>
+      <button id="sharedSaveCommit" type="button">Guardar revisión</button>
+      <button id="sharedSaveApply" type="button">Aplicar revisión leída</button>
+      <button id="sharedSaveResume" type="button">Reanudar pendiente</button>
+      <span id="sharedSaveStatus" role="status" aria-live="polite">Desactivado fuera de localhost con ?sharedSave=1</span>
+    </section>
 
     <aside class="sidebar panel">
       <div class="panel-title-row"><span class="panel-kicker">PROJECT</span></div>

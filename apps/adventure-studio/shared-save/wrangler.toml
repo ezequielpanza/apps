@@ -1,0 +1,23 @@
+name = "adventure-studio-shared-save-preview"
+main = "worker.js"
+compatibility_date = "2026-08-06"
+
+[vars]
+ACCESS_ISSUER = "https://example.cloudflareaccess.com"
+ACCESS_AUDIENCE = ""
+ACCESS_JWKS_URL = ""
+
+[assets]
+directory = "../../adventure-studio-shared-save-preview-assets"
+binding = "STATIC"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "as-shared-save-local"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "ASSETS"
+bucket_name = "as-shared-save-local"

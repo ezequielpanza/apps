@@ -1,4 +1,7 @@
 apps/wander-travel/node_modules/
+apps/adventure-studio/shared-save/node_modules/
+apps/adventure-studio/shared-save/.wrangler/
+apps/adventure-studio-shared-save-preview-assets/
 apps/wander-travel/mobile-dist/
 apps/wander-travel/android/.gradle/
 apps/wander-travel/android/.idea/
