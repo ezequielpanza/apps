@@ -789,3 +789,17 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-inventory-editor { grid-area: inventory; }
 .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-character-editor { grid-area: character; min-width: 0; }
 .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-dialogues-root-button { grid-area: dialogues; }
+
+/* Explicit line placement wins over legacy button sizing rules. */
+.runtime-overlay.live-active #runtimeScenesButton { grid-column: 1 !important; grid-row: 1 !important; }
+.runtime-overlay.live-active #runtimeAreasToggle { grid-column: 2 !important; grid-row: 1 !important; }
+.runtime-overlay.live-active #runtimeActionZonesToggle { grid-column: 3 !important; grid-row: 1 !important; }
+.runtime-overlay.live-active #runtimeInventarioButton { grid-column: 1 !important; grid-row: 2 !important; }
+.runtime-overlay.live-active #runtimePersonajeButton { grid-column: 2 !important; grid-row: 2 !important; }
+.runtime-overlay.live-active #runtimeDialoguesButton {
+  grid-column: 3 !important;
+  grid-row: 2 !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-height: 56px !important;
+}
