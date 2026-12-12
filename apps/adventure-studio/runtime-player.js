@@ -70,28 +70,8 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   const characterAnimationButtons={stand:document.getElementById('runtimeCharacterStandButton'),walk:document.getElementById('runtimeCharacterWalkButton'),talk:document.getElementById('runtimeCharacterTalkButton')};
   const characterAnimationStatus={stand:document.getElementById('runtimeCharacterStandStatus'),walk:document.getElementById('runtimeCharacterWalkStatus'),talk:document.getElementById('runtimeCharacterTalkStatus')};
   const characterAnimationInputs={stand:document.getElementById('runtimeCharacterStandInput'),walk:document.getElementById('runtimeCharacterWalkInput'),talk:document.getElementById('runtimeCharacterTalkInput')};
-  const perspectiveEditor=document.createElement('section');perspectiveEditor.className='runtime-character-perspective';perspectiveEditor.setAttribute('aria-labelledby','runtimePerspectiveTitle');
-  const perspectiveTitle=document.createElement('h3');perspectiveTitle.id='runtimePerspectiveTitle';perspectiveTitle.textContent='Perspectiva';
-  const perspectiveAnchors=document.createElement('div');perspectiveAnchors.className='runtime-perspective-anchors';
-  const perspectiveControls={};
-  function createPerspectiveAnchor(key,label){
-    const button=document.createElement('button');button.type='button';button.className='as-button runtime-perspective-set-y';button.textContent='Fijar tamaño '+label.toLowerCase();button.id='runtimePerspective'+(key==='far'?'Far':'Near')+'SetY';button.setAttribute('aria-label','Fijar altura y tamaño '+label.toLowerCase());
-    const yOutput=document.createElement('output'),scaleOutput=document.createElement('output');yOutput.hidden=true;scaleOutput.hidden=true;
-    perspectiveControls[key]={yOutput,scaleOutput,setY:button};return button;
-  }
-  perspectiveAnchors.append(createPerspectiveAnchor('far','Lejos'),createPerspectiveAnchor('near','Cerca'));
-  const perspectivePreview=document.createElement('p');perspectivePreview.className='runtime-perspective-preview';perspectivePreview.id='runtimePerspectivePreview';perspectivePreview.hidden=true;
-  const perspectiveWarning=document.createElement('p');perspectiveWarning.className='runtime-perspective-warning';perspectiveWarning.id='runtimePerspectiveWarning';perspectiveWarning.hidden=true;
-  const perspectiveEnabledInput={checked:true};
-  perspectiveEditor.append(perspectiveTitle,perspectiveAnchors,perspectivePreview,perspectiveWarning);
-  perspectiveEditor.hidden=true;
   const characterScaleBox=document.createElement('div');characterScaleBox.className='runtime-character-scale-box';characterScaleBox.hidden=true;characterScaleBox.setAttribute('aria-label','Ajustar tamaño del personaje');
-  const characterScaleToolbar=document.createElement('div');characterScaleToolbar.className='runtime-character-scale-toolbar';
-  function silhouetteIcon(size){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 32');svg.setAttribute('aria-hidden','true');svg.style.width=size=== 'far'?'14px':'20px';svg.style.height=size==='far'?'20px':'26px';const head=document.createElementNS(svg.namespaceURI,'circle');head.setAttribute('cx','12');head.setAttribute('cy','6');head.setAttribute('r','4');const body=document.createElementNS(svg.namespaceURI,'path');body.setAttribute('d','M7 12h10l2 9h-3l1 10h-4l-1-8-1 8H7l1-10H5z');body.setAttribute('fill','currentColor');head.setAttribute('fill','currentColor');svg.append(head,body);return svg;}
-  const farAnchorButton=document.createElement('button');farAnchorButton.type='button';farAnchorButton.className='runtime-character-scale-anchor';farAnchorButton.setAttribute('aria-label','Fijar tamaño lejos');farAnchorButton.title='Fijar tamaño lejos';farAnchorButton.append(silhouetteIcon('far'));
-  const nearAnchorButton=document.createElement('button');nearAnchorButton.type='button';nearAnchorButton.className='runtime-character-scale-anchor';nearAnchorButton.setAttribute('aria-label','Fijar tamaño cerca');nearAnchorButton.title='Fijar tamaño cerca';nearAnchorButton.append(silhouetteIcon('near'));
-  characterScaleToolbar.append(farAnchorButton,nearAnchorButton);characterScaleBox.append(characterScaleToolbar);
-  const scaleCorners={};for(const corner of ['nw','ne','sw','se']){const handle=document.createElement('button');handle.type='button';handle.className='runtime-character-scale-corner runtime-character-scale-corner--'+corner;handle.setAttribute('aria-label','Arrastrar esquina para cambiar tamaño');characterScaleBox.append(handle);scaleCorners[corner]=handle;}
+const scaleCorners={};for(const corner of ['nw','ne','sw','se']){const handle=document.createElement('button');handle.type='button';handle.className='runtime-character-scale-corner runtime-character-scale-corner--'+corner;handle.setAttribute('aria-label','Arrastrar esquina para cambiar tamaño');characterScaleBox.append(handle);scaleCorners[corner]=handle;}
   overlay.append(characterScaleBox);
   let characterResizeGesture=null;
   function updateCharacterScaleBox(){const visible=editMode==='character'&&!overlay.hidden;characterScaleBox.hidden=!visible;if(!visible)return;const r=actor.getBoundingClientRect();characterScaleBox.style.left=r.left+'px';characterScaleBox.style.top=r.top+'px';characterScaleBox.style.width=r.width+'px';characterScaleBox.style.height=r.height+'px';}
@@ -184,13 +164,18 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   const characterPerspectiveCloseButton=characterPerspectiveWindow.makeButton('×','Cancelar Perspectiva');
   const characterPerspectiveSaveButton=characterPerspectiveWindow.makeButton('✓','Guardar Perspectiva','as-icon-button--confirm');
   characterPerspectiveWindow.controls.append(characterPerspectiveCloseButton,characterPerspectiveSaveButton);
-  const characterPerspectiveHelp=document.createElement('p');characterPerspectiveHelp.className='runtime-character-perspective-help';characterPerspectiveHelp.textContent='Redimensioná con las esquinas y fijá Lejos o Cerca desde el manejador.';
-  characterPerspectiveWindow.body.append(characterPerspectiveHelp);
-  let activeCharacterSubmenu=null,characterAnimationSubmenuSnapshot=null,characterSubmenuReturnFocus=null;
+  const characterPerspectiveControls=document.createElement('div');characterPerspectiveControls.className='runtime-character-perspective-controls';
+  const characterPerspectiveHelp=document.createElement('p');characterPerspectiveHelp.className='runtime-character-perspective-help';characterPerspectiveHelp.textContent='Redimensioná al personaje en dos posiciones. Se conservan los dos puntos más recientes.';
+  const characterPerspectiveResetButton=document.createElement('button');characterPerspectiveResetButton.type='button';characterPerspectiveResetButton.id='runtimePerspectiveResetButton';characterPerspectiveResetButton.className='menu-button runtime-live-control runtime-character-perspective-reset';characterPerspectiveResetButton.textContent='Restablecer';characterPerspectiveResetButton.setAttribute('aria-label','Restablecer perspectiva');
+  const characterPerspectivePointsStatus=document.createElement('small');characterPerspectivePointsStatus.id='runtimePerspectivePointsStatus';characterPerspectivePointsStatus.className='runtime-character-perspective-points';
+  characterPerspectiveControls.append(characterPerspectiveHelp,characterPerspectiveResetButton);
+  characterPerspectiveWindow.body.append(characterPerspectiveControls,characterPerspectivePointsStatus);
+  let activeCharacterSubmenu=null,characterAnimationSubmenuSnapshot=null,characterPerspectiveSubmenuSnapshot=null,characterSubmenuReturnFocus=null;
   function openCharacterSubmenu(kind,opener){
     if(!characterEditSnapshot||!context?.character)return;
     activeCharacterSubmenu=kind;characterSubmenuReturnFocus=opener;
     if(kind==='animations')characterAnimationSubmenuSnapshot={characterId:context.character.id,animations:JSON.parse(JSON.stringify(context.character.animations||{}))};
+    if(kind==='perspective'){const config=context.room.depthScaling;characterPerspectiveSubmenuSnapshot={hasDepthScaling:config!==undefined,depthScaling:config===undefined?null:JSON.parse(JSON.stringify(config)),previewScaleFactor,perspectiveChanged};}
     setHidden(characterWindow.win,true);setHidden(characterAnimationsWindow.win,kind!=='animations');setHidden(characterPerspectiveWindow.win,kind!=='perspective');
     updatePerspectiveControls();
     requestAnimationFrame(()=> (kind==='animations'?characterAnimationsCloseButton:characterPerspectiveCloseButton).focus());
@@ -201,7 +186,8 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
       const character=context?.game?.characters?.[characterAnimationSubmenuSnapshot.characterId];
       if(character){character.animations=JSON.parse(JSON.stringify(characterAnimationSubmenuSnapshot.animations));if(context.character?.id===character.id){delete actor.dataset.animation;syncCharacterControls();renderActor();}}
     }
-    setHidden(characterAnimationsWindow.win,true);setHidden(characterPerspectiveWindow.win,true);activeCharacterSubmenu=null;characterAnimationSubmenuSnapshot=null;
+    if(activeCharacterSubmenu==='perspective'&&discard&&characterPerspectiveSubmenuSnapshot&&context){if(characterPerspectiveSubmenuSnapshot.hasDepthScaling)context.room.depthScaling=JSON.parse(JSON.stringify(characterPerspectiveSubmenuSnapshot.depthScaling));else delete context.room.depthScaling;previewScaleFactor=characterPerspectiveSubmenuSnapshot.previewScaleFactor;perspectiveChanged=characterPerspectiveSubmenuSnapshot.perspectiveChanged;renderActor();}
+    setHidden(characterAnimationsWindow.win,true);setHidden(characterPerspectiveWindow.win,true);activeCharacterSubmenu=null;characterAnimationSubmenuSnapshot=null;characterPerspectiveSubmenuSnapshot=null;
     setHidden(characterWindow.win,false);updatePerspectiveControls();
     requestAnimationFrame(()=>characterSubmenuReturnFocus?.focus());
   }
@@ -209,6 +195,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   characterAnimationsSaveButton.addEventListener('click',()=>returnFromCharacterSubmenu(false));
   characterPerspectiveCloseButton.addEventListener('click',()=>returnFromCharacterSubmenu(true));
   characterPerspectiveSaveButton.addEventListener('click',()=>returnFromCharacterSubmenu(false));
+  characterPerspectiveResetButton.addEventListener('click',resetPerspectiveCalibration);
   characterAnimationsOpenButton.addEventListener('click',()=>openCharacterSubmenu('animations',characterAnimationsOpenButton));
   characterPerspectiveOpenButton.addEventListener('click',()=>openCharacterSubmenu('perspective',characterPerspectiveOpenButton));
 
@@ -315,44 +302,41 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
     const rawFar=Number(cfg.farScale),rawNear=Number(cfg.nearScale),farScale=Math.max(.1,Math.min(3,Number.isFinite(rawFar)&&rawFar>0?rawFar:.55)),nearScale=Math.max(.1,Math.min(3,Number.isFinite(rawNear)&&rawNear>0?rawNear:1.2));
     const configuredFar=cfg.farY!==undefined&&cfg.farY!==null&&Number.isFinite(Number(cfg.farY)),configuredNear=cfg.nearY!==undefined&&cfg.nearY!==null&&Number.isFinite(Number(cfg.nearY));
     const farY=configuredFar?Math.max(0,Math.min(height,Number(cfg.farY))):bounds.top,nearY=configuredNear?Math.max(0,Math.min(height,Number(cfg.nearY))):bounds.bottom;
-    return{cfg,bounds,farY,nearY,farScale,nearScale,enabled:cfg.enabled!==false,configuredFar,configuredNear,validY:nearY>farY,validScale:farScale<nearScale};
+    const capturedPoints=Array.isArray(cfg.points)?cfg.points.filter(point=>point&&Number.isFinite(Number(point.y))&&Number.isFinite(Number(point.scale))&&Number(point.scale)>0).slice(-2).map(point=>({y:Math.max(0,Math.min(height,Number(point.y))),scale:Math.max(.1,Math.min(3,Number(point.scale)))})):[];
+    const points=capturedPoints.length?capturedPoints:[{y:farY,scale:farScale},{y:nearY,scale:nearScale}];
+    const ordered=[...points].sort((a,b)=>a.y-b.y),validY=ordered.length<2||Math.abs(ordered[ordered.length-1].y-ordered[0].y)>=1;
+    return{cfg,bounds,height,farY,nearY,farScale,nearScale,points,capturedPoints,enabled:cfg.enabled!==false,configuredFar,configuredNear,validY,validScale:true};
   }
   function perspectiveValueAt(y){
     const state=perspectiveState();if(!state.enabled)return{value:1,raw:1,clamped:false};
-    const top=state.validY?state.farY:state.bounds.top,bottom=state.validY?state.nearY:state.bounds.bottom;
-    if(!(bottom>top)||!Number.isFinite(Number(y)))return{value:1,raw:1,clamped:false};
-    const t=(Number(y)-top)/(bottom-top),raw=state.farScale+(state.nearScale-state.farScale)*t;
-    if(!Number.isFinite(raw))return{value:state.farScale,raw:state.farScale,clamped:false};
+    if(!Number.isFinite(Number(y)))return{value:1,raw:1,clamped:false};
+    const points=[...state.points].sort((a,b)=>a.y-b.y);
+    if(points.length===1)return{value:points[0].scale,raw:points[0].scale,clamped:false};
+    if(points.length<2)return{value:1,raw:1,clamped:false};
+    const first=points[0],last=points[points.length-1];if(Math.abs(last.y-first.y)<1)return{value:last.scale,raw:last.scale,clamped:false};
+    const t=(Number(y)-first.y)/(last.y-first.y),raw=first.scale+(last.scale-first.scale)*t;
+    if(!Number.isFinite(raw))return{value:first.scale,raw:first.scale,clamped:false};
     const value=Math.max(.1,Math.min(3,raw));return{value,raw,clamped:value!==raw};
   }
   function depthFactorAt(y){return perspectiveValueAt(y).value;}
   function depthScaleAt(y){const base=Number(context?.placement?.scale);return(Number.isFinite(base)&&base>0?base:1)*depthFactorAt(y)*(editMode==='character'?previewScaleFactor:1);}
   function updatePerspectiveControls(){
-    if(!context)return;const state=perspectiveState(),height=Number(context.game.settings.height)||1080;
-    perspectiveEnabledInput.checked=state.enabled;perspectiveControls.far.yOutput.textContent='Y: '+Math.round(state.farY);perspectiveControls.near.yOutput.textContent='Y: '+Math.round(state.nearY);
-    perspectiveControls.far.scaleOutput.textContent=Math.round(state.farScale*100)+'% del tamaño base';perspectiveControls.near.scaleOutput.textContent=Math.round(state.nearScale*100)+'% del tamaño base';
-    const info=perspectiveValueAt(position.y),topEdge=perspectiveValueAt(0),bottomEdge=perspectiveValueAt(height),base=Number(context?.placement?.scale),actual=(Number.isFinite(base)&&base>0?base:1)*info.value;
-    perspectivePreview.textContent='Posición actual · Y '+Math.round(position.y)+' · '+Math.round(info.value*100)+'% del tamaño base ('+Math.round(actual*100)+'% del tamaño de referencia). En borde superior: '+Math.round(topEdge.value*100)+'% · inferior: '+Math.round(bottomEdge.value*100)+'%.';
-    if(!state.validY)perspectiveWarning.textContent='Arriba debe quedar por encima de Abajo.';
-    else if(!state.validScale)perspectiveWarning.textContent='El tamaño de Arriba debe ser menor que el de Abajo.';
-    else if(info.clamped||topEdge.clamped||bottomEdge.clamped){const edge=topEdge.clamped?'borde superior':bottomEdge.clamped?'borde inferior':'posición actual',value=topEdge.clamped?topEdge.raw:bottomEdge.clamped?bottomEdge.raw:info.raw;perspectiveWarning.textContent='La extrapolación toca el límite de seguridad (10–300%) en '+edge+'.';}
-    else perspectiveWarning.textContent='';
-    perspectiveEditor.classList.toggle('has-invalid-anchors',!state.validY||!state.validScale);
-    perspectiveGuides.setAttribute('viewBox','0 0 '+(Number(context.game.settings.width)||1920)+' '+height);
-    perspectiveGuides.hidden=editMode!=='character';
-    if(editMode!=='character')return;
-    const width=Number(context.game.settings.width)||1920,labelX=Math.max(8,Math.min(width-160,position.x+16));
-    perspectiveGuides.innerHTML='<line class="runtime-perspective-guide-line runtime-perspective-guide-line--far" x1="0" x2="'+width+'" y1="'+state.farY+'" y2="'+state.farY+'"></line><line class="runtime-perspective-guide-line runtime-perspective-guide-line--near" x1="0" x2="'+width+'" y1="'+state.nearY+'" y2="'+state.nearY+'"></line><text class="runtime-perspective-guide-label" x="'+labelX+'" y="'+Math.max(12,state.farY-8)+'">Arriba · '+Math.round(state.farScale*100)+'%</text><text class="runtime-perspective-guide-label" x="'+labelX+'" y="'+Math.max(24,state.nearY-8)+'">Abajo · '+Math.round(state.nearScale*100)+'%</text>';
+    if(!context)return;const state=perspectiveState(),height=Number(context.game.settings.height)||1080,width=Number(context.game.settings.width)||1920;
+    characterPerspectivePointsStatus.textContent='Puntos: '+state.capturedPoints.length+'/2';
+    perspectiveGuides.setAttribute('viewBox','0 0 '+width+' '+height);
+    perspectiveGuides.hidden=editMode!=='character'||activeCharacterSubmenu!=='perspective';
+    if(perspectiveGuides.hidden){perspectiveGuides.innerHTML='';return;}
+    const labelX=Math.max(8,Math.min(width-160,position.x+16));
+    perspectiveGuides.innerHTML=state.capturedPoints.map((point,index)=>'<line class="runtime-perspective-guide-line runtime-perspective-guide-line--sample" x1="0" x2="'+width+'" y1="'+point.y+'" y2="'+point.y+'"></line><text class="runtime-perspective-guide-label" x="'+labelX+'" y="'+Math.max(12,Math.min(height-8,point.y-8))+'">Punto '+(index+1)+' · '+Math.round(point.scale*100)+'%</text>').join('');
   }
   function ensurePerspectiveConfig(){if(!context)return null;context.room.depthScaling??={enabled:true,farScale:.55,nearScale:1.2};const cfg=context.room.depthScaling;const far=Number(cfg.farScale),near=Number(cfg.nearScale);cfg.farScale=Math.max(.1,Math.min(3,Number.isFinite(far)&&far>0?far:.55));cfg.nearScale=Math.max(.1,Math.min(3,Number.isFinite(near)&&near>0?near:1.2));return cfg;}
-  function setPerspectiveAnchorY(which){
-    if(!context)return;const state=perspectiveState(),cfg=ensurePerspectiveConfig(),y=Math.max(0,Math.min(Number(context.game.settings.height)||1080,position.y)),factor=Math.max(.1,Math.min(3,perspectiveValueAt(y).value*previewScaleFactor));
-    if(which==='far'){cfg.farY=y;cfg.farScale=factor;if(!Number.isFinite(Number(cfg.nearY)))cfg.nearY=state.nearY;}else{cfg.nearY=y;cfg.nearScale=factor;if(!Number.isFinite(Number(cfg.farY)))cfg.farY=state.farY;}
-    cfg.enabled=true;previewScaleFactor=1;previewScaleFactor=1;perspectiveChanged=true;updatePerspectiveControls();renderActor();status.textContent='Tamaño '+(which==='far'?'lejos':'cerca')+' fijado en Y '+Math.round(y)+'.';
+  function capturePerspectiveSample(){
+    if(!context)return;const cfg=ensurePerspectiveConfig(),height=Number(context.game.settings.height)||1080,y=Math.max(0,Math.min(height,position.y)),scale=Math.max(.1,Math.min(3,perspectiveValueAt(y).value*previewScaleFactor)),points=(Array.isArray(cfg.points)?cfg.points:[]).filter(point=>point&&Number.isFinite(Number(point.y))&&Number.isFinite(Number(point.scale))).slice(-2).map(point=>({y:Number(point.y),scale:Number(point.scale)}));
+    const sameY=points.findIndex(point=>Math.abs(point.y-y)<1);if(sameY>=0)points[sameY]={y,scale};else{if(points.length>=2)points.shift();points.push({y,scale});}
+    cfg.points=points;cfg.enabled=true;previewScaleFactor=1;perspectiveChanged=true;updatePerspectiveControls();renderActor();status.textContent='Punto de perspectiva '+points.length+' de 2 guardado en Y '+Math.round(y)+'.';
   }
-  function adjustPerspectiveScale(which,delta){
-    if(!context)return;const cfg=ensurePerspectiveConfig(),key=which==='far'?'farScale':'nearScale',next=Math.round(Math.max(.1,Math.min(3,cfg[key]+delta))*100)/100;
-    cfg[key]=next;cfg.enabled=true;perspectiveChanged=true;updatePerspectiveControls();renderActor();status.textContent='Tamaño de '+(which==='far'?'Arriba':'Abajo')+': '+Math.round(next*100)+'%.';
+  function resetPerspectiveCalibration(){
+    if(!context)return;const cfg=ensurePerspectiveConfig(),bounds=perspectiveBounds();cfg.points=[];cfg.enabled=true;cfg.farY=bounds.top;cfg.nearY=bounds.bottom;cfg.farScale=.55;cfg.nearScale=1.2;previewScaleFactor=1;perspectiveChanged=true;updatePerspectiveControls();renderActor();status.textContent='Perspectiva restablecida al tamaño estándar.';
   }
   function cancelPersonajeEdit(){
     if(!characterEditSnapshot){setEditMode(null);return;}closeCharacterNaming();const snapshot=characterEditSnapshot,game=getResources().games?.[context?.gameId];if(game){game.characters=snapshot.characters;const gameNode=findNode(getTree(),context.gameId)?.node,section=gameNode?.children?.find(node=>node.kind==='game-section'&&node.sectionKey==='characters');if(section)section.children=snapshot.characterNodes;for(const[id,placements]of Object.entries(snapshot.roomPlacements)){if(game.rooms?.[id])game.rooms[id].characterPlacements=placements;}}
@@ -362,7 +346,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   }
   function savePersonajeEdit(){
     if(!context||!characterEditSnapshot)return;if(pendingCharacterNameMode){saveRuntimeCharacterName();if(pendingCharacterNameMode)return;}const state=perspectiveState();
-    if(perspectiveChanged&&(!state.validY||!state.validScale)){characterStatus.textContent=!state.validY?'Arriba debe quedar por encima de Abajo.':'El tamaño de Arriba debe ser menor que el de Abajo.';return;}
+    if(perspectiveChanged&&!state.validY){characterStatus.textContent='Los dos puntos de perspectiva deben estar en alturas distintas.';return;}
     const snapshot=characterEditSnapshot;
     if(context.character){context.room.characterPlacements??=[];let placement=context.room.characterPlacements.find(item=>item.id===context.placement?.id);if(!placement){placement={id:'placement-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),x:position.x,y:position.y,scale:1,layer:1,visible:true};context.room.characterPlacements.push(placement);}placement.characterId=context.character.id;placement.x=position.x;placement.y=position.y;context.placement=placement;}
     if(!persistScenes()){characterStatus.textContent='No se pudieron guardar los cambios del Personaje.';return;}
@@ -501,8 +485,7 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   hotspotDialogueSelect?.addEventListener('change',()=>{const value=hotspotDialogueSelect.value;if(value==='__new_dialogue__'){createDialogueItem();return;}updateSelectedHotspot('dialogueId',value);});
   characterCloseButton.addEventListener('click',cancelPersonajeEdit);
   characterAcceptButton.addEventListener('click',savePersonajeEdit);
-  farAnchorButton.addEventListener('click',()=>setPerspectiveAnchorY('far'));nearAnchorButton.addEventListener('click',()=>setPerspectiveAnchorY('near'));
-  for(const [corner,handle] of Object.entries(scaleCorners)){handle.addEventListener('pointerdown',event=>{event.preventDefault();event.stopPropagation();const r=actor.getBoundingClientRect(),origin={x:r.left+r.width/2,y:r.bottom};characterResizeGesture={pointerId:event.pointerId,origin,startDistance:Math.max(1,Math.hypot(event.clientX-origin.x,event.clientY-origin.y)),startFactor:previewScaleFactor};handle.setPointerCapture(event.pointerId);});handle.addEventListener('pointermove',event=>{if(!characterResizeGesture||characterResizeGesture.pointerId!==event.pointerId)return;const g=characterResizeGesture,d=Math.hypot(event.clientX-g.origin.x,event.clientY-g.origin.y),base=perspectiveValueAt(position.y).value;previewScaleFactor=Math.max(.1,Math.min(3,g.startFactor*d/g.startDistance));perspectiveChanged=true;renderActor();});for(const type of ['pointerup','pointercancel'])handle.addEventListener(type,event=>{if(characterResizeGesture?.pointerId===event.pointerId){characterResizeGesture=null;}});}
+  for(const [corner,handle] of Object.entries(scaleCorners)){handle.addEventListener('pointerdown',event=>{event.preventDefault();event.stopPropagation();const r=actor.getBoundingClientRect(),origin={x:r.left+r.width/2,y:r.bottom};characterResizeGesture={pointerId:event.pointerId,origin,startDistance:Math.max(1,Math.hypot(event.clientX-origin.x,event.clientY-origin.y)),startFactor:previewScaleFactor,changed:false};handle.setPointerCapture(event.pointerId);});handle.addEventListener('pointermove',event=>{if(!characterResizeGesture||characterResizeGesture.pointerId!==event.pointerId)return;const g=characterResizeGesture,d=Math.hypot(event.clientX-g.origin.x,event.clientY-g.origin.y),next=Math.max(.1,Math.min(3,g.startFactor*d/g.startDistance));if(Math.abs(next-previewScaleFactor)>.002){previewScaleFactor=next;g.changed=true;perspectiveChanged=true;renderActor();}});for(const type of ['pointerup','pointercancel'])handle.addEventListener(type,event=>{if(characterResizeGesture?.pointerId===event.pointerId){const gesture=characterResizeGesture;if(type==='pointerup'&&gesture.changed&&activeCharacterSubmenu==='perspective')capturePerspectiveSample();characterResizeGesture=null;}});}
   characterEditButton?.addEventListener('click',beginPersonajeEdit);
   characterAddButton?.addEventListener('click',()=>beginCharacterNaming('new'));
   characterDeleteButton?.addEventListener('click',deleteRuntimeCharacter);
