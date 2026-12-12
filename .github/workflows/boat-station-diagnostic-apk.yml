@@ -55,6 +55,14 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -no-metrics
           script: bash apps/boat-station/core/scripts/verify-diagnostic-ui.sh
+      - name: Preserve diagnostic instrumentation log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoatStation-diagnostic-test-log-${{ github.run_id }}
+          path: ${{ runner.temp }}/diagnostic-ui-test.log
+          if-no-files-found: warn
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: BoatStation-1.2.238-diagnostic-signed
