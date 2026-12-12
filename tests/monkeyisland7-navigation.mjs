@@ -91,9 +91,9 @@ async function runViewport(viewport, mobile) {
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await assertSceneBackground(page, 1672);
 
-  await ensureWorldPointVisible(page, 1780, 735);
+  await ensureWorldPointVisible(page, 1700, 720);
   await startNavigationTrace(page);
-  await clickWorld(page, 1780, 735);
+  await clickWorld(page, 1700, 720);
   await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
   const walkTrace = await page.evaluate(() => window.__mi7NavigationTrace);
   assert.ok(walkTrace.statuses.some(status => status.includes('Caminando hacia Reja derecha hacia el Muelle')), `la salida pasa por caminata: ${JSON.stringify(walkTrace)}`);
@@ -106,8 +106,8 @@ async function runViewport(viewport, mobile) {
   await page.waitForTimeout(800);
   assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo de las mareas/);
 
-  await ensureWorldPointVisible(page, 1800, 500);
-  await clickWorld(page, 1800, 500);
+  await ensureWorldPointVisible(page, 1720, 570);
+  await clickWorld(page, 1720, 570);
   await assertStatus(page, 'Guybrush pasó a Aduana de la marea.');
   await assertSceneBackground(page, 1672);
   await ensureWorldPointVisible(page, 100, 480);
