@@ -62,7 +62,7 @@ import java.util.Locale;
 public class MainActivityCore extends MainActivityV100 {
     private static final String CORE_VERSION = "1.2.0";
     private static final String WEB_ORIGIN = "https://appassets.androidplatform.net";
-    private static final String WEB_URL = WEB_ORIGIN + "/assets/index.html?mode=station";
+    private static final String WEB_URL = WEB_ORIGIN + "/assets/index.html?mode=station" + (BuildConfig.DIAGNOSTIC_MODE ? "&diagnostic=1" : "");
     private static final int REQ_EXPORT_GPX = 3101;
     private static final int REQ_EXPORT_DIAGNOSTICS_CSV = 3105;
     private static final int REQ_EXPORT_CHART_CSV = 3106;
@@ -100,8 +100,8 @@ public class MainActivityCore extends MainActivityV100 {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         coreWebView = findWebView(getWindow().getDecorView());
         if (coreWebView == null) return;
-        coreWebView.stopLoading();
-        initTts();
+        if(!BuildConfig.DIAGNOSTIC_MODE)coreWebView.stopLoading();
+        if(!BuildConfig.DIAGNOSTIC_MODE)initTts();
         coreWebView.addJavascriptInterface(new CoreBridge(), "CoreBridge");
         coreWebView.addJavascriptInterface(new NativeToolsBridge(), "NativeToolsBridge");
         coreWebView.setWebChromeClient(new WebChromeClient(){
@@ -110,13 +110,13 @@ public class MainActivityCore extends MainActivityV100 {
         WebSettings settings=coreWebView.getSettings();
         settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setAllowFileAccess(true);settings.setAllowContentAccess(true);settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O)coreWebView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,false);
-        coreSensorManager=(SensorManager)getSystemService(Context.SENSOR_SERVICE);
+        if(!BuildConfig.DIAGNOSTIC_MODE)coreSensorManager=(SensorManager)getSystemService(Context.SENSOR_SERVICE);
         if(coreSensorManager!=null){coreRotationSensor=coreSensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);coreAccelSensor=coreSensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);}
         final WebViewAssetLoader assetLoader=new WebViewAssetLoader.Builder().addPathHandler("/assets/",new WebViewAssetLoader.AssetsPathHandler(this)).build();
         coreWebView.setWebViewClient(new WebViewClient(){
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){return request==null?null:assetLoader.shouldInterceptRequest(request.getUrl());}
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return false;}
-            @Override public void onPageFinished(WebView view,String url){super.onPageFinished(view,url);announceCore(view);pushSensorFrame(true);}
+            @Override public void onPageFinished(WebView view,String url){super.onPageFinished(view,url);announceCore(view);if(!BuildConfig.DIAGNOSTIC_MODE)pushSensorFrame(true);}
             @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){super.onReceivedError(view,request,error);if(request!=null&&request.isForMainFrame())showOfflineShell(view);}
             @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
                 coreWebView=null;
@@ -135,7 +135,7 @@ public class MainActivityCore extends MainActivityV100 {
         requestPermissions(new String[]{Manifest.permission.CAMERA},4101);
     }
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==4101){PermissionRequest request=pendingCameraRequest;pendingCameraRequest=null;if(request==null)return;if(grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED)request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});else request.deny();}}
-    @Override protected void onResume(){super.onResume();if(coreSensorManager!=null){coreSensorManager.unregisterListener(this);if(coreRotationSensor!=null)coreSensorManager.registerListener(this,coreRotationSensor,SensorManager.SENSOR_DELAY_UI);if(coreAccelSensor!=null)coreSensorManager.registerListener(this,coreAccelSensor,SensorManager.SENSOR_DELAY_UI);}lastSensorPush=0;}
+    @Override protected void onResume(){super.onResume();if(BuildConfig.DIAGNOSTIC_MODE)return;if(coreSensorManager!=null){coreSensorManager.unregisterListener(this);if(coreRotationSensor!=null)coreSensorManager.registerListener(this,coreRotationSensor,SensorManager.SENSOR_DELAY_UI);if(coreAccelSensor!=null)coreSensorManager.registerListener(this,coreAccelSensor,SensorManager.SENSOR_DELAY_UI);}lastSensorPush=0;}
     @Override protected void onPause(){if(coreSensorManager!=null)coreSensorManager.unregisterListener(this);super.onPause();}
     @Override public void onSensorChanged(SensorEvent event){if(event==null||event.sensor==null)return;int type=event.sensor.getType();if(type==Sensor.TYPE_ROTATION_VECTOR){float[] r=new float[9],o=new float[3];try{SensorManager.getRotationMatrixFromVector(r,event.values);latestRotationMatrix=r.clone();SensorManager.getOrientation(r,o);float h=(float)Math.toDegrees(o[0]);if(h<0)h+=360f;latestHeading=h;latestPitch=(float)Math.toDegrees(o[1]);latestRoll=(float)Math.toDegrees(o[2]);haveHeading=true;haveAttitude=true;}catch(Exception ignored){}}else if(type==Sensor.TYPE_ACCELEROMETER){double m=Math.sqrt(event.values[0]*event.values[0]+event.values[1]*event.values[1]+event.values[2]*event.values[2]);latestMotion=Math.abs(m-SensorManager.GRAVITY_EARTH);haveMotion=true;}pushSensorFrame(false);}
     private void pushSensorFrame(boolean force){if(coreWebView==null)return;long now=SystemClock.elapsedRealtime();if(!force&&now-lastSensorPush<SENSOR_PUSH_MS)return;if(!haveHeading&&!haveMotion&&!haveAttitude)return;lastSensorPush=now;String heading=haveHeading?String.format(Locale.US,"%.1f",latestHeading):"null",motion=haveMotion?String.format(Locale.US,"%.3f",latestMotion):"null",roll=haveAttitude?String.format(Locale.US,"%.2f",latestRoll):"null",pitch=haveAttitude?String.format(Locale.US,"%.2f",latestPitch):"null";StringBuilder matrix=new StringBuilder("[");for(int i=0;i<9;i++){if(i>0)matrix.append(',');matrix.append(String.format(Locale.US,"%.8f",latestRotationMatrix[i]));}matrix.append(']');String js="(function(){var b=window.BoatStation;if(!b)return;if("+heading+"!==null&&b.updateCompass)b.updateCompass("+heading+");if("+roll+"!==null&&"+pitch+"!==null&&b.updateAttitude)b.updateAttitude({roll:"+roll+",pitch:"+pitch+",matrix:"+matrix+"});if("+motion+"!==null&&b.updateMotion)b.updateMotion("+motion+");window.__bsLastNativeSensor=Date.now();})();";WebView target=coreWebView;if(target!=null)target.post(()->{try{if(coreWebView==target)target.evaluateJavascript(js,null);}catch(Exception ignored){}});}

@@ -12,12 +12,12 @@
 <link rel="manifest" href="./manifest.webmanifest" id="appManifest">
 <link rel="icon" href="./icon.png">
 <link rel="stylesheet" href="./leaflet.css">
-<link rel="stylesheet" href="./styles.css?v=1.2.236">
+<link rel="stylesheet" href="./styles.css?v=1.2.237">
 <link rel="stylesheet" href="./battery-overview.css?v=1.2.164">
 <link rel="stylesheet" href="./stations.css">
 <link rel="stylesheet" href="./remote-client-ui.css">
 <link rel="stylesheet" href="./page-interactions.css">
-<link rel="stylesheet" href="./adaptive-pages.css?v=1.2.236">
+<link rel="stylesheet" href="./adaptive-pages.css?v=1.2.237">
 <script>
 (function(){if(window.__bsNativeQueue)return;window.__bsNativeQueue=[];const methods=['updateGPS','updatePhone','updateCompass','updateAttitude','updateMotion','onBleScanResult','onBatteryConnection','onBatteryData'];const stub={};methods.forEach(name=>stub[name]=value=>window.__bsNativeQueue.push([name,value]));window.BoatStation=stub})();
 </script>
@@ -34,12 +34,16 @@
 })();
 </script>
 <div id="addSheet" class="sheet"><div class="sheet-inner"><div class="handle"></div><h3>Agregar módulo</h3></div></div>
-<script src="./leaflet.js"></script>
-<script src="./remote_landing.js"></script>
-<script src="./native-tools-adapter.js"></script>
 <script>
 (async function(){
   const params=new URLSearchParams(location.search),isLocal=window.BoatStationRuntime?.isServer()??(params.get('mode')==='station'||!!window.CoreBridge||!!window.BoatStationCore||!!window.NativeBridge);if(isLocal||window.BoatStationRuntime?.isNative())document.title='Boat Station';const menu=document.getElementById('menuSheet');
+  if(params.get('diagnostic')==='1'&&window.BoatStationRuntime?.isNative()){
+    try{await import('./diagnostic-ui.js');window.dispatchEvent(new CustomEvent('boatstation-ui-ready'));}
+    catch(err){console.error('Boat Station diagnostic UI failed to start',err);window.dispatchEvent(new CustomEvent('boatstation-ui-error',{detail:{message:String(err?.message||err)}}))}
+    return;
+  }
+  const loadScript=src=>new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=reject;document.head.appendChild(script)});
+  await loadScript('./leaflet.js');await loadScript('./remote_landing.js');await loadScript('./native-tools-adapter.js');
   const brandVersion=document.getElementById('brandVersion');const showBrandVersion=value=>{const version=String(value||'').trim();if(brandVersion&&/^\d+\.\d+\.\d+$/.test(version))brandVersion.textContent=' '+version};showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.());if(brandVersion&&!brandVersion.textContent)fetch('./APK_VERSION?v='+Date.now(),{cache:'no-store'}).then(response=>response.ok?response.text():'').then(showBrandVersion).catch(()=>{});window.addEventListener('boatstation-core-ready',()=>showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.()));
   try{await import('./app.js')}catch(err){console.error('Boat Station UI failed to start',err);window.dispatchEvent(new CustomEvent('boatstation-ui-error',{detail:{message:String(err?.message||err)}}));return}
   try{await import('./stability-runtime.js')}catch(err){console.warn('Boat Station stability runtime unavailable',err)}
