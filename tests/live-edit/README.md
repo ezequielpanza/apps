@@ -22,3 +22,6 @@ El harness se sirve solo en `127.0.0.1:4173`. Genera capturas JPG sintéticas en
 ## Candidate PR #121
 
 The runtime fixture is copied from PR head `94675abb5b842899d29ec17fb9aec89474cf5ff8`. It uses a synthetic project, synthetic scene artwork, and a synthetic character; it does not include Monkey Island project content or credentials. Tests run only against the isolated fixture and do not contact production.
+
+
+La corrida automatizada se activa al actualizar la rama aislada `codex/as-pr121-visual-proof`; no ejecuta despliegues ni consulta la URL de producción.
