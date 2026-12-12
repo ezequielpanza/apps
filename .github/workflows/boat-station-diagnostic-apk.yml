@@ -1,0 +1,71 @@
+name: Boat Station diagnostic APK
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/boat-station/core/**'
+      - 'apps/boat-station/web/index.html'
+      - 'apps/boat-station/web/diagnostic-ui.js'
+      - '.github/workflows/boat-station-diagnostic-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic-apk:
+    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build signed diagnostic APK and instrumentation
+        env:
+          BOAT_STATION_KEYSTORE_BASE64: ${{ secrets.BOAT_STATION_KEYSTORE_BASE64 }}
+          BOAT_STATION_KEYSTORE_PASSWORD: ${{ secrets.BOAT_STATION_KEYSTORE_PASSWORD }}
+          BOAT_STATION_KEY_ALIAS: boatstation
+          BOAT_STATION_KEY_PASSWORD: ${{ secrets.BOAT_STATION_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$BOAT_STATION_KEYSTORE_BASE64"
+          printf '%s' "$BOAT_STATION_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/boatstation.jks"
+          BOAT_STATION_KEYSTORE_PATH="$RUNNER_TEMP/boatstation.jks" gradle -p apps/boat-station/core :app:assembleRelease :app:assembleDebugAndroidTest --stacktrace
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          TEST_APK=apps/boat-station/core/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/boatstation.jks" --ks-key-alias boatstation --ks-pass env:BOAT_STATION_KEYSTORE_PASSWORD --key-pass env:BOAT_STATION_KEY_PASSWORD "$TEST_APK"
+          "$APKSIGNER" verify "$TEST_APK"
+      - name: Run the single diagnostic UI interaction test
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: yes
+        with:
+          api-level: 30
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -no-metrics
+          script: bash apps/boat-station/core/scripts/verify-diagnostic-ui.sh
+      - name: Preserve diagnostic instrumentation log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoatStation-diagnostic-test-log-${{ github.run_id }}
+          path: ${{ runner.temp }}/diagnostic-ui-test.log
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BoatStation-1.2.238-diagnostic-signed
+          path: apps/boat-station/core/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14

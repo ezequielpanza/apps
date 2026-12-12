@@ -9,6 +9,23 @@ const ZOOMS=[['1 min',60000],['5 min',5*60000],['10 min',10*60000],['15 min',15*
 export const CURRENT_HISTORY_SCALE_AMPS=40;
 const CURRENT_FILL_TRANSPARENCY_KEY='bs.batteries.currentFillTransparency.v1';
 const CURRENT_LINE_COLORS=['#20d7e5','#ffc857','#c5a1ff','#ff8294','#65dda5','#ff9d54','#76a9ff'];
+let nativeHistoryRequestSequence=0;
+const nativeHistoryRequests=new Map();
+if(typeof window!=='undefined')window.__bsBatteryChartHistoryResult=(requestId,raw)=>{
+  const pending=nativeHistoryRequests.get(String(requestId));if(!pending)return;
+  nativeHistoryRequests.delete(String(requestId));clearTimeout(pending.timer);
+  try{pending.resolve(JSON.parse(raw))}catch(error){pending.reject(error)}
+};
+function queryNativeBatteryChartHistory(from,to,limit){
+  const bridge=window.StorageBridge;if(typeof bridge?.queryBatteryChartHistoryAsync!=='function')return null;
+  const requestId=`chart-${Date.now()}-${++nativeHistoryRequestSequence}`;
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{nativeHistoryRequests.delete(requestId);reject(new Error('La consulta del histórico local no respondió'))},30000);
+    nativeHistoryRequests.set(requestId,{resolve,reject,timer});
+    try{if(bridge.queryBatteryChartHistoryAsync(requestId,from,to,limit)!==true)throw new Error('No se pudo iniciar la consulta del histórico local')}
+    catch(error){nativeHistoryRequests.delete(requestId);clearTimeout(timer);reject(error)}
+  });
+}
 const num=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
 const validColor=(value,fallback='')=>/^#[0-9a-f]{6}$/i.test(String(value??''))?String(value):fallback;
@@ -40,7 +57,26 @@ export function createBatteriesModule(requestRender,openManager){
   function mergeSavedBatteryConfig(local,native){if(!native||native.revision<=Number(local?._configRevision||0))return local||{};const previous=new Map((Array.isArray(local?.batteries)?local.batteries:[]).map(b=>[String(b.id),b]));return {...(local||{}),bankName:native.bankName,bankHistoryColor:native.bankHistoryColor,bankChargeCalculation:native.bankChargeCalculation||local?.bankChargeCalculation,chargeCalculationMigrationNote:native.chargeCalculationMigrationNote??local?.chargeCalculationMigrationNote,soccAnchor:native.soccAnchor??local?.soccAnchor,soccAnchorResult:native.soccAnchorResult??local?.soccAnchorResult,_configRevision:native.revision,batteries:native.batteries.map(b=>({...previous.get(String(b.id)),...b}))}}
 
   const saved=mergeSavedBatteryConfig(localSaved,nativeSaved),sourceBatteries=Array.isArray(saved.batteries)?saved.batteries:[],legacyChargeConfigs=sourceBatteries.map(b=>b?.chargeCalculation).filter(c=>c&&typeof c==='object'),legacyCurveSignatures=new Set(legacyChargeConfigs.map(c=>JSON.stringify({mode:c.mode,cells:c.cells,veFactor:c.veFactor,points:c.points||[]}))),chargeCalculationMigrated=!saved.bankChargeCalculation&&legacyChargeConfigs.length>0,chargeCalculationCleanupRequired=sourceBatteries.some(b=>b?.chargeCalculation||b?.veFactor!==undefined),chargeCalculationMigrationNote=saved.chargeCalculationMigrationNote||(chargeCalculationMigrated&&legacyCurveSignatures.size>1?'Las baterías tenían curvas o Fv distintos. Se tomó la configuración de la primera como base compartida; revisá el tipo, la curva y el Fv del banco.':''),bankChargeCalculation=normalizeBankChargeCalculation(saved.bankChargeCalculation||legacyChargeConfigs[0]),batteries=sourceBatteries.map(b=>{const next={...b};delete next.chargeCalculation;delete next.veFactor;return next}),legacyHistory=read(HISTORY_KEY,[]),state={bankName:String(saved.bankName||'Banco principal'),bankHistoryColor:validColor(saved.bankHistoryColor,'#20d7e5'),bankChargeCalculation,chargeCalculationMigrationNote,batteries,history:Array.isArray(legacyHistory)?legacyHistory:[],soccAnchor:normalizeSoccAnchor(saved.soccAnchor),soccAnchorResult:saved.soccAnchorResult&&typeof saved.soccAnchorResult==='object'?clone(saved.soccAnchorResult):null,remoteAuthoritative:false,remoteStats:null,remoteOldest:null,root:null,lastSample:0};
-  if(!isClient()&&Array.isArray(legacyHistory)&&legacyHistory.length&&window.StorageBridge?.importBatteryChartHistory&&localStorage.getItem('bs.batteries.chartHistorySQLiteImported.v1')!=='1')try{const imported=window.StorageBridge.importBatteryChartHistory(JSON.stringify(legacyHistory));if(imported>=0)localStorage.setItem('bs.batteries.chartHistorySQLiteImported.v1','1')}catch(error){console.warn('Boat Station: no se pudo preservar el histórico anterior en SQLite',error)}
+  // The old one-shot migration called a synchronous Android bridge with the
+  // entire local history before the first screen could accept input. Keep it
+  // lossless, but migrate in small batches after the UI is ready and yield
+  // between batches so Android touch events can be dispatched by WebView.
+  if(!isClient()&&Array.isArray(legacyHistory)&&legacyHistory.length&&window.StorageBridge?.importBatteryChartHistory&&localStorage.getItem('bs.batteries.chartHistorySQLiteImported.v1')!=='1'){
+    const progressKey='bs.batteries.chartHistorySQLiteImportProgress.v1';
+    let offset=Math.max(0,Math.min(legacyHistory.length,Number(localStorage.getItem(progressKey))||0));
+    const importNextBatch=()=>{
+      if(localStorage.getItem('bs.batteries.chartHistorySQLiteImported.v1')==='1')return;
+      const end=Math.min(legacyHistory.length,offset+100);
+      try{
+        const imported=window.StorageBridge.importBatteryChartHistory(JSON.stringify(legacyHistory.slice(offset,end)));
+        if(imported<0)throw new Error('SQLite rechazó el bloque de histórico');
+        offset=end;localStorage.setItem(progressKey,String(offset));
+        if(offset>=legacyHistory.length){localStorage.setItem('bs.batteries.chartHistorySQLiteImported.v1','1');localStorage.removeItem(progressKey);return}
+      }catch(error){console.warn('Boat Station: se reintentará preservar el histórico anterior en SQLite',error);setTimeout(importNextBatch,5000);return}
+      setTimeout(importNextBatch,16);
+    };
+    window.addEventListener('boatstation-ui-ready',()=>setTimeout(importNextBatch,1000),{once:true});
+  }
 
   let currentFillTransparency=Math.max(0,Math.min(100,num(read(CURRENT_FILL_TRANSPARENCY_KEY,50))??50));
   let solarState=String(window.BoatStationSolarStatus?.state||'unknown');
@@ -358,7 +394,12 @@ export function createBatteriesModule(requestRender,openManager){
     if(!root?.querySelector?.('[data-battery-history-chart]'))return;
     const range=visibleHistoryRange(),key=`${range.from}:${range.to}:${range.intervalMs}`;if(key===historyFetchKey&&Date.now()-historyFetchAt<5000)return;historyFetchKey=key;historyFetchAt=Date.now();
     if(state.remoteAuthoritative){window.BoatStationHistoryTransport?.readRange?.(range.from,range.to,5000).then(result=>{if(!result||key!==historyFetchKey)return;state.remoteOldest=Number(result.firstTime)||state.remoteOldest;mergeHistoryRows(result.rows);queueDraw(root)}).catch(()=>{});return}
-    try{const status=JSON.parse(window.StorageBridge?.getBatteryChartHistoryStatus?.()||'{}');state.localOldest=Number(status.firstTime)||state.localOldest;const raw=window.StorageBridge?.queryBatteryChartHistory?.(range.from,range.to,5000);if(raw){const rows=JSON.parse(raw);if(Array.isArray(rows)&&rows.length){mergeHistoryRows(rows);queueDraw(root)}}}catch(error){console.warn('Boat Station: no se pudo releer el histórico SQLite local',error)}
+    try{
+      const status=JSON.parse(window.StorageBridge?.getBatteryChartHistoryStatus?.()||'{}');state.localOldest=Number(status.firstTime)||state.localOldest;
+      const pending=queryNativeBatteryChartHistory(range.from,range.to,5000);
+      if(pending){pending.then(rows=>{if(key!==historyFetchKey||!Array.isArray(rows))return;if(rows.length){mergeHistoryRows(rows);queueDraw(root)}}).catch(error=>console.warn('Boat Station: no se pudo releer el histórico SQLite local',error));return}
+      const raw=window.StorageBridge?.queryBatteryChartHistory?.(range.from,range.to,5000);if(raw){const rows=JSON.parse(raw);if(Array.isArray(rows)&&rows.length){mergeHistoryRows(rows);queueDraw(root)}}
+    }catch(error){console.warn('Boat Station: no se pudo releer el histórico SQLite local',error)}
   }
   function changeHistoryZoom(next,anchorTime=null,anchorFraction=.5){
     next=Math.max(0,Math.min(ZOOMS.length-1,Number(next)||0));if(next===zoom)return;
