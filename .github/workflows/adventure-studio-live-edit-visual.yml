@@ -1,0 +1,38 @@
+name: Adventure Studio Live Edit visual
+
+on:
+  pull_request:
+    paths:
+      - "apps/adventure-studio/**"
+      - "tests/live-edit/**"
+      - ".github/workflows/adventure-studio-live-edit-visual.yml"
+  push:
+    branches:
+      - codex/as-pr121-visual-proof
+    paths:
+      - "apps/adventure-studio/**"
+      - "tests/live-edit/**"
+      - ".github/workflows/adventure-studio-live-edit-visual.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.57.0-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Playwright API (Chromium is in the runner image)
+        run: npm install --no-save --prefix tests/live-edit playwright@1.57.0
+      - name: Verify Live Edit at desktop and mobile sizes
+        run: node tests/live-edit/verify.mjs
+      - name: Save synthetic screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adventure-studio-live-edit-screenshots
+          path: tests/live-edit/screenshots/*.jpg
+          if-no-files-found: warn
