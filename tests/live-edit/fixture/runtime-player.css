@@ -844,13 +844,18 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 }
 
 /* Submenús compactos de Personaje: liberan el manejador en el viewport. */
-.runtime-character-submenu-list{display:grid;grid-template-columns:1fr;gap:8px;width:100%}
+.runtime-character-submenu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
 .runtime-character-panel .runtime-character-submenu-button{display:flex;align-items:center;justify-content:center;min-height:46px;width:100%;padding:9px 12px}
 .runtime-character-animations-window .runtime-character-animation-list{display:flex;flex-direction:column;gap:8px;width:100%}
 .runtime-character-animations-window .runtime-character-animation-button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:10px 12px;text-align:left}
 .runtime-character-animations-window .runtime-character-animation-button>span{color:inherit;font-size:inherit;font-weight:inherit}
 .runtime-character-animations-window .runtime-character-animation-button small{max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ddd1ae;font-size:12px;font-weight:400}
 .runtime-character-perspective-help{margin:0}
-.runtime-character-perspective-window .runtime-perspective-preview,.runtime-character-perspective-window .runtime-perspective-warning{margin:0;padding:12px;border:1px solid #59636a;border-radius:9px;background:rgba(8,14,17,.28);color:#d9dfdf;font-size:14px;line-height:1.45}
-.runtime-character-perspective-window .runtime-perspective-warning:empty{display:none}
+.runtime-character-perspective-window{width:min(390px,calc(100vw - 20px));padding:12px}
+.runtime-character-perspective-window>header{margin-bottom:6px}
+.runtime-character-perspective-window .runtime-tool-window-body{gap:0}
+.runtime-character-perspective-help{margin:0;color:#c6ced1;font-size:13px;line-height:1.35}
+.runtime-hotspot-inventory-target[hidden]{display:none!important}
 @media(max-width:600px){.runtime-character-animations-window .runtime-character-animation-button{min-height:50px}.runtime-character-animations-window .runtime-character-animation-button small{max-width:42%}}
+
+.runtime-hotspot-inventory-target{display:flex;flex-direction:column;gap:4px;font-size:12px}.runtime-hotspot-inventory-target select{width:100%;font:inherit;color:#f7edcf;background:#1d222b;border:1px solid #5b626e;border-radius:6px;padding:8px}
