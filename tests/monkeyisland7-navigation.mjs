@@ -28,14 +28,16 @@ async function assertStatus(page, text) {
   try {
     await page.waitForFunction(value => document.querySelector('#runtimeStatus')?.textContent.includes(value), text, { timeout: 15000 });
   } catch (error) {
-    const state = await page.evaluate(() => ({ status: document.querySelector('#runtimeStatus')?.textContent, actor: { left: document.querySelector('#runtimeActor')?.style.left, top: document.querySelector('#runtimeActor')?.style.top, className: document.querySelector('#runtimeActor')?.className }, world: document.querySelector('#runtimeWorldLayer')?.getBoundingClientRect().toJSON() }));
+    const state = await page.evaluate(() => ({ status: document.querySelector('#runtimeStatus')?.textContent, actor: { left: document.querySelector('#runtimeActor')?.style.left, top: document.querySelector('#runtimeActor')?.style.top, className: document.querySelector('#runtimeActor')?.className }, world: document.querySelector('#runtimeWorldLayer')?.getBoundingClientRect().toJSON(), lastClick: window.__mi7LastClick }));
     throw new Error(`No apareció «${text}»; estado actual: ${JSON.stringify(state)}; ${error.message}`);
   }
 }
 async function clickWorld(page, x, y) {
   const rect = await page.locator('#runtimeWorldLayer').boundingBox();
   assert.ok(rect, 'runtime world is visible');
-  await page.mouse.click(rect.x + x / 1920 * rect.width, rect.y + y / 1080 * rect.height);
+  const point = { x: rect.x + x / 1920 * rect.width, y: rect.y + y / 1080 * rect.height, worldX: x, worldY: y };
+  await page.evaluate(p => { const el = document.elementFromPoint(p.x, p.y); window.__mi7LastClick = { ...p, viewport: { width: innerWidth, height: innerHeight }, hit: el ? { tag: el.tagName, id: el.id, className: el.getAttribute('class'), zone: el.getAttribute('data-action-zone-id') } : null }; }, point);
+  await page.mouse.click(point.x, point.y);
 }
 async function ensureWorldPointVisible(page, x, y) {
   const viewport = page.viewportSize();
