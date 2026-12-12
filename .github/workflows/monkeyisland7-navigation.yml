@@ -32,6 +32,4 @@ jobs:
       - name: Install Playwright API
         run: npm install --no-save --prefix tests/live-edit playwright@1.57.0
       - name: Verify public Jugar flow on desktop and mobile
-        env:
-          CHROME_BIN: /usr/bin/chromium
         run: node tests/monkeyisland7-navigation.mjs
