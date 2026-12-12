@@ -100,7 +100,7 @@ public class MainActivityCore extends MainActivityV100 {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         coreWebView = findWebView(getWindow().getDecorView());
         if (coreWebView == null) return;
-        coreWebView.stopLoading();
+        if(!BuildConfig.DIAGNOSTIC_MODE)coreWebView.stopLoading();
         if(!BuildConfig.DIAGNOSTIC_MODE)initTts();
         coreWebView.addJavascriptInterface(new CoreBridge(), "CoreBridge");
         coreWebView.addJavascriptInterface(new NativeToolsBridge(), "NativeToolsBridge");
