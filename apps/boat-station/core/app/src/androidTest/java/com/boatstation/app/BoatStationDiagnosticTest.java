@@ -37,6 +37,7 @@ public final class BoatStationDiagnosticTest {
     private static final String APP_URL="https://appassets.androidplatform.net/assets/index.html";
     private final AtomicReference<DiagnosticSnapshot> snapshot=new AtomicReference<>(new DiagnosticSnapshot("(navigation not observed)","(document not evaluated)","(no console messages)",0));
     private final AtomicReference<String> lastInputState=new AtomicReference<>("(no Android input attempted)");
+    private final AtomicReference<String> lastEvaluation=new AtomicReference<>("(no WebView evaluation yet)");
     private volatile String lastStep="test setup";
 
     @Test public void visibleDiagnosticUiRespondsToMenuResizeAndCollapseTouches() throws Exception {
@@ -63,6 +64,10 @@ public final class BoatStationDiagnosticTest {
             assertNotNull("Boat Station WebView was not created; "+diagnostics(),webView);
             configureConsoleCapture(ui,webView);
             prepareScreen(ui,targetActivity,context);
+            lastStep="verify resumed, unlocked and focused app window before readiness baseline";
+            InputState beforeBaseline=awaitSafeInputState(ui,targetActivity,context,webView,activityResumed);
+            if(!beforeBaseline.safe)throw new AssertionError(failure("refusing readiness baseline before the Boat Station window is safely focused; "+beforeBaseline.describe("coordinates not yet applicable")));
+            lastInputState.set(beforeBaseline.describe("safe pre-baseline window check"));
 
             lastStep="wait for diagnostic document availability";
             JSONObject ready=awaitReady(ui,webView);
@@ -76,9 +81,10 @@ public final class BoatStationDiagnosticTest {
             logPass("ready: HTTPS, nueve tarjetas, runtime=false, módulos=0");
 
             lastStep="scroll visible cards using Android swipe";
-            double initialScroll=number(ui,webView,"window.scrollY");
+            double initialScroll=ready.optDouble("scrollY",Double.NaN);
+            assertTrue(failure("readiness baseline did not contain a finite scrollY value"),Double.isFinite(initialScroll));
             injectSwipe(instrumentation,ui,targetActivity,context,webView,activityResumed,.78f,.28f);
-            double scrolled=number(ui,webView,"window.scrollY");
+            double scrolled=awaitScrollChanged(ui,webView,initialScroll,3_000);
             assertTrue(failure("Android swipe did not scroll visible cards (before="+initialScroll+", after="+scrolled+")"),scrolled>initialScroll);
             logPass("scroll: window.scrollY "+initialScroll+" -> "+scrolled);
             injectSwipe(instrumentation,ui,targetActivity,context,webView,activityResumed,.25f,.80f);
@@ -152,20 +158,51 @@ public final class BoatStationDiagnosticTest {
     private JSONObject awaitReady(Handler ui,WebView webView)throws Exception{
         final long deadline=SystemClock.elapsedRealtime()+READY_TIMEOUT_MS;String state="(no successful document evaluation yet)";
         while(true){long remaining=deadline-SystemClock.elapsedRealtime();if(remaining<=0)break;
-            try{
-                state=evaluate(ui,webView,"JSON.stringify({readyState:document.readyState,url:location.href,diagnostic:window.__bsDiagnosticMode===true,runtime:window.__bsModuleRuntimeStarted===true,cards:document.querySelectorAll('#cards>.card').length,placeholder:document.querySelector('#cards .placeholder')?.textContent||'',modules:performance.getEntriesByType('resource').filter(x=>x.name.includes('/modules/')).length})",Math.min(2_000,remaining));
-                if(state!=null){JSONObject current=new JSONObject(state);String url=current.optString("url",snapshot.get().url);if(!url.isEmpty()&&!("about:blank".equals(url))&&!url.startsWith(APP_URL))throw new AssertionError(failure("unexpected WebView document origin: "+url));if(!"about:blank".equals(url)&&current.optString("readyState").equals("complete")&&current.optBoolean("diagnostic")&&current.optInt("cards")==9)return current;}
-            }catch(TimeoutException transientAvailability){lastStep="wait for diagnostic document: callback unavailable";}catch(Exception definitive){throw new AssertionError(failure("definitive diagnostic document evaluation error"),definitive);}
+            state=evaluate(ui,webView,"JSON.stringify({readyState:document.readyState,url:location.href,diagnostic:window.__bsDiagnosticMode===true,runtime:window.__bsModuleRuntimeStarted===true,cards:document.querySelectorAll('#cards>.card').length,placeholder:document.querySelector('#cards .placeholder')?.textContent||'',modules:performance.getEntriesByType('resource').filter(x=>x.name.includes('/modules/')).length,scrollY:window.scrollY})",Math.min(2_000,remaining));
+            if(state!=null){JSONObject current=new JSONObject(state);String url=current.optString("url",snapshot.get().url);if(!url.isEmpty()&&!("about:blank".equals(url))&&!url.startsWith(APP_URL))throw new AssertionError(failure("unexpected WebView document origin: "+url));if(!"about:blank".equals(url)&&current.optString("readyState").equals("complete")&&current.optBoolean("diagnostic")&&current.optInt("cards")==9)return current;}
             remaining=deadline-SystemClock.elapsedRealtime();if(remaining<=0)break;Thread.sleep(Math.min(200,remaining));
         }
         throw new AssertionError(failure("diagnostic document did not become ready before monotonic deadline; last state="+state));
     }
 
     private String evaluate(Handler ui,WebView webView,String js,long timeoutMs)throws Exception{
-        AtomicReference<String> raw=new AtomicReference<>();CountDownLatch latch=new CountDownLatch(1);
-        if(!ui.post(()->webView.evaluateJavascript(js,value->{raw.set(value);updateUrl(String.valueOf(webView.getUrl()));if(value!=null){try{Object decoded=new JSONTokener(value).nextValue();if(decoded instanceof String){String text=(String)decoded;try{JSONObject doc=new JSONObject(text);if(doc.has("readyState")||doc.has("url"))updateDocument(text);}catch(Exception ignored){}}}catch(Exception ignored){}}latch.countDown();})))throw new IllegalStateException("Could not queue WebView evaluation on main thread; "+diagnostics());
-        if(!latch.await(timeoutMs,TimeUnit.MILLISECONDS))throw new TimeoutException("evaluateJavascript callback absent after "+timeoutMs+" ms; "+diagnostics());
+        AtomicReference<String> raw=new AtomicReference<>();AtomicReference<Throwable> dispatchError=new AtomicReference<>();
+        CountDownLatch uiEntered=new CountDownLatch(1),callbackArrived=new CountDownLatch(1);AtomicBoolean entered=new AtomicBoolean(false),callback=new AtomicBoolean(false);
+        lastEvaluation.set("queued: uiEntered=false, webViewCallback=false");
+        boolean queued=ui.post(()->{
+            entered.set(true);lastEvaluation.set("uiEntered=true, webViewCallback=false");uiEntered.countDown();
+            try{
+                webView.evaluateJavascript(js,value->{
+                    raw.set(value);callback.set(true);lastEvaluation.set("uiEntered=true, webViewCallback=true");
+                    callbackArrived.countDown();
+                    try{updateUrl(String.valueOf(webView.getUrl()));if(value!=null){Object decoded=new JSONTokener(value).nextValue();if(decoded instanceof String){String text=(String)decoded;JSONObject doc=new JSONObject(text);if(doc.has("readyState")||doc.has("url"))updateDocument(text);}}}
+                    catch(Exception diagnosticOnly){lastEvaluation.set("uiEntered=true, webViewCallback=true, diagnosticSnapshotError="+diagnosticOnly);}
+                });
+            }catch(Throwable error){dispatchError.set(error);lastEvaluation.set("uiEntered=true, evaluateJavascript threw "+error);callbackArrived.countDown();}
+        });
+        if(!queued)throw new IllegalStateException("Could not queue WebView evaluation; "+evaluationDiagnostics());
+        long deadline=SystemClock.elapsedRealtime()+timeoutMs;
+        if(!uiEntered.await(Math.max(1,deadline-SystemClock.elapsedRealtime()),TimeUnit.MILLISECONDS)){
+            lastEvaluation.set("BLOCK: uiEntered=false, webViewCallback=false after "+timeoutMs+" ms");
+            throw new TimeoutException("Main thread did not enter WebView evaluation within "+timeoutMs+" ms; "+evaluationDiagnostics());
+        }
+        long remaining=deadline-SystemClock.elapsedRealtime();
+        if(remaining<=0||!callbackArrived.await(Math.max(1,remaining),TimeUnit.MILLISECONDS)){
+            lastEvaluation.set("FIRST BLOCK: uiEntered="+entered.get()+", webViewCallback=false after "+timeoutMs+" ms");
+            throw new TimeoutException("UI thread entered evaluateJavascript but its WebView callback did not arrive within "+timeoutMs+" ms; "+evaluationDiagnostics());
+        }
+        Throwable error=dispatchError.get();if(error!=null)throw new IllegalStateException("evaluateJavascript threw on UI thread; "+evaluationDiagnostics(),error);
         String value=raw.get();if(value==null)return null;Object decoded=new JSONTokener(value).nextValue();if(decoded==null||decoded==JSONObject.NULL)return null;return decoded instanceof String?(String)decoded:String.valueOf(decoded);
+    }
+
+    private double awaitScrollChanged(Handler ui,WebView webView,double initial,long timeoutMs)throws Exception{
+        long deadline=SystemClock.elapsedRealtime()+timeoutMs;double latest=initial;
+        while(true){long remaining=deadline-SystemClock.elapsedRealtime();if(remaining<=0)break;
+            String state=evaluate(ui,webView,"JSON.stringify({scrollY:window.scrollY,readyState:document.readyState,url:location.href})",Math.min(1_000,remaining));
+            if(state!=null){JSONObject sample=new JSONObject(state);latest=sample.optDouble("scrollY",initial);if(latest>initial)return latest;}
+            remaining=deadline-SystemClock.elapsedRealtime();if(remaining<=0)break;Thread.sleep(Math.min(100,remaining));
+        }
+        throw new AssertionError(failure("physical Android swipe did not change scrollY within "+timeoutMs+" ms (before="+initial+", last="+latest+")"));
     }
 
     private void configureConsoleCapture(Handler ui,WebView webView)throws Exception{
@@ -201,8 +238,9 @@ public final class BoatStationDiagnosticTest {
     private synchronized void updateDocument(String document){DiagnosticSnapshot old=snapshot.get();snapshot.set(new DiagnosticSnapshot(old.url,document,old.console,old.progress));}
     private synchronized void updateProgress(int progress){DiagnosticSnapshot old=snapshot.get();snapshot.set(new DiagnosticSnapshot(old.url,old.document,old.console,progress));}
     private void logPass(String message){System.out.println("BOAT_STATION_DIAGNOSTIC PASS "+message);}
+    private String evaluationDiagnostics(){return "evaluation="+lastEvaluation.get()+", "+diagnostics();}
     private String diagnostics(){DiagnosticSnapshot d=snapshot.get();return "step="+lastStep+", URL="+d.url+", document="+d.document+", console="+d.console+", input="+lastInputState.get();}
-    private String failure(String message){return message+"; "+diagnostics();}
+    private String failure(String message){return message+"; "+evaluationDiagnostics();}
     private static WebView findWebView(View view){if(view instanceof WebView)return(WebView)view;if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++){WebView found=findWebView(group.getChildAt(i));if(found!=null)return found;}}return null;}
 
     private static final class InputState{
