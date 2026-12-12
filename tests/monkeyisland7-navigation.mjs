@@ -245,7 +245,7 @@ async function invalidExportKeepsLocalDraft(){
   const staleKey='adventureStudioLiveActionZonesV1:game-2f777638-936f-4a50-94c3-38369f415d19:room-bb8fb2a8-c231-4022-87c6-d6b6ac099881';
   assert.notEqual(await page.evaluate(key=>localStorage.getItem(key),staleKey),null,'un export incompleto no autoriza borrar la copia local');
   await page.getByRole('button',{name:'Jugar'}).click();
-  await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('No se pudo confirmar el proyecto de Cloudflare'));
+  await page.waitForFunction(()=>document.querySelector('#room-status')?.textContent.includes('No se pudo confirmar el proyecto de Cloudflare'));
   await context.close();
 }
 
