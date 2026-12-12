@@ -776,3 +776,16 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-overlay .runtime-character-tool-content{display:flex;flex-direction:column;gap:12px;width:100%;min-width:0;padding:0;border:0;border-radius:0;background:transparent;color:inherit}
 .runtime-overlay .runtime-character-tool-content[hidden]{display:none!important}
 .runtime-character-inline-form{width:100%}
+
+/* Place each root tool explicitly so no intrinsic button width can push the last item into a new row. */
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions {
+  grid-template-areas:
+    "scene floor hotspots"
+    "inventory character dialogues";
+}
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-scene-editor { grid-area: scene; }
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-floor-editor { grid-area: floor; }
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-hotspot-editor { grid-area: hotspots; }
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-inventory-editor { grid-area: inventory; }
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-character-editor { grid-area: character; min-width: 0; }
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-dialogues-root-button { grid-area: dialogues; }
