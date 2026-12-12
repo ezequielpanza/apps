@@ -762,3 +762,83 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 .runtime-overlay .runtime-character-scale-corner--ne { right: -11px; top: -11px; cursor: nesw-resize; }
 .runtime-overlay .runtime-character-scale-corner--sw { left: -11px; bottom: -11px; cursor: nesw-resize; }
 .runtime-overlay .runtime-character-scale-corner--se { right: -11px; bottom: -11px; cursor: nwse-resize; }
+
+/* Live Edit Personaje: lista de recursos y GIFs con la misma superficie que Escena. */
+.runtime-character-editor{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.runtime-character-panel .runtime-character-animation-list{display:flex;flex-direction:column;gap:8px;width:100%}
+.runtime-character-panel .runtime-character-animation-button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:9px 12px;text-align:left}
+.runtime-character-panel .runtime-character-animation-button small{max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ddd1ae;font-size:12px;font-weight:400}
+.runtime-character-panel .runtime-scene-status{margin-top:0}
+.runtime-character-select-row{grid-template-columns:minmax(0,1fr) auto}
+.runtime-character-panel .as-window-header{margin:0 0 2px}
+@media(max-width:600px){.runtime-character-panel .runtime-character-animation-button{min-height:46px}.runtime-character-panel .runtime-character-animation-button small{max-width:42%}}
+.runtime-character-panel .runtime-character-animation-button>span{color:inherit;font-size:inherit;font-weight:inherit}
+.runtime-overlay .runtime-character-tool-content{display:flex;flex-direction:column;gap:12px;width:100%;min-width:0;padding:0;border:0;border-radius:0;background:transparent;color:inherit}
+.runtime-overlay .runtime-character-tool-content[hidden]{display:none!important}
+.runtime-character-inline-form{width:100%}
+
+/* Place each root tool explicitly so no intrinsic button width can push the last item into a new row. */
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions {
+  grid-template-areas:
+    "scene floor hotspots"
+    "inventory character dialogues";
+}
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-scene-editor { grid-area: scene; }
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-floor-editor { grid-area: floor; }
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-hotspot-editor { grid-area: hotspots; }
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-inventory-editor { grid-area: inventory; }
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-character-editor { grid-area: character; min-width: 0; }
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-dialogues-root-button { grid-area: dialogues; }
+
+/* Explicit line placement wins over legacy button sizing rules. */
+.runtime-overlay.live-active #runtimeScenesButton { grid-column: 1 !important; grid-row: 1 !important; }
+.runtime-overlay.live-active #runtimeAreasToggle { grid-column: 2 !important; grid-row: 1 !important; }
+.runtime-overlay.live-active #runtimeActionZonesToggle { grid-column: 3 !important; grid-row: 1 !important; }
+.runtime-overlay.live-active #runtimeInventarioButton { grid-column: 1 !important; grid-row: 2 !important; }
+.runtime-overlay.live-active #runtimePersonajeButton { grid-column: 2 !important; grid-row: 2 !important; }
+.runtime-overlay.live-active #runtimeDialoguesButton {
+  grid-column: 3 !important;
+  grid-row: 2 !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-height: 56px !important;
+}
+
+/* Lock the window header and tool grid to the root's single interior column. */
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-toolbar-header {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  justify-self: stretch !important;
+  min-width: 0 !important;
+  width: 100% !important;
+}
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+  justify-self: stretch !important;
+  margin: 0 !important;
+  width: 100% !important;
+}
+
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-character-editor {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  width: 100%;
+}
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-character-editor > .runtime-live-control {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 4px;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-character-editor > .runtime-live-control {
+    font-size: clamp(11px, 3vw, 13px);
+  }
+}
