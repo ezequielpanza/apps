@@ -46,7 +46,7 @@ async function runViewport(viewport, mobile) {
   await page.goto(`http://127.0.0.1:${address.port}/monkeyisland7/`, { waitUntil: 'networkidle' });
   await page.getByRole('button', { name: 'Jugar' }).click();
   await page.locator('#runtimeOverlay:not([hidden])').waitFor();
-  await assertSceneBackground(page, 1920);
+  await assertSceneBackground(page, 1536);
 
   await clickWorld(page, 180, 940);
   await assertStatus(page, 'Guybrush pasó a Pasadizo inundado hacia la luz lunar.');
@@ -75,7 +75,7 @@ async function runViewport(viewport, mobile) {
 
   await clickWorld(page, 950, 450);
   await assertStatus(page, 'Guybrush pasó a Calabozo de la prisión pirata.');
-  await assertSceneBackground(page, 1920);
+  await assertSceneBackground(page, 1536);
   await clickWorld(page, 180, 940);
   await assertStatus(page, 'Guybrush pasó a Pasadizo inundado hacia la luz lunar.');
   assert.deepEqual(errors, [], `sin errores de navegador (${mobile ? 'móvil' : 'escritorio'})`);
