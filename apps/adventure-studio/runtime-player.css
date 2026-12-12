@@ -862,7 +862,7 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 
 .runtime-character-perspective-points{display:block;margin-top:2px;color:#c6ced1;font-size:10px;line-height:1.2}
 .runtime-character-perspective-reset{font-size:30px;line-height:1}
-.runtime-overlay.live-active .runtime-character-perspective-window{box-sizing:border-box;width:min(390px,calc(100vw - 20px));padding:8px;gap:6px}
+.runtime-overlay.live-active .runtime-character-perspective-window{box-sizing:border-box;width:min(390px,calc(100vw - 20px));padding:7px;gap:6px}
 .runtime-overlay.live-active .runtime-character-perspective-window .runtime-tool-window-body{gap:0}
 .runtime-overlay.live-active .runtime-character-perspective-window .runtime-character-perspective-help{font-size:12px;line-height:1.2}
 .runtime-overlay.live-active .runtime-character-perspective-window .runtime-character-perspective-points{display:block;margin-top:2px;font-size:10px;line-height:1.2}
