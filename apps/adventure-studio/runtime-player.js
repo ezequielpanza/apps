@@ -163,12 +163,12 @@ const scaleCorners={};for(const corner of ['nw','ne','sw','se']){const handle=do
   const characterPerspectiveWindow=makeLiveToolWindow('runtimeCharacterPerspectiveWindow','Perspectiva');characterPerspectiveWindow.win.classList.add('runtime-character-perspective-window');
   const characterPerspectiveCloseButton=characterPerspectiveWindow.makeButton('×','Cancelar Perspectiva');
   const characterPerspectiveSaveButton=characterPerspectiveWindow.makeButton('✓','Guardar Perspectiva','as-icon-button--confirm');
-  characterPerspectiveWindow.controls.append(characterPerspectiveCloseButton,characterPerspectiveSaveButton);
+  const characterPerspectiveResetButton=document.createElement('button');characterPerspectiveResetButton.type='button';characterPerspectiveResetButton.id='runtimePerspectiveResetButton';characterPerspectiveResetButton.className='as-icon-button runtime-character-perspective-reset';characterPerspectiveResetButton.textContent='↺';characterPerspectiveResetButton.title='Restablecer perspectiva';characterPerspectiveResetButton.setAttribute('aria-label','Restablecer perspectiva');
+  characterPerspectiveWindow.controls.append(characterPerspectiveResetButton,characterPerspectiveCloseButton,characterPerspectiveSaveButton);
   const characterPerspectiveControls=document.createElement('div');characterPerspectiveControls.className='runtime-character-perspective-controls';
   const characterPerspectiveHelp=document.createElement('p');characterPerspectiveHelp.className='runtime-character-perspective-help';characterPerspectiveHelp.textContent='Redimensioná al personaje en dos posiciones. Se conservan los dos puntos más recientes.';
-  const characterPerspectiveResetButton=document.createElement('button');characterPerspectiveResetButton.type='button';characterPerspectiveResetButton.id='runtimePerspectiveResetButton';characterPerspectiveResetButton.className='menu-button runtime-live-control runtime-character-perspective-reset';characterPerspectiveResetButton.textContent='Restablecer';characterPerspectiveResetButton.setAttribute('aria-label','Restablecer perspectiva');
   const characterPerspectivePointsStatus=document.createElement('small');characterPerspectivePointsStatus.id='runtimePerspectivePointsStatus';characterPerspectivePointsStatus.className='runtime-character-perspective-points';
-  characterPerspectiveControls.append(characterPerspectiveHelp,characterPerspectiveResetButton);
+  characterPerspectiveControls.append(characterPerspectiveHelp);
   characterPerspectiveWindow.body.append(characterPerspectiveControls,characterPerspectivePointsStatus);
   let activeCharacterSubmenu=null,characterAnimationSubmenuSnapshot=null,characterPerspectiveSubmenuSnapshot=null,characterSubmenuReturnFocus=null;
   function openCharacterSubmenu(kind,opener){
