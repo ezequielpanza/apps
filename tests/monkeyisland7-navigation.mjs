@@ -170,8 +170,8 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   if (legacy) await assertLegacyCleanup(page);
   await page.getByRole('button', { name: 'Jugar' }).click();
   await page.locator('#runtimeOverlay:not([hidden])').waitFor();
-  const editControl = await page.locator('#runtimeLiveModeToggle').getAttribute('disabled');
-  assert.notEqual(editControl, null, 'Live Edit queda desactivado mientras el guardado remoto no está listo');
+  await page.locator('.runtime-live-unavailable').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), true, 'Live Edit queda desactivado mientras el guardado remoto no está listo');
   await page.locator('#runtimeMenuButton').click();
   assert.equal(await page.locator('.runtime-live-unavailable').innerText(), 'Live Edit está desactivado hasta que el guardado remoto esté disponible.');
   assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), true);
