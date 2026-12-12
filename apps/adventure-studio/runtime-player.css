@@ -803,3 +803,19 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   width: 100% !important;
   min-height: 56px !important;
 }
+
+/* Lock the window header and tool grid to the root's single interior column. */
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-toolbar-header {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  justify-self: stretch !important;
+  min-width: 0 !important;
+  width: 100% !important;
+}
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+  justify-self: stretch !important;
+  margin: 0 !important;
+  width: 100% !important;
+}
