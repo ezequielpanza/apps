@@ -25,7 +25,12 @@ const address = server.address();
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 
 async function assertStatus(page, text) {
-  await page.waitForFunction(value => document.querySelector('#runtimeStatus')?.textContent.includes(value), text, { timeout: 15000 });
+  try {
+    await page.waitForFunction(value => document.querySelector('#runtimeStatus')?.textContent.includes(value), text, { timeout: 15000 });
+  } catch (error) {
+    const state = await page.evaluate(() => ({ status: document.querySelector('#runtimeStatus')?.textContent, actor: { left: document.querySelector('#runtimeActor')?.style.left, top: document.querySelector('#runtimeActor')?.style.top, className: document.querySelector('#runtimeActor')?.className }, world: document.querySelector('#runtimeWorldLayer')?.getBoundingClientRect().toJSON() }));
+    throw new Error(`No apareció «${text}»; estado actual: ${JSON.stringify(state)}; ${error.message}`);
+  }
 }
 async function clickWorld(page, x, y) {
   const rect = await page.locator('#runtimeWorldLayer').boundingBox();
