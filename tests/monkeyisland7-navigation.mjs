@@ -37,6 +37,26 @@ async function clickWorld(page, x, y) {
   assert.ok(rect, 'runtime world is visible');
   await page.mouse.click(rect.x + x / 1920 * rect.width, rect.y + y / 1080 * rect.height);
 }
+async function ensureWorldPointVisible(page, x, y) {
+  const viewport = page.viewportSize();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const rect = await page.locator('#runtimeWorldLayer').boundingBox();
+    assert.ok(rect, 'runtime world is visible');
+    const px = rect.x + x / 1920 * rect.width, py = rect.y + y / 1080 * rect.height;
+    if (px >= 4 && px < viewport.width - 4 && py >= 4 && py < viewport.height - 4) return;
+    const wrap = await page.locator('.runtime-stage-wrap').boundingBox();
+    const yDrag = Math.max(10, Math.min(viewport.height - 10, (wrap?.y || 0) + (wrap?.height || viewport.height) / 2));
+    const startX = Math.max(10, Math.min(viewport.width - 10, px >= viewport.width ? viewport.width - 10 : 10));
+    const endX = px >= viewport.width ? Math.max(8, startX - 180) : Math.min(viewport.width - 8, startX + 180);
+    await page.mouse.move(startX, yDrag);
+    await page.mouse.down();
+    await page.mouse.move(endX, yDrag, { steps: 6 });
+    await page.mouse.up();
+  }
+  const rect = await page.locator('#runtimeWorldLayer').boundingBox();
+  const px = rect.x + x / 1920 * rect.width, py = rect.y + y / 1080 * rect.height;
+  assert.ok(px >= 4 && px < viewport.width - 4 && py >= 4 && py < viewport.height - 4, `umbral visible en viewport: ${JSON.stringify({ px, py, viewport })}`);
+}
 async function startNavigationTrace(page) {
   await page.evaluate(() => {
     const actor = document.querySelector('#runtimeActor');
@@ -70,8 +90,9 @@ async function runViewport(viewport, mobile) {
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await assertSceneBackground(page, 1672);
 
+  await ensureWorldPointVisible(page, 1780, 735);
   await startNavigationTrace(page);
-  await clickWorld(page, 1840, 735);
+  await clickWorld(page, 1780, 735);
   await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
   const walkTrace = await page.evaluate(() => window.__mi7NavigationTrace);
   assert.ok(walkTrace.statuses.some(status => status.includes('Caminando hacia Reja derecha hacia el Muelle')), `la salida pasa por caminata: ${JSON.stringify(walkTrace)}`);
