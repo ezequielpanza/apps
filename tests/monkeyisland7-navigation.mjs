@@ -37,6 +37,19 @@ async function clickWorld(page, x, y) {
   assert.ok(rect, 'runtime world is visible');
   await page.mouse.click(rect.x + x / 1920 * rect.width, rect.y + y / 1080 * rect.height);
 }
+async function startNavigationTrace(page) {
+  await page.evaluate(() => {
+    const actor = document.querySelector('#runtimeActor');
+    const status = document.querySelector('#runtimeStatus');
+    window.__mi7NavigationTrace = { maxLeft: parseFloat(actor.style.left), statuses: [] };
+    new MutationObserver(() => {
+      const left = parseFloat(actor.style.left);
+      if (Number.isFinite(left)) window.__mi7NavigationTrace.maxLeft = Math.max(window.__mi7NavigationTrace.maxLeft, left);
+    }).observe(actor, { attributes: true, attributeFilter: ['style'] });
+    new MutationObserver(() => window.__mi7NavigationTrace.statuses.push(status.textContent || ''))
+      .observe(status, { subtree: true, childList: true, characterData: true });
+  });
+}
 async function assertSceneBackground(page, width) {
   await page.waitForFunction(expected => {
     const image = document.querySelector('#runtimeBackground');
@@ -57,10 +70,12 @@ async function runViewport(viewport, mobile) {
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await assertSceneBackground(page, 1672);
 
-  const passageActorStart = await page.locator('#runtimeActor').evaluate(el => parseFloat(el.style.left));
+  await startNavigationTrace(page);
   await clickWorld(page, 1840, 735);
-  await page.waitForFunction(start => parseFloat(document.querySelector('#runtimeActor')?.style.left) > start + 20, passageActorStart, { timeout: 5000 });
   await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
+  const walkTrace = await page.evaluate(() => window.__mi7NavigationTrace);
+  assert.ok(walkTrace.statuses.some(status => status.includes('Caminando hacia Reja derecha hacia el Muelle')), `la salida pasa por caminata: ${JSON.stringify(walkTrace)}`);
+  assert.ok(walkTrace.maxLeft > 85, `Guybrush llega al umbral derecho antes de cambiar: ${JSON.stringify(walkTrace)}`);
   await assertSceneBackground(page, 1672);
 
   await clickWorld(page, 100, 460);
