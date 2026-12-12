@@ -859,3 +859,6 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
 @media(max-width:600px){.runtime-character-animations-window .runtime-character-animation-button{min-height:50px}.runtime-character-animations-window .runtime-character-animation-button small{max-width:42%}}
 
 .runtime-hotspot-inventory-target{display:flex;flex-direction:column;gap:4px;font-size:12px}.runtime-hotspot-inventory-target select{width:100%;font:inherit;color:#f7edcf;background:#1d222b;border:1px solid #5b626e;border-radius:6px;padding:8px}
+
+.runtime-character-perspective-points{display:block;margin-top:4px;color:#c6ced1;font-size:11px;line-height:1.2}
+.runtime-character-perspective-reset{font-size:30px;line-height:1}
