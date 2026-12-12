@@ -819,3 +819,26 @@ body .runtime-actions .runtime-live-control:hover{background:#365254;transform:t
   margin: 0 !important;
   width: 100% !important;
 }
+
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-character-editor {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  width: 100%;
+}
+.runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-character-editor > .runtime-live-control {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 4px;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .runtime-overlay.live-active .runtime-toolbar.runtime-toolbar-window > .runtime-actions > .runtime-character-editor > .runtime-live-control {
+    font-size: clamp(11px, 3vw, 13px);
+  }
+}
