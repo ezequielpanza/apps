@@ -1,10 +1,16 @@
 name: Adventure Studio Live Edit visual
 
 on:
+  pull_request:
+    paths:
+      - "apps/adventure-studio/**"
+      - "tests/live-edit/**"
+      - ".github/workflows/adventure-studio-live-edit-visual.yml"
   push:
     branches:
       - codex/as-pr121-visual-proof
     paths:
+      - "apps/adventure-studio/**"
       - "tests/live-edit/**"
       - ".github/workflows/adventure-studio-live-edit-visual.yml"
 
