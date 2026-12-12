@@ -86,6 +86,7 @@ async function runViewport(viewport, mobile) {
   await page.locator('#runtimeOverlay:not([hidden])').waitFor();
   await assertSceneBackground(page, 1536);
 
+  await ensureWorldPointVisible(page, 180, 940);
   await clickWorld(page, 180, 940);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await assertSceneBackground(page, 1672);
@@ -99,24 +100,30 @@ async function runViewport(viewport, mobile) {
   assert.ok(walkTrace.maxLeft > 85, `Guybrush llega al umbral derecho antes de cambiar: ${JSON.stringify(walkTrace)}`);
   await assertSceneBackground(page, 1672);
 
+  await ensureWorldPointVisible(page, 100, 460);
   await clickWorld(page, 100, 460);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await page.waitForTimeout(800);
   assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo de las mareas/);
 
+  await ensureWorldPointVisible(page, 1800, 500);
   await clickWorld(page, 1800, 500);
   await assertStatus(page, 'Guybrush pasó a Aduana de la marea.');
   await assertSceneBackground(page, 1672);
+  await ensureWorldPointVisible(page, 100, 480);
   await clickWorld(page, 100, 480);
   await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
+  await ensureWorldPointVisible(page, 100, 460);
   await clickWorld(page, 100, 460);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await page.waitForTimeout(800);
   assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo de las mareas/);
 
+  await ensureWorldPointVisible(page, 950, 450);
   await clickWorld(page, 950, 450);
   await assertStatus(page, 'Guybrush pasó a Calabozo de la prisión pirata.');
   await assertSceneBackground(page, 1536);
+  await ensureWorldPointVisible(page, 180, 940);
   await clickWorld(page, 180, 940);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   assert.deepEqual(errors, [], `sin errores de navegador (${mobile ? 'móvil' : 'escritorio'})`);
