@@ -33,3 +33,8 @@ jobs:
         run: npm install --no-save --prefix tests/live-edit playwright@1.57.0
       - name: Verify public Jugar flow on desktop and mobile
         run: node tests/monkeyisland7-navigation.mjs
+      - name: Verify published Jugar flow with isolated portrait touch sessions
+        if: github.event_name == 'push'
+        env:
+          MI7_BASE_URL: https://adventure-studio.pages.dev
+        run: node tests/monkeyisland7-navigation.mjs
