@@ -1,0 +1,40 @@
+name: Monkey Island 7 navigation
+
+on:
+  pull_request:
+    paths:
+      - "apps/adventure-studio/monkeyisland7/**"
+      - "apps/adventure-studio/runtime-player.js"
+      - "apps/adventure-studio/runtime-player.css"
+      - "tests/monkeyisland7-navigation.mjs"
+      - ".github/workflows/monkeyisland7-navigation.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/adventure-studio/monkeyisland7/**"
+      - "apps/adventure-studio/runtime-player.js"
+      - "apps/adventure-studio/runtime-player.css"
+      - "tests/monkeyisland7-navigation.mjs"
+      - ".github/workflows/monkeyisland7-navigation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  navigation:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.57.0-noble
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Playwright API
+        run: npm install --no-save --prefix tests/live-edit playwright@1.57.0
+      - name: Verify public Jugar flow on desktop and mobile
+        run: node tests/monkeyisland7-navigation.mjs
+      - name: Verify published Jugar flow with isolated portrait touch sessions
+        if: github.event_name == 'push'
+        env:
+          MI7_BASE_URL: https://adventure-studio.pages.dev
+        run: node tests/monkeyisland7-navigation.mjs
