@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(scriptDir, "../..");
 const outputDir = path.resolve(appDir, "..", "adventure-studio-shared-save-preview-assets");
-const sharedClientFiles = new Set(["client.js", "shared-save.css"]);
+const sharedClientFiles = new Set(["client.js", "runtime.js", "shared-save.css"]);
 
 await rm(outputDir, { recursive: true, force: true });
 await mkdir(outputDir, { recursive: true });
