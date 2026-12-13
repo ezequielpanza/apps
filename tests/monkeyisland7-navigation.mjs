@@ -22,6 +22,7 @@ const server = http.createServer((req, res) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const address = server.address();
+const baseUrl = (process.env.MI7_BASE_URL || `http://127.0.0.1:${address.port}`).replace(/\/$/, '');
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 
 async function assertStatus(page, text) {
@@ -40,7 +41,24 @@ async function clickWorld(page, x, y, mobile = false) {
   if (mobile) await page.touchscreen.tap(point.x, point.y);
   else await page.mouse.click(point.x, point.y);
 }
-async function ensureWorldPointVisible(page, x, y) {
+async function dragViewport(page, from, to, mobile) {
+  if (!mobile) {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 8 });
+    await page.mouse.up();
+    return;
+  }
+  const session = await page.context().newCDPSession(page);
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from.x, y: from.y, id: 1 }] });
+  for (let step = 1; step <= 8; step++) {
+    const ratio = step / 8;
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio, id: 1 }] });
+  }
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await session.detach();
+}
+async function ensureWorldPointVisible(page, x, y, mobile) {
   const viewport = page.viewportSize();
   for (let attempt = 0; attempt < 8; attempt++) {
     const rect = await page.locator('#runtimeWorldLayer').boundingBox();
@@ -51,10 +69,7 @@ async function ensureWorldPointVisible(page, x, y) {
     const yDrag = Math.max(10, Math.min(viewport.height - 10, (wrap?.y || 0) + (wrap?.height || viewport.height) / 2));
     const startX = Math.max(10, Math.min(viewport.width - 10, px >= viewport.width ? viewport.width - 10 : 10));
     const endX = px >= viewport.width ? Math.max(8, startX - 180) : Math.min(viewport.width - 8, startX + 180);
-    await page.mouse.move(startX, yDrag);
-    await page.mouse.down();
-    await page.mouse.move(endX, yDrag, { steps: 6 });
-    await page.mouse.up();
+    await dragViewport(page, { x: startX, y: yDrag }, { x: endX, y: yDrag }, mobile);
   }
   const rect = await page.locator('#runtimeWorldLayer').boundingBox();
   const px = rect.x + x / 1920 * rect.width, py = rect.y + y / 1080 * rect.height;
@@ -150,7 +165,7 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(`http://127.0.0.1:${address.port}/monkeyisland7/`, { waitUntil: 'networkidle' });
+  await page.goto(`${baseUrl}/monkeyisland7/`, { waitUntil: 'networkidle' });
   await waitForCloudProject(page);
   if (serviceWorker) {
     await waitForServiceWorker(page);
@@ -179,7 +194,7 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   if (legacy) assert.equal(await page.locator('[data-action-zone-id="hotspot-9xr1hx7p"]').count(), 0, 'Jugar no dibuja el Hot Spot local antiguo');
   await assertSceneBackground(page, 1536);
 
-  await ensureWorldPointVisible(page, 180, 940);
+  await ensureWorldPointVisible(page, 180, 940, mobile);
   await clickWorld(page, 180, 940, mobile);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   const remainingGameDrafts = await page.evaluate(() => {
@@ -191,7 +206,7 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   assert.deepEqual(remainingGameDrafts, [], 'Live Edit no vuelve a guardar una copia local de MI7');
   await assertSceneBackground(page, 1672);
 
-  await ensureWorldPointVisible(page, 1700, 720);
+  await ensureWorldPointVisible(page, 1700, 720, mobile);
   await startNavigationTrace(page);
   await clickWorld(page, 1700, 720, mobile);
   await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
@@ -200,34 +215,34 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   assert.ok(walkTrace.maxLeft > 85, `Guybrush llega al umbral derecho antes de cambiar: ${JSON.stringify(walkTrace)}`);
   await assertSceneBackground(page, 1672);
 
-  await ensureWorldPointVisible(page, 100, 460);
+  await ensureWorldPointVisible(page, 100, 460, mobile);
   await clickWorld(page, 100, 460, mobile);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await page.waitForTimeout(800);
   assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo de las mareas/);
 
-  await ensureWorldPointVisible(page, 1700, 720);
+  await ensureWorldPointVisible(page, 1700, 720, mobile);
   await clickWorld(page, 1700, 720, mobile);
   await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
   await assertSceneBackground(page, 1672);
-  await ensureWorldPointVisible(page, 1720, 570);
+  await ensureWorldPointVisible(page, 1720, 570, mobile);
   await clickWorld(page, 1720, 570, mobile);
   await assertStatus(page, 'Guybrush pasó a Aduana de la marea.');
   await assertSceneBackground(page, 1672);
-  await ensureWorldPointVisible(page, 100, 480);
+  await ensureWorldPointVisible(page, 100, 480, mobile);
   await clickWorld(page, 100, 480, mobile);
   await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
-  await ensureWorldPointVisible(page, 100, 460);
+  await ensureWorldPointVisible(page, 100, 460, mobile);
   await clickWorld(page, 100, 460, mobile);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await page.waitForTimeout(800);
   assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo de las mareas/);
 
-  await ensureWorldPointVisible(page, 950, 450);
+  await ensureWorldPointVisible(page, 950, 450, mobile);
   await clickWorld(page, 950, 450, mobile);
   await assertStatus(page, 'Guybrush pasó a Calabozo de la prisión pirata.');
   await assertSceneBackground(page, 1536);
-  await ensureWorldPointVisible(page, 180, 940);
+  await ensureWorldPointVisible(page, 180, 940, mobile);
   await clickWorld(page, 180, 940, mobile);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   assert.deepEqual(errors, [], `sin errores de navegador (${mobile ? 'móvil' : 'escritorio'})`);
@@ -240,7 +255,7 @@ async function invalidExportKeepsLocalDraft(){
   await seedLegacyGameData(context);
   const page=await context.newPage();
   await page.route('**/monkeyisland7.asproject.json**',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({format:'wrong-project'})}));
-  await page.goto(`http://127.0.0.1:${address.port}/monkeyisland7/`,{waitUntil:'networkidle'});
+  await page.goto(`${baseUrl}/monkeyisland7/`,{waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.documentElement.dataset.mi7CloudProject==='error');
   const staleKey='adventureStudioLiveActionZonesV1:game-2f777638-936f-4a50-94c3-38369f415d19:room-bb8fb2a8-c231-4022-87c6-d6b6ac099881';
   assert.notEqual(await page.evaluate(key=>localStorage.getItem(key),staleKey),null,'un export incompleto no autoriza borrar la copia local');
