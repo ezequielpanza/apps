@@ -29,7 +29,7 @@ async function assertStatus(page, text) {
   try {
     await page.waitForFunction(value => document.querySelector('#runtimeStatus')?.textContent.includes(value), text, { timeout: 15000 });
   } catch (error) {
-    const state = await page.evaluate(() => ({ status: document.querySelector('#runtimeStatus')?.textContent, actor: { left: document.querySelector('#runtimeActor')?.style.left, top: document.querySelector('#runtimeActor')?.style.top, className: document.querySelector('#runtimeActor')?.className }, world: document.querySelector('#runtimeWorldLayer')?.getBoundingClientRect().toJSON(), lastClick: window.__mi7LastClick }));
+    const state = await page.evaluate(() => ({ status: document.querySelector('#runtimeStatus')?.textContent, actor: { left: document.querySelector('#runtimeActor')?.style.left, top: document.querySelector('#runtimeActor')?.style.top, className: document.querySelector('#runtimeActor')?.className }, world: document.querySelector('#runtimeWorldLayer')?.getBoundingClientRect().toJSON(), lastClick: window.__mi7LastClick, pointerEvents: window.__mi7PointerEvents }));
     throw new Error(`No apareció «${text}»; estado actual: ${JSON.stringify(state)}; ${error.message}`);
   }
 }
@@ -38,6 +38,7 @@ async function clickWorld(page, x, y, mobile = false) {
   assert.ok(rect, 'runtime world is visible');
   const point = { x: rect.x + x / 1920 * rect.width, y: rect.y + y / 1080 * rect.height, worldX: x, worldY: y };
   await page.evaluate(p => { const el = document.elementFromPoint(p.x, p.y); window.__mi7LastClick = { ...p, viewport: { width: innerWidth, height: innerHeight }, hit: el ? { tag: el.tagName, id: el.id, className: el.getAttribute('class'), zone: el.getAttribute('data-action-zone-id') } : null }; }, point);
+  await page.evaluate(() => { const wrap = document.querySelector('.runtime-stage-wrap'); if (!window.__mi7PointerEvents) { window.__mi7PointerEvents = []; for (const type of ['pointerdown','pointerup','pointercancel','click']) wrap.addEventListener(type, event => window.__mi7PointerEvents.push({ type, pointerType: event.pointerType || '', x: event.clientX, y: event.clientY, defaultPrevented: event.defaultPrevented, zone: event.target.closest('[data-action-zone-id]')?.dataset.actionZoneId || '' }), true); } });
   if (mobile) await page.touchscreen.tap(point.x, point.y);
   else await page.mouse.click(point.x, point.y);
 }
