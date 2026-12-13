@@ -37,16 +37,16 @@
       </div>
     </header>
 
-    <section class="shared-save-preview" id="sharedSavePreview" aria-label="Guardado compartido de prueba" hidden>
-      <strong>Live Edit · guardado compartido (preview local)</strong>
-      <label>API Worker <input id="sharedSaveApi" type="url" placeholder="Misma URL del editor o dirección del Worker" spellcheck="false"></label>
-      <label>JWT Access <input id="sharedSaveToken" type="password" autocomplete="off" spellcheck="false" placeholder="Lo agrega Access o pegá un JWT autorizado"></label>
+    <section class="shared-save-preview" id="sharedSavePreview" aria-label="Guardado compartido de Monkey Island 7" hidden>
+      <strong>Monkey Island 7 · Guardado compartido</strong>
+      <label>Contraseña del juego <input id="sharedSavePassword" type="password" autocomplete="current-password" spellcheck="false" placeholder="Clave de edición"></label>
+      <button id="sharedSaveAuthorize" type="button">Validar clave</button>
       <button id="sharedSaveInspect" type="button">Leer nube</button>
       <button id="sharedSaveMigrate" type="button">Migrar local (solo nube vacía)</button>
       <button id="sharedSaveCommit" type="button">Guardar revisión</button>
       <button id="sharedSaveApply" type="button">Aplicar revisión leída</button>
       <button id="sharedSaveResume" type="button">Reanudar pendiente</button>
-      <span id="sharedSaveStatus" role="status" aria-live="polite">Desactivado fuera de localhost con ?sharedSave=1</span>
+      <span id="sharedSaveStatus" role="status" aria-live="polite">Leyendo la revisión publicada…</span>
     </section>
 
     <aside class="sidebar panel">

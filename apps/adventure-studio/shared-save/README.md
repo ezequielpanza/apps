@@ -1,47 +1,39 @@
-# Monkey Island 7 shared Live Edit save (isolated preview)
+# Monkey Island 7 shared Live Edit save
 
-This branch implements shared persistence for the `monkeyisland7` game only. The editor panel is hidden unless the editor runs on `localhost`/`127.0.0.1`/`[::1]` with `?sharedSave=1`. The production Pages hostname cannot activate it with that query, and its normal gameplay path is unchanged.
+This preview stores Monkey Island 7's game state in D1 and asset bytes in R2. Public reads remain open so Jugar can load the current revision without an account. Every state or asset write requires the single per-game `EDIT_PASSWORD` Cloudflare Worker secret. The secret is checked by the Worker, sent only in a request body for validation and in a request header for writes, kept in memory by the editor, and never written to HTML, JavaScript, URLs, local storage, IndexedDB, or logs. If the secret is unset, writes return `503 editing_not_configured`; missing or wrong keys return `401`.
 
-## Data and writes
+There are no user accounts, editor identities, roles, Cloudflare Access requirements, or anonymous write paths. The client gate is opt-in with `?sharedSave=1` on localhost or the dedicated `adventure-studio-shared-save-preview.*.workers.dev` host. The production Pages host cannot turn it on with a query string. Live Edit for the MI7 project asks the Worker to validate the game password before enabling editing; other projects keep their existing behavior.
 
-- D1 stores the current revision pointer and per-game editor subjects. Empty ACL means deny. No ACL management route exists.
-- Every accepted save also records an immutable revision row in D1. `GET /revisions` lists the last 100 revisions and `GET /revisions/{n}` returns an older snapshot for comparison.
-- R2 stores immutable JSON revision snapshots and content-addressed assets under `games/monkeyisland7/...`. State accepts only `sha256:<64 hex>` asset references, checks that each object exists, rejects inline data URLs, and never stores asset bytes/base64 in D1 or JSON state.
-- Public GET reads support play sessions. Every state and asset PUT requires a cryptographically verified Access RS256 JWT (the Cloudflare Access injected assertion or a Bearer token), a subject row for this game, and a revision precondition. Missing Access/JWKS configuration fails closed. There is no deployed fake-user path.
-- Writes upload the immutable R2 object first and then advance D1 with a compare-and-swap revision update. A concurrent stale writer gets HTTP 409; its revision cannot replace the winner.
-- Migration is an explicit button and only writes against revision 0. Reading the cloud never applies it to local state. Applying a remote revision requires confirmation and keeps a local IndexedDB backup.
-- Offline revisions stay in IndexedDB as pending. The interface says the save is unconfirmed and resume retries against the same base revision. A conflict remains pending for explicit comparison.
-- Local edits continue to use the editor's existing browser persistence. The preview layer does not clear or replace that storage during migration.
+## State and assets
 
-## Local run
+- D1 stores the current revision pointer and immutable revision history.
+- R2 stores revision snapshots and content-addressed assets under `games/monkeyisland7/...`.
+- State uses `sha256:<hex>` references; inline base64 assets and missing object references are rejected.
+- Public reads work without a password. State and asset PUTs require the password and a revision precondition; stale clients receive HTTP 409.
+- Migration is explicit and only writes when the remote revision is 0. A successful cloud read wins over a stale local MI7 copy; the replaced local snapshot is retained as a backup.
+- A save is reported confirmed only after the Worker persists it. Offline work stays as a pending IndexedDB draft and can be resumed against its original revision.
 
-From this directory:
+## Local preview
 
 ```sh
-npm install
+npm ci
 npm run db:migrate:local
+umask 077
+printf 'EDIT_PASSWORD=%s\n' "$(openssl rand -hex 32)" > .dev.vars
 npm run dev
-```
-
-Then open `http://localhost:8788/?sharedSave=1` (or the editor's local URL with that query) to show the preview panel. The local Worker starts with blank Access audience/JWKS values and therefore denies writes until an operator supplies a valid test Access issuer, audience, JWKS URL, and a per-game editor row. Never seed the test identities outside the test harness. The D1 and R2 bindings in `wrangler.toml` are local-only bindings.
-
-The tests use Miniflare's local Worker, D1 and R2 implementations. Their fake editor subjects and ephemeral signing keys live only in `tests/shared-save.test.mjs`.
-
-```sh
 npm test
 ```
 
-## Covered locally
+The random key above is local-only; `.dev.vars*` is ignored by Git. Remove that file when finished. The test harness generates a separate ephemeral key at runtime and covers missing/wrong/correct keys, public reads, two clients, stale revisions, assets, and offline resume.
 
-- Two independent editor clients load the same revision; the second stale write receives 409 and cannot replace the first.
-- Anonymous writes and a valid identity without this game's ACL are denied. Asset writes use the same check.
-- Explicit migration creates the first revision only on an empty cloud state.
-- Assets are hash-verified, deduplicated, retrievable by reference, and missing references/data URLs are rejected.
-- A pending draft survives a clean client instance in IndexedDB and resumes after connectivity returns.
-- The activation gate is opt-in and rejects the production Pages hostname.
+## Hosted preview
 
-## Minimum hosted preview resources
+The repository's existing deployment workflow only deploys the static Pages site; it does not provision a shared-save Worker, D1, or R2. A hosted preview needs one isolated Worker with the game site's static assets, one isolated D1 database, and one isolated R2 bucket. Create these preview-only resources from an already-authorized Wrangler session:
 
-The local implementation is ready, but this repository has no Cloudflare credentials. For a hosted test, provision only an isolated non-production Worker with a private D1 database and R2 bucket, apply `migrations/0001_schema.sql`, and configure Cloudflare Access JWT issuer/audience/JWKS plus the Worker route. Add the test editor's verified Access subject to `game_editors` for `monkeyisland7`. The static editor must route `/api/v1/*` to that Worker (or use an explicitly configured API URL and allowed origin). No production Pages route, other game's ACL, shared password, client-side signing key, or anonymous write policy is needed.
+```sh
+npx wrangler d1 create adventure-studio-mi7-preview
+npx wrangler r2 bucket create adventure-studio-mi7-preview
+npm run predev
+```
 
-This branch has not made a hosted write or a second-browser hosted read. Those require the isolated Cloudflare resources and Access subject above.
+Put the generated D1 ID and bucket name in a separate, ignored `wrangler.preview.toml` based on `wrangler.toml`. Apply `migrations/0001_schema.sql` remotely, then deploy the static editor and API together from that Worker. Set a throwaway preview password with `wrangler secret put EDIT_PASSWORD --config wrangler.preview.toml`; never reuse the production password or storage. `wrangler secret put` prompts without displaying the value. The production Pages hostname remains unable to enable Live Edit through a query string. Production activation still requires an authorized same-origin persistence route, its D1/R2 bindings, and the real password configured as a Cloudflare secret. The existing Actions token has only been observed deploying Pages and has not been shown to have the additional Workers/D1/R2 permissions needed for this preview.

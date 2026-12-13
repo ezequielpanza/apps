@@ -2,7 +2,7 @@ import{ensureGameResource,ensureResource,findNode,walk}from'./project-model.js?v
 
 function setHidden(element,value){if(element)element.hidden=Boolean(value);}
 
-export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,playButton,onWalkAreasChange=()=>{},onInventarioChange=()=>{},onCreateDialogue=null,onDialogueChange=()=>{},onSceneChange=()=>true,editingEnabled=true}){
+export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,playButton,onWalkAreasChange=()=>{},onInventarioChange=()=>{},onCreateDialogue=null,onDialogueChange=()=>{},onSceneChange=()=>true,editingEnabled=true,authorizeEdit=null,requiresEditPassword=()=>false}){
   const overlay=document.getElementById('runtimeOverlay');
   const stage=document.getElementById('runtimeStage');
   const worldLayer=document.getElementById('runtimeWorldLayer')||stage;
@@ -22,13 +22,19 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
   const menuPanel=document.getElementById('runtimeMenuPanel');
   const liveToggle=document.getElementById('runtimeLiveModeToggle');
   const liveState=document.getElementById('runtimeLiveModeState');
-  if(!editingEnabled&&liveToggle){
+  if(!editingEnabled&&liveToggle&&!authorizeEdit){
     liveToggle.checked=false;
     liveToggle.disabled=true;
     const notice=document.createElement('p');
     notice.className='runtime-live-unavailable';
     notice.setAttribute('role','status');
     notice.textContent='Live Edit está desactivado hasta que el guardado remoto esté disponible.';
+    liveToggle.closest('.runtime-live-switch')?.after(notice);
+  }else if(!editingEnabled&&authorizeEdit&&liveToggle){
+    const notice=document.createElement('p');
+    notice.className='runtime-live-unavailable';
+    notice.setAttribute('role','status');
+    notice.textContent='La edición de Monkey Island 7 requiere validar la clave del juego.';
     liveToggle.closest('.runtime-live-switch')?.after(notice);
   }
   const resumeButton=document.getElementById('runtimeMenuResumeButton');
@@ -472,7 +478,7 @@ const scaleCorners={};for(const corner of ['nw','ne','sw','se']){const handle=do
   walkCancelButton?.addEventListener('click',()=>cancelWalkAreaEdit(true));
   hotspotCancelButton?.addEventListener('click',()=>cancelHotspotEdit(true));
   liveEditCloseButton?.addEventListener('click',()=>{if(editMode==='scene'&&sceneEditSnapshot){void cancelSceneEdit();}else if(editMode==='floor'&&walkEditSnapshot){cancelWalkAreaEdit(false);}else if(editMode==='hotspots'&&hotspotEditSnapshot){cancelHotspotEdit(false);}else{setEditMode(null);}closeDialogueManager();setLiveMode(false);setMenuOpen(false);status.textContent='Modo Live cerrado.';});
-  liveToggle?.addEventListener('change',()=>{setLiveMode(liveToggle.checked);if(liveToggle.checked)setMenuOpen(false);});
+  liveToggle?.addEventListener('change',async()=>{if(liveToggle.checked&&(!editingEnabled||requiresEditPassword({gameId:context?.gameId}))){liveToggle.checked=false;try{const authorized=await authorizeEdit?.({gameId:context?.gameId});if(!authorized){liveState.textContent='Desactivado';status.textContent='No se habilitó Live Edit.';return;}editingEnabled=true;}catch(error){liveState.textContent='Desactivado';status.textContent=error?.message||'No se pudo validar la contraseña.';return;}}setLiveMode(liveToggle.checked);if(liveToggle.checked)setMenuOpen(false);});
   closeButton?.addEventListener('click',close);
   areasToggle?.addEventListener('click',beginWalkAreaEdit);
   walkSaveButton?.addEventListener('click',saveWalkAreaEdit);

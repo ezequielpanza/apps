@@ -2,11 +2,6 @@ name = "adventure-studio-shared-save-preview"
 main = "worker.js"
 compatibility_date = "2026-08-06"
 
-[vars]
-ACCESS_ISSUER = "https://example.cloudflareaccess.com"
-ACCESS_AUDIENCE = ""
-ACCESS_JWKS_URL = ""
-
 [assets]
 directory = "../../adventure-studio-shared-save-preview-assets"
 binding = "STATIC"

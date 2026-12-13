@@ -11,7 +11,7 @@ function cors(request, env) {
   const origin = request.headers.get("origin");
   const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin || "");
   const allowed = local || Boolean(origin && env.ALLOWED_ORIGIN && origin === env.ALLOWED_ORIGIN);
-  return allowed ? { "access-control-allow-origin": origin, "access-control-allow-headers": "authorization, content-type, if-match", "access-control-allow-methods": "GET, PUT, OPTIONS", "access-control-max-age": "600", vary: "origin" } : {};
+  return allowed ? { "access-control-allow-origin": origin, "access-control-allow-headers": "content-type, if-match, x-game-edit-key", "access-control-allow-methods": "GET, POST, PUT, OPTIONS", "access-control-max-age": "600", vary: "origin" } : {};
 }
 
 function withCors(response, headers) {
@@ -20,40 +20,24 @@ function withCors(response, headers) {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers: merged });
 }
 
-function decodeBase64Url(value) {
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((value.length + 3) % 4);
-  return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+async function passwordMatches(candidate, configured) {
+  if (typeof candidate !== "string" || !candidate || typeof configured !== "string" || !configured) return false;
+  const encoder = new TextEncoder();
+  const [left, right] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(candidate)),
+    crypto.subtle.digest("SHA-256", encoder.encode(configured)),
+  ]);
+  const a = new Uint8Array(left), b = new Uint8Array(right);
+  let mismatch = 0;
+  for (let index = 0; index < a.length; index++) mismatch |= a[index] ^ b[index];
+  return mismatch === 0;
 }
 
-async function verifyAccess(request, env) {
-  const token = /^Bearer ([^ ]+)$/.exec(request.headers.get("authorization") || "")?.[1] || request.headers.get("cf-access-jwt-assertion");
-  if (!token || !env.ACCESS_ISSUER || !env.ACCESS_AUDIENCE || !env.ACCESS_JWKS_URL) return null;
-  try {
-    const parts = token.split(".");
-    if (parts.length !== 3) return null;
-    const header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0])));
-    const claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1])));
-    if (header.alg !== "RS256" || !header.kid || claims.iss !== env.ACCESS_ISSUER ||
-        !(Array.isArray(claims.aud) ? claims.aud.includes(env.ACCESS_AUDIENCE) : claims.aud === env.ACCESS_AUDIENCE) ||
-        typeof claims.sub !== "string" || !claims.sub || typeof claims.exp !== "number" || claims.exp <= Date.now() / 1000 ||
-        (claims.nbf !== undefined && (typeof claims.nbf !== "number" || claims.nbf > Date.now() / 1000))) return null;
-    const response = await fetch(env.ACCESS_JWKS_URL, { headers: { accept: "application/json" } });
-    if (!response.ok) return null;
-    const jwks = await response.json();
-    const jwk = jwks.keys?.find((candidate) => candidate.kid === header.kid && candidate.kty === "RSA");
-    if (!jwk) return null;
-    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-    const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
-    return await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, decodeBase64Url(parts[2]), signed) ? claims : null;
-  } catch { return null; }
-}
-
-async function canEdit(request, env, gameId) {
-  const claims = await verifyAccess(request, env);
-  if (!claims) return { error: fail(401, "editor_authentication_required") };
-  const allowed = await env.DB.prepare("SELECT 1 FROM game_editors WHERE game_id = ? AND subject = ?")
-    .bind(gameId, claims.sub).first();
-  return allowed ? { subject: claims.sub } : { error: fail(403, "game_edit_denied") };
+async function canEdit(request, env) {
+  if (!env.EDIT_PASSWORD) return { error: fail(503, "editing_not_configured") };
+  const candidate = request.headers.get("x-game-edit-key");
+  if (!await passwordMatches(candidate, env.EDIT_PASSWORD)) return { error: fail(401, "game_password_required") };
+  return { editor: "shared-password" };
 }
 
 function containsInlineAsset(value) {
@@ -92,10 +76,20 @@ export default {
     const url = new URL(request.url);
     const corsHeaders = cors(request, env);
     if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }), corsHeaders);
-    const match = /^\/api\/v1\/games\/([a-z0-9-]+)\/(state|revisions(?:\/(\d+))?|assets\/([a-f0-9]{64}))$/.exec(url.pathname);
+    const match = /^\/api\/v1\/games\/([a-z0-9-]+)\/(state|edit-access|revisions(?:\/(\d+))?|assets\/([a-f0-9]{64}))$/.exec(url.pathname);
     if (!match) return withCors(fail(404, "not_found"), corsHeaders);
     const [, gameId, resource, revisionPath, assetHash] = match;
     if (gameId !== GAME_ID) return withCors(fail(404, "game_not_found"), corsHeaders);
+    if (resource === "edit-access" && request.method === "GET") return withCors(json({ configured: Boolean(env.EDIT_PASSWORD) }), corsHeaders);
+    if (resource === "edit-access" && request.method === "POST") {
+      if (!env.EDIT_PASSWORD) return withCors(fail(503, "editing_not_configured"), corsHeaders);
+      let body;
+      try { body = await request.json(); } catch { return withCors(fail(400, "invalid_json"), corsHeaders); }
+      if (typeof body?.password !== "string" || body.password.length > 256 || !await passwordMatches(body.password, env.EDIT_PASSWORD)) {
+        return withCors(fail(401, "game_password_incorrect"), corsHeaders);
+      }
+      return withCors(json({ authorized: true }), corsHeaders);
+    }
     if (resource === "state" && request.method === "GET") {
       const row = await env.DB.prepare("SELECT revision, state_key, state_sha256 FROM game_state WHERE game_id = ?")
         .bind(gameId).first();
@@ -121,7 +115,7 @@ export default {
       return withCors(new Response(object.body, { headers: { "content-type": object.httpMetadata?.contentType || "application/octet-stream", "cache-control": "public, max-age=31536000, immutable" } }), corsHeaders);
     }
     if (request.method !== "PUT") return withCors(fail(405, "method_not_allowed"), corsHeaders);
-    const permission = await canEdit(request, env, gameId);
+    const permission = await canEdit(request, env);
     if (permission.error) return withCors(permission.error, corsHeaders);
     if (resource.startsWith("assets/")) {
       const bytes = new Uint8Array(await request.arrayBuffer());
@@ -155,10 +149,10 @@ export default {
       state_key=excluded.state_key, state_sha256=excluded.state_sha256, updated_at=excluded.updated_at
       WHERE game_state.revision = ?`)
       .bind(gameId, nextRevision, key, stateHash, updatedAt, revision),
-      env.DB.prepare(`INSERT INTO game_revisions(game_id, revision, state_key, state_sha256, editor_subject, created_at)
-      SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS(SELECT 1 FROM game_state WHERE game_id = ? AND revision = ?)
+      env.DB.prepare(`INSERT INTO game_revisions(game_id, revision, state_key, state_sha256, created_at)
+      SELECT ?, ?, ?, ?, ? WHERE EXISTS(SELECT 1 FROM game_state WHERE game_id = ? AND revision = ?)
       AND NOT EXISTS(SELECT 1 FROM game_revisions WHERE game_id = ? AND revision = ?)`)
-      .bind(gameId, nextRevision, key, stateHash, permission.subject, updatedAt, gameId, nextRevision, gameId, nextRevision)]);
+      .bind(gameId, nextRevision, key, stateHash, updatedAt, gameId, nextRevision, gameId, nextRevision)]);
     if (!result.meta?.changes) return withCors(fail(409, "revision_conflict", { currentRevision: (await env.DB.prepare("SELECT revision FROM game_state WHERE game_id = ?").bind(gameId).first())?.revision || 0 }), corsHeaders);
     return withCors(json({ gameId, revision: nextRevision, sha256: stateHash }), corsHeaders);
   },

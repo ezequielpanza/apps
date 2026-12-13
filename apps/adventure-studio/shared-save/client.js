@@ -1,14 +1,32 @@
-export const sharedSaveEnabled = (locationLike = globalThis.location) =>
-  Boolean(locationLike && ["localhost", "127.0.0.1", "[::1]"].includes(locationLike.hostname) &&
-    new URLSearchParams(locationLike.search).get("sharedSave") === "1");
+export const sharedSaveEnabled = (locationLike = globalThis.location) => {
+  if (!locationLike || new URLSearchParams(locationLike.search).get("sharedSave") !== "1") return false;
+  const hostname = String(locationLike.hostname || "").toLowerCase();
+  return ["localhost", "127.0.0.1", "[::1]"].includes(hostname) ||
+    /^adventure-studio-shared-save-preview\.[a-z0-9-]+\.workers\.dev$/.test(hostname);
+};
 
-export function createSharedSaveClient({ apiBase, gameId = "monkeyisland7", tokenProvider, draftStore, fetchImpl = fetch }) {
+export function createSharedSaveClient({ apiBase, gameId = "monkeyisland7", passwordProvider, draftStore, fetchImpl = fetch }) {
   const stateUrl = `${apiBase.replace(/\/$/, "")}/api/v1/games/${encodeURIComponent(gameId)}/state`;
   async function headers(extra = {}) {
-    const token = await tokenProvider?.();
-    return { ...extra, ...(token ? { authorization: `Bearer ${token}` } : {}) };
+    const password = await passwordProvider?.();
+    return { ...extra, ...(password ? { "x-game-edit-key": password } : {}) };
   }
   return {
+    async editStatus() {
+      const response = await fetchImpl(`${apiBase.replace(/\/$/, "")}/api/v1/games/${encodeURIComponent(gameId)}/edit-access`);
+      if (response.status === 404) return { configured: false, available: false };
+      if (!response.ok) throw new Error(`edit_status_failed_${response.status}`);
+      return { ...(await response.json()), available: true };
+    },
+    async checkEditPassword(password) {
+      const response = await fetchImpl(`${apiBase.replace(/\/$/, "")}/api/v1/games/${encodeURIComponent(gameId)}/edit-access`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }),
+      });
+      if (response.status === 401) return { authorized: false, reason: "incorrect_password" };
+      if (response.status === 503) return { authorized: false, reason: "password_not_configured" };
+      if (!response.ok) throw new Error(`edit_check_failed_${response.status}`);
+      return { authorized: true };
+    },
     async read() {
       const response = await fetchImpl(stateUrl);
       if (!response.ok) throw new Error(`read_failed_${response.status}`);
