@@ -23,6 +23,26 @@ const server = http.createServer((req, res) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const address = server.address();
 const baseUrl = (process.env.MI7_BASE_URL || `http://127.0.0.1:${address.port}`).replace(/\/$/, '');
+async function waitForPublishedTouchFix() {
+  if (!process.env.MI7_BASE_URL) return;
+  const deadline = Date.now() + 180000;
+  let last = 'sin respuesta';
+  while (Date.now() < deadline) {
+    try {
+      const [pageResponse, runtimeResponse] = await Promise.all([
+        fetch(`${baseUrl}/monkeyisland7/?touch-check=${Date.now()}`, { cache: 'no-store' }),
+        fetch(`${baseUrl}/runtime-player.js?v=cloud-authoritative-1&touch-check=${Date.now()}`, { cache: 'no-store' })
+      ]);
+      const [pageSource, runtimeSource] = await Promise.all([pageResponse.text(), runtimeResponse.text()]);
+      last = `html=${pageResponse.status}, runtime=${runtimeResponse.status}`;
+      if (pageResponse.ok && runtimeResponse.ok && pageSource.includes('#runtimeOverlay .runtime-stage-wrap{touch-action:none}') && runtimeSource.includes('pendingTouchTap')) return;
+    } catch (error) { last = error.message; }
+    await new Promise(resolve => setTimeout(resolve, 3000));
+  }
+  throw new Error(`Cloudflare todavía no sirve la corrección táctil esperada: ${last}`);
+}
+await waitForPublishedTouchFix();
+
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 
 async function assertStatus(page, text) {
