@@ -29,13 +29,14 @@ async function waitForPublishedTouchFix() {
   let last = 'sin respuesta';
   while (Date.now() < deadline) {
     try {
-      const [pageResponse, runtimeResponse] = await Promise.all([
+      const [pageResponse, runtimeResponse, workerResponse] = await Promise.all([
         fetch(`${baseUrl}/monkeyisland7/?touch-check=${Date.now()}`, { cache: 'no-store' }),
-        fetch(`${baseUrl}/runtime-player.js?v=cloud-authoritative-1&touch-check=${Date.now()}`, { cache: 'no-store' })
+        fetch(`${baseUrl}/runtime-player.js?v=cloud-authoritative-1&touch-check=${Date.now()}`, { cache: 'no-store' }),
+        fetch(`${baseUrl}/monkeyisland7/sw.js?touch-check=${Date.now()}`, { cache: 'no-store' })
       ]);
-      const [pageSource, runtimeSource] = await Promise.all([pageResponse.text(), runtimeResponse.text()]);
-      last = `html=${pageResponse.status}, runtime=${runtimeResponse.status}`;
-      if (pageResponse.ok && runtimeResponse.ok && pageSource.includes('#runtimeOverlay .runtime-stage-wrap{touch-action:none}') && runtimeSource.includes('pendingTouchTap')) return;
+      const [pageSource, runtimeSource, workerSource] = await Promise.all([pageResponse.text(), runtimeResponse.text(), workerResponse.text()]);
+      last = `html=${pageResponse.status}, runtime=${runtimeResponse.status}, service-worker=${workerResponse.status}`;
+      if (pageResponse.ok && runtimeResponse.ok && workerResponse.ok && pageSource.includes('#runtimeOverlay .runtime-stage-wrap{touch-action:none}') && runtimeSource.includes('pendingTouchTap') && workerSource.includes('v103-touch-input')) return;
     } catch (error) { last = error.message; }
     await new Promise(resolve => setTimeout(resolve, 3000));
   }
@@ -142,6 +143,8 @@ async function seedLegacyGameData(context) {
     if ('caches' in globalThis) {
       const retired = await caches.open('monkey-island-7-v101-scenes');
       await retired.put(location.origin + '/monkeyisland7/retired-probe', new Response('old game cache'));
+      const previous = await caches.open('monkey-island-7-v102-cloud-authoritative');
+      await previous.put(location.origin + '/runtime-player.js?v=cloud-authoritative-1', new Response('stale MI7 runtime'));
       const other = await caches.open('unrelated-game-cache');
       await other.put(location.origin + '/other-game/probe', new Response('keep other cache'));
     }
@@ -192,13 +195,13 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
     await waitForServiceWorker(page);
     const cacheState = await page.evaluate(async () => {
       const keys = await caches.keys();
-      const own = await caches.open('monkey-island-7-v102-cloud-authoritative');
+      const own = await caches.open('monkey-island-7-v103-touch-input');
       const projectUrl = new URL('./monkeyisland7.asproject.json?rev=cloud-authoritative-1', location.href).href;
       return { keys, controller: Boolean(navigator.serviceWorker.controller), projectCached: Boolean(await own.match(projectUrl)) };
     });
     assert.ok(cacheState.controller, `la PWA de MI7 controla la página: ${JSON.stringify(cacheState)}`);
     assert.ok(cacheState.keys.includes('unrelated-game-cache'), `se conserva la caché de otro juego: ${JSON.stringify(cacheState)}`);
-    assert.ok(!cacheState.keys.includes('monkey-island-7-v101-scenes'), `solo se retira la caché antigua de MI7: ${JSON.stringify(cacheState)}`);
+    assert.ok(!cacheState.keys.includes('monkey-island-7-v101-scenes') && !cacheState.keys.includes('monkey-island-7-v102-cloud-authoritative'), `solo se retira las cachés antiguas de MI7: ${JSON.stringify(cacheState)}`);
     assert.equal(cacheState.projectCached, false, 'el export publicado no queda guardado en caché local de la PWA');
     await page.reload({ waitUntil: 'networkidle' });
     await waitForCloudProject(page);
