@@ -207,25 +207,25 @@ const sharedSavePanel=document.getElementById('sharedSavePreview');
 if(sharedSaveEnabled()&&sharedSavePanel){
  sharedSavePanel.hidden=false;
  const sharedStatus=document.getElementById('sharedSaveStatus'),sharedPassword=document.getElementById('sharedSavePassword'),sharedDrafts=createIndexedDbDraftStore();
- let observedCloud=null,observedRevision=null,sharedEditPassword=null,cloudReady=null;
+ let observedCloud=null,observedRevision=null,cloudReady=null;
  const remoteSaveButton=document.createElement('button');
  remoteSaveButton.type='button';remoteSaveButton.id='runtimeCloudSaveButton';remoteSaveButton.className='menu-button runtime-live-control';remoteSaveButton.textContent='Guardar revisión en Cloudflare';
  document.querySelector('#runtimeToolbar .runtime-actions')?.append(remoteSaveButton);
  const setSharedStatus=text=>{sharedStatus.textContent=text;};
  const activeSharedGame=()=>Object.values(resources.games||{}).find(game=>game.id==='game-2f777638-936f-4a50-94c3-38369f415d19'||(()=>{const found=findNode(tree,game.id);return /monkey island/i.test(found?.node?.label||'')||/monkey island/i.test(projectName());})());
- const sharedClient=()=>createSharedSaveClient({apiBase:location.origin,gameId:'monkeyisland7',passwordProvider:()=>sharedEditPassword,draftStore:sharedDrafts});
+ const sharedClient=()=>createSharedSaveClient({apiBase:location.origin,gameId:'monkeyisland7',draftStore:sharedDrafts});
  const localSharedState=()=>{const game=activeSharedGame();if(!game)throw new Error('Cargá Monkey Island 7 en el editor antes de sincronizar.');const found=findNode(tree,game.id);if(!found)throw new Error('No encuentro el nodo del juego en el proyecto.');return{schemaVersion:1,gameId:'monkeyisland7',projectNode:JSON.parse(JSON.stringify(found.node)),game:JSON.parse(JSON.stringify(game))};};
  const assetUrl=hash=>`${location.origin}/api/v1/games/monkeyisland7/assets/${hash}`;
  async function authorizeMi7Edit({gameId,allowEmptyCloud=false}={}){
   if(gameId!=='game-2f777638-936f-4a50-94c3-38369f415d19'){setSharedStatus('La clave compartida solo habilita Monkey Island 7.');return false;}
   if(cloudReady)try{await cloudReady;}catch{}
   if(observedRevision===0&&!observedCloud?.state&&!allowEmptyCloud){setSharedStatus('La nube está vacía. Migrá primero el export vigente de Monkey Island 7.');return false;}
-  if(sharedEditPassword)return true;
+  const status=await sharedClient().editStatus();if(status.authorized)return true;
   const candidate=sharedPassword.value;
   if(!candidate){sharedPassword.focus();setSharedStatus('Ingresá la contraseña del juego para editar o guardar.');return false;}
-  const result=await sharedClient().checkEditPassword(candidate);
+  const result=await sharedClient().checkEditPassword(candidate);sharedPassword.value='';
   if(!result.authorized){setSharedStatus(result.reason==='password_not_configured'?'El servidor todavía no tiene una clave de edición configurada.':'Contraseña incorrecta.');return false;}
-  sharedEditPassword=candidate;sharedPassword.value='';setSharedStatus('Clave validada en el servidor.');return true;
+  setSharedStatus('Clave validada en este navegador.');return true;
  }
  authorizeSharedEditing=authorizeMi7Edit;
  async function storeAsset(bytes,mime){return(await sharedClient().uploadAsset(bytes,mime||'application/octet-stream')).slice('sha256:'.length);}

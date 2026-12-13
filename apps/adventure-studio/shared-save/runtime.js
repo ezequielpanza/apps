@@ -3,33 +3,23 @@ import { createIndexedDbDraftStore, createSharedSaveClient } from "./client.js";
 const GAME_KEY = "monkeyisland7";
 const GAME_NODE_ID = "game-2f777638-936f-4a50-94c3-38369f415d19";
 
-export function createMi7RuntimeSave(project, { fetchImpl = fetch, promptPassword = message => window.prompt(message) } = {}) {
-  let password = null;
+export function createMi7RuntimeSave(project, { fetchImpl = fetch } = {}) {
   const drafts = createIndexedDbDraftStore();
-  const client = () => createSharedSaveClient({
-    apiBase: location.origin,
-    gameId: GAME_KEY,
-    passwordProvider: () => password,
-    draftStore: drafts,
-    fetchImpl,
-  });
+  const client = () => createSharedSaveClient({ apiBase: location.origin, gameId: GAME_KEY, draftStore: drafts, fetchImpl });
   const objectUrl = hash => `${location.origin}/api/v1/games/${GAME_KEY}/assets/${hash}`;
 
-  async function canEdit() {
+  async function editStatus() {
     const status = await client().editStatus();
-    return Boolean(status.available && status.configured);
+    return { ...status, authorized: Boolean(status.available && status.configured && status.authorized) };
   }
 
-  async function authorize() {
-    if (password) return true;
-    if (!await canEdit()) return false;
-    const candidate = promptPassword("Contraseña de edición de Monkey Island 7");
-    if (candidate === null || !candidate) return false;
-    const result = await client().checkEditPassword(candidate);
-    if (!result.authorized) { window.alert("Contraseña incorrecta."); return false; }
-    password = candidate;
-    return true;
+  async function canEdit() { return (await editStatus()).authorized; }
+  async function authorize() { return canEdit(); }
+  async function unlock(candidate) {
+    if (typeof candidate !== "string" || !candidate) return { authorized: false, reason: "empty_password" };
+    return client().checkEditPassword(candidate);
   }
+  async function lock() { return client().clearEditSession(); }
 
   function projectNode() {
     const visit = nodes => {
@@ -108,5 +98,5 @@ export function createMi7RuntimeSave(project, { fetchImpl = fetch, promptPasswor
     }
   }
 
-  return { canEdit, authorize, save };
+  return { editStatus, canEdit, authorize, unlock, lock, save };
 }

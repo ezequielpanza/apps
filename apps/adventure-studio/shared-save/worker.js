@@ -1,4 +1,6 @@
 const GAME_ID = "monkeyisland7";
+const EDIT_COOKIE = "mi7_edit_session";
+const EDIT_SESSION_MAX_AGE = 60 * 60 * 24 * 30;
 const MAX_STATE_BYTES = 2_000_000;
 const MAX_ASSET_BYTES = 20_000_000;
 
@@ -11,7 +13,7 @@ function cors(request, env) {
   const origin = request.headers.get("origin");
   const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin || "");
   const allowed = local || Boolean(origin && env.ALLOWED_ORIGIN && origin === env.ALLOWED_ORIGIN);
-  return allowed ? { "access-control-allow-origin": origin, "access-control-allow-headers": "content-type, if-match, x-game-edit-key", "access-control-allow-methods": "GET, POST, PUT, OPTIONS", "access-control-max-age": "600", vary: "origin" } : {};
+  return allowed ? { "access-control-allow-origin": origin, "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type, if-match", "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS", "access-control-max-age": "600", vary: "origin" } : {};
 }
 
 function withCors(response, headers) {
@@ -33,17 +35,59 @@ async function passwordMatches(candidate, configured) {
   return mismatch === 0;
 }
 
+function cookieValue(request, name) {
+  for (const part of (request.headers.get("cookie") || "").split(";")) {
+    const separator = part.indexOf("=");
+    if (separator >= 0 && part.slice(0, separator).trim() === name) return part.slice(separator + 1).trim();
+  }
+  return "";
+}
+
+async function sessionHash(request) {
+  const token = cookieValue(request, EDIT_COOKIE);
+  return token && /^[a-f0-9]{64}$/.test(token) ? sha256(new TextEncoder().encode(token)) : null;
+}
+
+async function sessionIsValid(request, env) {
+  const hash = await sessionHash(request);
+  if (!hash) return false;
+  const row = await env.DB.prepare("SELECT 1 FROM edit_sessions WHERE game_id = ? AND session_hash = ? AND expires_at > ?")
+    .bind(GAME_ID, hash, new Date().toISOString()).first();
+  return Boolean(row);
+}
+
 async function canEdit(request, env) {
   if (!env.EDIT_PASSWORD) return { error: fail(503, "editing_not_configured") };
-  const candidate = request.headers.get("x-game-edit-key");
-  if (!await passwordMatches(candidate, env.EDIT_PASSWORD)) return { error: fail(401, "game_password_required") };
-  return { editor: "shared-password" };
+  if (!await sessionIsValid(request, env)) return { error: fail(401, "game_edit_session_required") };
+  return { editor: "shared-password-session" };
+}
+
+async function createEditSession(request, env) {
+  const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+  const token = [...tokenBytes].map((value) => value.toString(16).padStart(2, "0")).join("");
+  const hash = await sha256(new TextEncoder().encode(token));
+  const expiresAt = new Date(Date.now() + EDIT_SESSION_MAX_AGE * 1000).toISOString();
+  await env.DB.prepare("DELETE FROM edit_sessions WHERE game_id = ? AND expires_at <= ?").bind(GAME_ID, new Date().toISOString()).run();
+  await env.DB.prepare("INSERT INTO edit_sessions(game_id, session_hash, expires_at, created_at) VALUES(?, ?, ?, ?)")
+    .bind(GAME_ID, hash, expiresAt, new Date().toISOString()).run();
+  const cookie = `${EDIT_COOKIE}=${token}; Max-Age=${EDIT_SESSION_MAX_AGE}; Path=/api/v1/games/${GAME_ID}; Secure; HttpOnly; SameSite=Strict`;
+  return withCors(json({ authorized: true }, 200, { "set-cookie": cookie }), cors(request, env));
 }
 
 function containsInlineAsset(value) {
   if (typeof value === "string") return /^data:(image|audio|video)\//i.test(value);
   if (Array.isArray(value)) return value.some(containsInlineAsset);
   if (value && typeof value === "object") return Object.values(value).some(containsInlineAsset);
+  return false;
+}
+
+function containsPersonalSaveData(value) {
+  if (Array.isArray(value)) return value.some(containsPersonalSaveData);
+  if (!value || typeof value !== "object") return false;
+  for (const [key, child] of Object.entries(value)) {
+    if (/(save|playthrough|checkpoint|playerstate|gamestate|playerprogress|gameprogress)/i.test(key)) return true;
+    if (containsPersonalSaveData(child)) return true;
+  }
   return false;
 }
 
@@ -80,7 +124,7 @@ export default {
     if (!match) return withCors(fail(404, "not_found"), corsHeaders);
     const [, gameId, resource, revisionPath, assetHash] = match;
     if (gameId !== GAME_ID) return withCors(fail(404, "game_not_found"), corsHeaders);
-    if (resource === "edit-access" && request.method === "GET") return withCors(json({ configured: Boolean(env.EDIT_PASSWORD) }), corsHeaders);
+    if (resource === "edit-access" && request.method === "GET") return withCors(json({ configured: Boolean(env.EDIT_PASSWORD), authorized: Boolean(env.EDIT_PASSWORD) && await sessionIsValid(request, env) }), corsHeaders);
     if (resource === "edit-access" && request.method === "POST") {
       if (!env.EDIT_PASSWORD) return withCors(fail(503, "editing_not_configured"), corsHeaders);
       let body;
@@ -88,7 +132,13 @@ export default {
       if (typeof body?.password !== "string" || body.password.length > 256 || !await passwordMatches(body.password, env.EDIT_PASSWORD)) {
         return withCors(fail(401, "game_password_incorrect"), corsHeaders);
       }
-      return withCors(json({ authorized: true }), corsHeaders);
+      return createEditSession(request, env);
+    }
+    if (resource === "edit-access" && request.method === "DELETE") {
+      const hash = await sessionHash(request);
+      if (hash) await env.DB.prepare("DELETE FROM edit_sessions WHERE game_id = ? AND session_hash = ?").bind(GAME_ID, hash).run();
+      const cookie = `${EDIT_COOKIE}=; Max-Age=0; Path=/api/v1/games/${GAME_ID}; Secure; HttpOnly; SameSite=Strict`;
+      return withCors(json({ authorized: false }, 200, { "set-cookie": cookie }), corsHeaders);
     }
     if (resource === "state" && request.method === "GET") {
       const row = await env.DB.prepare("SELECT revision, state_key, state_sha256 FROM game_state WHERE game_id = ?")
@@ -134,6 +184,7 @@ export default {
     if (!bytes.length || bytes.length > MAX_STATE_BYTES) return withCors(fail(413, "state_size_invalid"), corsHeaders);
     let state;
     try { state = JSON.parse(new TextDecoder().decode(bytes)); } catch { return withCors(fail(400, "invalid_json"), corsHeaders); }
+    if (state?.schemaVersion !== 1 || state.gameId !== GAME_ID || state.projectNode?.id !== "game-2f777638-936f-4a50-94c3-38369f415d19" || state.game?.id !== state.projectNode.id || containsPersonalSaveData(state)) return withCors(fail(422, "mi7_project_snapshot_required"), corsHeaders);
     if (containsInlineAsset(state) || !isAssetReference(state)) return withCors(fail(422, "state_must_use_asset_references"), corsHeaders);
     for (const hash of collectAssetReferences(state)) if (!await env.ASSETS.head(`games/${gameId}/assets/${hash}`)) return withCors(fail(422, "asset_reference_missing", { asset: `sha256:${hash}` }), corsHeaders);
     const current = await env.DB.prepare("SELECT revision FROM game_state WHERE game_id = ?").bind(gameId).first();
