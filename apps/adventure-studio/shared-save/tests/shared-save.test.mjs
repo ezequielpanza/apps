@@ -35,7 +35,7 @@ function sessionFetch(api) {
 
 test("local Worker: persistent per-game sessions, complete revisions, conflict, assets and offline resume", async (t) => {
   const testPassword = randomBytes(32).toString("base64url");
-  const mf = new Miniflare({ workers: [{ name: "mi7-cookie-session-test", modules: true, scriptPath: new URL("../worker.js", import.meta.url).pathname, compatibilityDate: "2026-08-06", d1Databases: { DB: "mi7-cookie-sessions" }, r2Buckets: ["ASSETS"], bindings: { EDIT_PASSWORD: testPassword } }] });
+  const mf = new Miniflare({ workers: [{ name: "mi7-cookie-session-test", modules: true, scriptPath: new URL("../worker.js", import.meta.url).pathname, compatibilityDate: "2026-08-06", d1Databases: { DB: "mi7-cookie-sessions" }, bindings: { EDIT_PASSWORD: testPassword } }] });
   t.after(() => mf.dispose());
   const db = await mf.getD1Database("DB");
   await applySchema(db);
