@@ -2,7 +2,7 @@ const GAME_ID = "monkeyisland7";
 const EDIT_COOKIE = "mi7_edit_session";
 const EDIT_SESSION_MAX_AGE = 60 * 60 * 24 * 30;
 const MAX_STATE_BYTES = 2_000_000;
-const MAX_ASSET_BYTES = 20_000_000;
+const MAX_ASSET_BYTES = 1_800_000;
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
@@ -141,28 +141,24 @@ export default {
       return withCors(json({ authorized: false }, 200, { "set-cookie": cookie }), corsHeaders);
     }
     if (resource === "state" && request.method === "GET") {
-      const row = await env.DB.prepare("SELECT revision, state_key, state_sha256 FROM game_state WHERE game_id = ?")
+      const row = await env.DB.prepare("SELECT s.revision, r.state_json, r.state_sha256 FROM game_state s JOIN game_revisions r ON r.game_id = s.game_id AND r.revision = s.revision WHERE s.game_id = ?")
         .bind(gameId).first();
       if (!row) return withCors(json({ gameId, revision: 0, state: null }), corsHeaders);
-      const object = await env.ASSETS.get(row.state_key);
-      if (!object) return withCors(fail(500, "state_object_missing"), corsHeaders);
-      return withCors(json({ gameId, revision: row.revision, state: await object.json(), sha256: row.state_sha256 }), corsHeaders);
+      return withCors(json({ gameId, revision: row.revision, state: JSON.parse(row.state_json), sha256: row.state_sha256 }), corsHeaders);
     }
     if (resource === "revisions" && request.method === "GET") {
       const rows = await env.DB.prepare("SELECT revision, state_sha256 AS sha256, created_at AS createdAt FROM game_revisions WHERE game_id = ? ORDER BY revision DESC LIMIT 100").bind(gameId).all();
       return withCors(json({ gameId, revisions: rows.results || [] }), corsHeaders);
     }
     if (revisionPath && request.method === "GET") {
-      const row = await env.DB.prepare("SELECT state_key, state_sha256 FROM game_revisions WHERE game_id = ? AND revision = ?").bind(gameId, Number(revisionPath)).first();
+      const row = await env.DB.prepare("SELECT state_json, state_sha256 FROM game_revisions WHERE game_id = ? AND revision = ?").bind(gameId, Number(revisionPath)).first();
       if (!row) return withCors(fail(404, "revision_not_found"), corsHeaders);
-      const object = await env.ASSETS.get(row.state_key);
-      if (!object) return withCors(fail(500, "revision_object_missing"), corsHeaders);
-      return withCors(json({ gameId, revision: Number(revisionPath), state: await object.json(), sha256: row.state_sha256 }), corsHeaders);
+      return withCors(json({ gameId, revision: Number(revisionPath), state: JSON.parse(row.state_json), sha256: row.state_sha256 }), corsHeaders);
     }
     if (resource.startsWith("assets/") && request.method === "GET") {
-      const object = await env.ASSETS.get(`games/${gameId}/assets/${assetHash}`);
-      if (!object) return withCors(fail(404, "asset_not_found"), corsHeaders);
-      return withCors(new Response(object.body, { headers: { "content-type": object.httpMetadata?.contentType || "application/octet-stream", "cache-control": "public, max-age=31536000, immutable" } }), corsHeaders);
+      const asset = await env.DB.prepare("SELECT mime_type, bytes FROM game_assets WHERE game_id = ? AND sha256 = ?").bind(gameId, assetHash).first();
+      if (!asset) return withCors(fail(404, "asset_not_found"), corsHeaders);
+      return withCors(new Response(asset.bytes, { headers: { "content-type": asset.mime_type, "cache-control": "public, max-age=31536000, immutable" } }), corsHeaders);
     }
     if (request.method !== "PUT") return withCors(fail(405, "method_not_allowed"), corsHeaders);
     const permission = await canEdit(request, env);
@@ -173,9 +169,12 @@ export default {
       const type = request.headers.get("content-type") || "";
       if (!/^(image\/(png|jpeg|webp|gif)|audio\/(mpeg|ogg|wav|webm|mp4))$/.test(type)) return withCors(fail(415, "asset_type_invalid"), corsHeaders);
       if (await sha256(bytes) !== assetHash) return withCors(fail(422, "asset_hash_mismatch"), corsHeaders);
-      const key = `games/${gameId}/assets/${assetHash}`;
-      if (!await env.ASSETS.head(key)) await env.ASSETS.put(key, bytes, { httpMetadata: { contentType: type } });
-      return withCors(json({ asset: `sha256:${assetHash}`, deduplicated: true }), corsHeaders);
+      const prior = await env.DB.prepare("SELECT byte_length, mime_type FROM game_assets WHERE game_id = ? AND sha256 = ?").bind(gameId, assetHash).first();
+      if (!prior) {
+        await env.DB.prepare("INSERT INTO game_assets(game_id, sha256, mime_type, byte_length, bytes, created_at) VALUES(?, ?, ?, ?, ?, ?)")
+          .bind(gameId, assetHash, type, bytes.length, bytes, new Date().toISOString()).run();
+      }
+      return withCors(json({ asset: `sha256:${assetHash}`, deduplicated: Boolean(prior) }), corsHeaders);
     }
     const ifMatch = request.headers.get("if-match");
     const expectedRevision = ifMatch === "*" ? NaN : Number(ifMatch?.replace(/^W\//, "").replaceAll('"', ""));
@@ -186,25 +185,30 @@ export default {
     try { state = JSON.parse(new TextDecoder().decode(bytes)); } catch { return withCors(fail(400, "invalid_json"), corsHeaders); }
     if (state?.schemaVersion !== 1 || state.gameId !== GAME_ID || state.projectNode?.id !== "game-2f777638-936f-4a50-94c3-38369f415d19" || state.game?.id !== state.projectNode.id || containsPersonalSaveData(state)) return withCors(fail(422, "mi7_project_snapshot_required"), corsHeaders);
     if (containsInlineAsset(state) || !isAssetReference(state)) return withCors(fail(422, "state_must_use_asset_references"), corsHeaders);
-    for (const hash of collectAssetReferences(state)) if (!await env.ASSETS.head(`games/${gameId}/assets/${hash}`)) return withCors(fail(422, "asset_reference_missing", { asset: `sha256:${hash}` }), corsHeaders);
+    for (const hash of collectAssetReferences(state)) {
+      const asset = await env.DB.prepare("SELECT 1 FROM game_assets WHERE game_id = ? AND sha256 = ?").bind(gameId, hash).first();
+      if (!asset) return withCors(fail(422, "asset_reference_missing", { asset: `sha256:${hash}` }), corsHeaders);
+    }
     const current = await env.DB.prepare("SELECT revision FROM game_state WHERE game_id = ?").bind(gameId).first();
     const revision = current?.revision || 0;
     if (revision !== expectedRevision) return withCors(fail(409, "revision_conflict", { currentRevision: revision }), corsHeaders);
     const nextRevision = revision + 1;
     const stateHash = await sha256(bytes);
-    const key = `games/${gameId}/revisions/${nextRevision}-${stateHash}.json`;
-    await env.ASSETS.put(key, bytes, { httpMetadata: { contentType: "application/json" } });
+    const stateJson = new TextDecoder().decode(bytes);
     const updatedAt = new Date().toISOString();
-    const [result] = await env.DB.batch([env.DB.prepare(`INSERT INTO game_state(game_id, revision, state_key, state_sha256, updated_at)
-      VALUES(?, ?, ?, ?, ?) ON CONFLICT(game_id) DO UPDATE SET revision=excluded.revision,
-      state_key=excluded.state_key, state_sha256=excluded.state_sha256, updated_at=excluded.updated_at
-      WHERE game_state.revision = ?`)
-      .bind(gameId, nextRevision, key, stateHash, updatedAt, revision),
-      env.DB.prepare(`INSERT INTO game_revisions(game_id, revision, state_key, state_sha256, created_at)
-      SELECT ?, ?, ?, ?, ? WHERE EXISTS(SELECT 1 FROM game_state WHERE game_id = ? AND revision = ?)
-      AND NOT EXISTS(SELECT 1 FROM game_revisions WHERE game_id = ? AND revision = ?)`)
-      .bind(gameId, nextRevision, key, stateHash, updatedAt, gameId, nextRevision, gameId, nextRevision)]);
-    if (!result.meta?.changes) return withCors(fail(409, "revision_conflict", { currentRevision: (await env.DB.prepare("SELECT revision FROM game_state WHERE game_id = ?").bind(gameId).first())?.revision || 0 }), corsHeaders);
+    const [revisionInsert, stateUpdate] = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO game_revisions(game_id, revision, state_json, state_sha256, created_at)
+        SELECT ?, ?, ?, ?, ? WHERE COALESCE((SELECT revision FROM game_state WHERE game_id = ?), 0) = ?`)
+        .bind(gameId, nextRevision, stateJson, stateHash, updatedAt, gameId, revision),
+      env.DB.prepare(`INSERT INTO game_state(game_id, revision, updated_at)
+        SELECT ?, ?, ? WHERE changes() = 1
+        ON CONFLICT(game_id) DO UPDATE SET revision = excluded.revision, updated_at = excluded.updated_at
+        WHERE game_state.revision = ?`)
+        .bind(gameId, nextRevision, updatedAt, revision),
+    ]);
+    if (!revisionInsert.meta?.changes || !stateUpdate.meta?.changes) {
+      return withCors(fail(409, "revision_conflict", { currentRevision: (await env.DB.prepare("SELECT revision FROM game_state WHERE game_id = ?").bind(gameId).first())?.revision || 0 }), corsHeaders);
+    }
     return withCors(json({ gameId, revision: nextRevision, sha256: stateHash }), corsHeaders);
   },
 };
