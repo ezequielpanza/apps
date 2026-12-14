@@ -9,7 +9,7 @@ run_worker_first = ["/api/*"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "as-shared-save-local"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_name = "adventure-studio"
+database_id = "bc3a7a59-e0e6-4ba8-81a9-a1e84f3ef73c"
 migrations_dir = "migrations"
 
