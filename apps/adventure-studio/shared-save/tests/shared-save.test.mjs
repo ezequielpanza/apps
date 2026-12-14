@@ -139,7 +139,7 @@ function sessionFetchFromCookie(api, initialCookie) {
 }
 
 test("unconfigured preview leaves public reads available and denies edit sessions and writes", async (t) => {
-  const mf = new Miniflare({ workers: [{ name: "unconfigured-mi7-session-test", modules: true, scriptPath: new URL("../worker.js", import.meta.url).pathname, compatibilityDate: "2026-08-06", d1Databases: { DB: "unconfigured-mi7-session" }, r2Buckets: ["ASSETS"] }] });
+  const mf = new Miniflare({ workers: [{ name: "unconfigured-mi7-session-test", modules: true, scriptPath: new URL("../worker.js", import.meta.url).pathname, compatibilityDate: "2026-08-06", d1Databases: { DB: "unconfigured-mi7-session" } }] });
   t.after(() => mf.dispose());
   await applySchema(await mf.getD1Database("DB"));
   const base = "http://local.test";
