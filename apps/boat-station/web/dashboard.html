@@ -7,36 +7,61 @@
   <meta name="theme-color" content="#071b27">
   <link rel="icon" href="./icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="./leaflet.css">
   <link rel="stylesheet" href="./dashboard.css">
   <link rel="stylesheet" href="./dashboard-vessel.css">
 </head>
 <body>
-  <div class="dashboard-header"><button class="brand-toggle" id="toggleFleet" type="button" aria-expanded="true" aria-label="Cerrar barra de Mi flota"><img src="./icon.png" alt=""><span class="brand-label">BOATSTATION <span>DASHBOARD</span> <small id="dashboardVersion" style="font-size:.55em;color:#a7bfcc;white-space:nowrap">v—</small></span></button></div>
+  <section id="boatAuth" aria-labelledby="boatAuthTitle">
+    <div class="boat-auth-brand"><img src="./icon.png" alt=""><div><strong>BOATSTATION</strong><small>DASHBOARD</small></div></div>
+    <div class="boat-auth-main">
+      <h1 id="boatAuthTitle">Tus barcos, en un solo lugar</h1>
+      <p class="muted">Conectate a un Boat o creá uno para empezar.</p>
+      <div class="boat-auth-grid">
+        <section class="boat-auth-card">
+          <h2>Conectarse a un Barco</h2>
+          <form id="connectBoatForm">
+            <label for="connectBoatName">Nombre</label><input id="connectBoatName" name="name" type="text" maxlength="64" autocomplete="username" required>
+            <label for="connectBoatPassword">Contraseña</label><input id="connectBoatPassword" name="password" type="password" minlength="12" maxlength="128" autocomplete="current-password" required>
+            <button class="primary" type="submit">Conectarse</button>
+          </form>
+        </section>
+        <section class="boat-auth-card">
+          <h2>Crear un Barco</h2>
+          <form id="createBoatForm">
+            <label for="createBoatName">Nombre</label><input id="createBoatName" name="name" type="text" maxlength="64" autocomplete="username" required>
+            <label for="createBoatPassword">Contraseña</label><input id="createBoatPassword" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+            <button class="primary" type="submit">Crear</button>
+          </form>
+        </section>
+      </div>
+      <p id="boatAuthStatus" role="status" aria-live="polite"></p>
+      <a id="downloadBoatStationLanding" class="download" href="https://boat-station.pages.dev/BoatStation.apk">Descargar APK</a>
+    </div>
+  </section>
+  <div class="dashboard-header"><button class="brand-toggle" id="toggleFleet" type="button" aria-expanded="true" aria-label="Cerrar barra de Mi flota"><img src="./icon.png" alt=""><span class="brand-label">BOATSTATION <span>DASHBOARD</span> <small id="dashboardVersion" style="font-size:.55em;color:#a7bfcc;white-space:nowrap">v—</small></span></button><div class="dashboard-account-actions"><button id="boatInviteOpen" type="button">Vincular dispositivo</button><button id="boatLogout" type="button">Desconectarse</button></div></div>
   <main>
     <aside class="fleet">
       <div class="sidebar-controls">
         <span id="connection">Sin estaciones</span>
         <div id="sensorStatus" class="sidebar-status" role="status">Esperando conexión…</div>
-        <button id="downloadBatteryDiagnostics" type="button">Descargar diagnóstico de baterías (CSV)</button>
-        <div id="batteryExportStatus" class="sidebar-status" role="status"></div>
-        <button id="sensorMenu" type="button">☰ Menú de sensores</button>
         <button id="keepScreenOn" type="button" aria-pressed="false">Mantener pantalla encendida</button>
         <div id="screenWakeStatus" class="sidebar-status" role="status"></div>
-        <div class="sidebar-actions"><button id="refresh">Actualizar</button><button id="pairOpen" class="primary">+ Vincular barco</button></div>
+      <div class="sidebar-actions"><button id="refresh">Actualizar</button></div>
         <div class="sidebar-view"><small>SENSORES EN VIVO</small><button id="maximizeSensorsOne" type="button" aria-pressed="false">Maximizar 1 columna</button><button id="maximizeSensors" type="button" aria-pressed="false">Maximizar 2 columnas</button><button id="maximizeSensorsThree" type="button" aria-pressed="false">Maximizar 3 columnas</button><button id="showMap" type="button" hidden>Volver al mapa</button></div>
       </div>
-      <div class="section-head"><div><small>MI FLOTA</small><h1>Barcos</h1></div><span id="fleetCount">0</span></div>
+      <div class="section-head"><div><small id="currentBoatStatus">MI BOAT</small><h1 id="currentBoatName">Boat</h1></div><span id="fleetCount">0</span></div>
       <div id="boatList"></div>
-      <section class="profile"><small>BARCO DE REFERENCIA</small><h2>SV Chez</h2><p>Beneteau Oceanis 41 · 2015</p><dl><dt>Eslora / manga</dt><dd>41 ft / 4,20 m</dd><dt>Banco de servicio</dt><dd>LiFePO₄ · 620 Ah</dd><dt>Solar instalado</dt><dd>810 W</dd><dt>Motor</dt><dd>Yanmar · 40 HP</dd></dl><p class="muted">Ficha del barco. Las lecturas actuales aparecen al vincular su APK.</p></section>
+      <section class="profile"><small>DATOS DEL BOAT</small><h2 id="boatProfileName">Boat</h2><p>Las lecturas actuales llegan de las Stations asociadas a este Boat.</p><p class="muted">El mapa y los sensores muestran muestras actuales. No incluye histórico en el cliente.</p></section>
       <a id="downloadBoatStation" class="download" href="https://boat-station.pages.dev/BoatStation.apk">Descargar BoatStation APK ↗</a>
     </aside>
     <section class="map-panel" aria-label="Mapa de la flota"><div id="map"></div><div class="map-tools"><div class="basemap-switch" role="group" aria-label="Tipo de mapa"><button id="basemapStreet" type="button" aria-pressed="true">Mapa</button><button id="basemapSatellite" type="button" aria-pressed="false">Satélite</button></div><button id="fit">Ver flota</button><label><input id="routes" type="checkbox" checked> Rutas</label></div><div id="mapNotice" role="status">Vinculá un barco para ver su posición. El mapa inicial no indica la ubicación de Chez.</div><div class="map-caption">Posiciones de BoatStation · No incluye tráfico AIS</div></section>
     <div id="sensorResize" class="sensor-resize" role="separator" aria-label="Arrastrar para cambiar el ancho de sensores" aria-orientation="vertical" tabindex="0"></div>
-    <aside class="sensor-sidebar" aria-label="Sensores del barco"><iframe id="sensorFrame" title="Sensores de Boat Station"></iframe></aside>
+    <aside class="sensor-sidebar" aria-label="Datos actuales del Boat"><div class="sensor-sidebar-header"><small>DATOS ACTUALES</small><span id="selectedStationName"></span></div><div id="boatTelemetry" aria-live="polite"></div></aside>
   </main>
-  <dialog id="pairDialog"><form id="pairForm"><div class="section-head"><h2>Vincular barco</h2><button id="pairClose" type="button" aria-label="Cerrar">×</button></div><p>Ingresá el código que muestra BoatStation en Gestión de Estaciones.</p><label>Código de vinculación<input id="pairCode" maxlength="19" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" required></label><p id="pairStatus" role="status"></p><button class="primary" type="submit">Verificar y vincular</button></form></dialog>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <dialog id="boatInviteDialog"><form id="boatInviteForm"><div class="section-head"><h2>Vincular dispositivo al Boat</h2><button id="boatInviteClose" type="button" aria-label="Cerrar">×</button></div><p>El código es temporal, de un solo uso, y da acceso solo al rol seleccionado.</p><label for="boatInviteRole">Tipo de dispositivo</label><select id="boatInviteRole" name="role"><option value="station">Station · transmite datos</option><option value="client">Client · solo lectura</option></select><button id="boatInviteCreate" class="primary" type="submit">Generar código de invitación</button><div id="boatInviteQr" aria-label="QR de invitación" hidden></div><label for="boatInviteCode" style="margin-top:16px">Código de un solo uso</label><input id="boatInviteCode" readonly autocomplete="off" placeholder="Se muestra después de generarlo"><button id="boatInviteCopy" type="button">Copiar código</button><p id="boatInviteStatus" role="status" aria-live="polite"></p></form></dialog>
+  <script src="./vendor/qrcode-generator-2.0.4.js"></script>
+  <script src="./leaflet.js"></script>
   <script type="module" src="./dashboard.js"></script>
 </body>
 </html>

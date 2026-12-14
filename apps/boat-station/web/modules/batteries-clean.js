@@ -3,7 +3,7 @@ import {estimatedSoc,profiles,validateCurve} from '../charge-calculation.mjs';
 import {recentNetChargeTimes,clockMinutes,clockText,nextClockTime,projectedSoc} from '../battery-charge-schedule.mjs';
 const CURRENT_KEY='bs.batteries.current.v1',HISTORY_KEY='bs.batteries.history.v1',LEGACY_KEY='bs.batteries.state',ZOOM_KEY='bs.batteries.historyZoom.v3',OLD_ZOOM_KEY='bs.batteries.historyZoom.v2',VISIBILITY_KEY='bs.batteries.historyVisibility.v1',COLORS_KEY='bs.batteries.historyColors.v1',AVERAGE_BARS_KEY='bs.batteries.currentAverageBars.v1',SOC_CURVE_KEY='bs.batteries.historySocCurve.v1',BANK_AH_ADJUST_KEY='bs.batteries.historyBankAhAdjustment.v1',FACTOR_CURVE_KEY='bs.batteries.historyFactorCurve.v1',VOLTAGE_ESTIMATE_FACTOR_KEY='bs.batteries.historyVoltageEstimateFactor.v1';
 const DEFAULT_SOC_CURVE=[{voltage:10,soc:0},{voltage:12,soc:5},{voltage:12.8,soc:10},{voltage:13,soc:20},{voltage:13.12,soc:40},{voltage:13.2,soc:60},{voltage:13.28,soc:80},{voltage:13.4,soc:90},{voltage:13.6,soc:100}];
-const SAMPLE_MS=5000,SAVE_MS=2000,MAX_AGE=840*86400000,BARS=30,MAX_AH_GAP_MS=120000,CHARGE_EFFICIENCY=.99;
+const SAMPLE_MS=30000,SAVE_MS=2000,MAX_AGE=840*86400000,BARS=30,MAX_AH_GAP_MS=120000,CHARGE_EFFICIENCY=.99;
 const CORRECTION_WINDOW_MIN_MS=5000,CORRECTION_WINDOW_MAX_MS=12000;
 const ZOOMS=[['1 min',60000],['5 min',5*60000],['10 min',10*60000],['15 min',15*60000],['30 min',30*60000],['1 h',3600000],['3 h',3*3600000],['6 h',6*3600000],['12 h',12*3600000],['1 día',86400000],['7 días',7*86400000],['28 días',28*86400000]];
 export const CURRENT_HISTORY_SCALE_AMPS=40;
@@ -38,10 +38,7 @@ export function createBatteriesModule(requestRender,openManager){
   function readNativeBatteryConfig(){if(isClient())return null;try{const raw=window.StorageBridge?.getBatteryConfigSnapshot?.();if(!raw)return null;const data=JSON.parse(raw);if(data&&data.version===1&&Number.isFinite(data.revision)&&Array.isArray(data.batteries)&&data.batteries.every(b=>b&&typeof b==='object'&&b.id!==undefined))return data}catch(error){console.warn('Boat Station: no se pudo leer el respaldo de configuración',error)}return null}
   const nativeSaved=readNativeBatteryConfig();
   function mergeSavedBatteryConfig(local,native){if(!native||native.revision<=Number(local?._configRevision||0))return local||{};const previous=new Map((Array.isArray(local?.batteries)?local.batteries:[]).map(b=>[String(b.id),b]));return {...(local||{}),bankName:native.bankName,bankHistoryColor:native.bankHistoryColor,bankChargeCalculation:native.bankChargeCalculation||local?.bankChargeCalculation,chargeCalculationMigrationNote:native.chargeCalculationMigrationNote??local?.chargeCalculationMigrationNote,soccAnchor:native.soccAnchor??local?.soccAnchor,soccAnchorResult:native.soccAnchorResult??local?.soccAnchorResult,_configRevision:native.revision,batteries:native.batteries.map(b=>({...previous.get(String(b.id)),...b}))}}
-
-  const saved=mergeSavedBatteryConfig(localSaved,nativeSaved),sourceBatteries=Array.isArray(saved.batteries)?saved.batteries:[],legacyChargeConfigs=sourceBatteries.map(b=>b?.chargeCalculation).filter(c=>c&&typeof c==='object'),legacyCurveSignatures=new Set(legacyChargeConfigs.map(c=>JSON.stringify({mode:c.mode,cells:c.cells,veFactor:c.veFactor,points:c.points||[]}))),chargeCalculationMigrated=!saved.bankChargeCalculation&&legacyChargeConfigs.length>0,chargeCalculationCleanupRequired=sourceBatteries.some(b=>b?.chargeCalculation||b?.veFactor!==undefined),chargeCalculationMigrationNote=saved.chargeCalculationMigrationNote||(chargeCalculationMigrated&&legacyCurveSignatures.size>1?'Las baterías tenían curvas o Fv distintos. Se tomó la configuración de la primera como base compartida; revisá el tipo, la curva y el Fv del banco.':''),bankChargeCalculation=normalizeBankChargeCalculation(saved.bankChargeCalculation||legacyChargeConfigs[0]),batteries=sourceBatteries.map(b=>{const next={...b};delete next.chargeCalculation;delete next.veFactor;return next}),legacyHistory=read(HISTORY_KEY,[]),state={bankName:String(saved.bankName||'Banco principal'),bankHistoryColor:validColor(saved.bankHistoryColor,'#20d7e5'),bankChargeCalculation,chargeCalculationMigrationNote,batteries,history:Array.isArray(legacyHistory)?legacyHistory:[],soccAnchor:normalizeSoccAnchor(saved.soccAnchor),soccAnchorResult:saved.soccAnchorResult&&typeof saved.soccAnchorResult==='object'?clone(saved.soccAnchorResult):null,remoteAuthoritative:false,remoteStats:null,remoteOldest:null,root:null,lastSample:0};
-  if(!isClient()&&Array.isArray(legacyHistory)&&legacyHistory.length&&window.StorageBridge?.importBatteryChartHistory&&localStorage.getItem('bs.batteries.chartHistorySQLiteImported.v1')!=='1')try{const imported=window.StorageBridge.importBatteryChartHistory(JSON.stringify(legacyHistory));if(imported>=0)localStorage.setItem('bs.batteries.chartHistorySQLiteImported.v1','1')}catch(error){console.warn('Boat Station: no se pudo preservar el histórico anterior en SQLite',error)}
-
+  const saved=mergeSavedBatteryConfig(localSaved,nativeSaved),sourceBatteries=Array.isArray(saved.batteries)?saved.batteries:[],legacyChargeConfigs=sourceBatteries.map(b=>b?.chargeCalculation).filter(c=>c&&typeof c==='object'),legacyCurveSignatures=new Set(legacyChargeConfigs.map(c=>JSON.stringify({mode:c.mode,cells:c.cells,veFactor:c.veFactor,points:c.points||[]}))),chargeCalculationMigrated=!saved.bankChargeCalculation&&legacyChargeConfigs.length>0,chargeCalculationCleanupRequired=sourceBatteries.some(b=>b?.chargeCalculation||b?.veFactor!==undefined),chargeCalculationMigrationNote=saved.chargeCalculationMigrationNote||(chargeCalculationMigrated&&legacyCurveSignatures.size>1?'Las baterías tenían curvas o Fv distintos. Se tomó la configuración de la primera como base compartida; revisá el tipo, la curva y el Fv del banco.':''),bankChargeCalculation=normalizeBankChargeCalculation(saved.bankChargeCalculation||legacyChargeConfigs[0]),batteries=sourceBatteries.map(b=>{const next={...b};delete next.chargeCalculation;delete next.veFactor;return next}),state={bankName:String(saved.bankName||'Banco principal'),bankHistoryColor:validColor(saved.bankHistoryColor,'#20d7e5'),bankChargeCalculation,chargeCalculationMigrationNote,batteries,history:isClient()?[]:(Array.isArray(read(HISTORY_KEY,[]))?read(HISTORY_KEY,[]):[]),soccAnchor:normalizeSoccAnchor(saved.soccAnchor),soccAnchorResult:saved.soccAnchorResult&&typeof saved.soccAnchorResult==='object'?clone(saved.soccAnchorResult):null,remoteAuthoritative:false,remoteStats:null,root:null,lastSample:0};
   let currentFillTransparency=Math.max(0,Math.min(100,num(read(CURRENT_FILL_TRANSPARENCY_KEY,50))??50));
   let solarState=String(window.BoatStationSolarStatus?.state||'unknown');
   window.addEventListener('boatstation-solar-status',event=>{const next=String(event.detail?.state||'unknown');if(next===solarState)return;solarState=next;requestRender('batteries')});
@@ -108,7 +105,7 @@ export function createBatteriesModule(requestRender,openManager){
     }
     state.history=[...bins.values()].map(b=>({time:b.time,...(b.estimated?{estimated:true,estimateBatchId:b.estimateBatchId,estimateDescription:b.estimateDescription}:{}),soc:b.socN?b.soc/b.socN:null,current:b.currentN?b.current/b.currentN:null,currentLast:b.currentLast,voltage:b.voltageN?b.voltage/b.voltageN:null,...(b.ahN?{chargeAh:b.chargeAh,dischargeAh:b.dischargeAh,storedAh:b.storedAh}:{}),batteries:[...b.parts.values()].map(x=>({id:x.id,name:x.name,...(x.contributionN?{contribution:x.contribution/x.contributionN}:{}),current:x.currentN?x.current/x.currentN:null,currentLast:x.currentLast,voltage:x.voltageN?x.voltage/x.voltageN:null,...(x.ahN?{chargeAh:x.chargeAh,dischargeAh:x.dischargeAh,storedAh:x.storedAh}:{})}))})).concat(preserve).sort((a,b)=>a.time-b.time);
   }
-  function saveHistory(){if(!historyDirty)return;historyDirty=false;compactHistory()}
+  function saveHistory(){if(!historyDirty)return;historyDirty=false;compactHistory();write(HISTORY_KEY,state.history)}
   window.addEventListener('pagehide',()=>{saveCurrent(true);saveHistory()});
   function correctedVoltage(b){const voltage=num(b.voltage),current=num(b.current),correction=b.currentCorrection;if(voltage===null)return null;if(!correction||Number(correction.samples)<3||current===null)return voltage;const resistance=num(correction.resistanceOhm);if(resistance===null||resistance<=0)return voltage;const offset=Math.max(-.4,Math.min(.4,resistance*current));return voltage-offset}
   function accumulateCurrent(b,current,now){
@@ -344,22 +341,13 @@ export function createBatteriesModule(requestRender,openManager){
 
 
   function historyOffsetRange(ms){
-    let oldest=Number.isFinite(Number(state.remoteOldest))?Number(state.remoteOldest):Number.isFinite(Number(state.localOldest))?Number(state.localOldest):Infinity;
+    let oldest=Infinity;
     for(const point of state.history){const time=Number(point?.time);if(Number.isFinite(time))oldest=Math.min(oldest,time)}
     if(!Number.isFinite(oldest))return 0;
     const alignedEnd=Math.floor(Date.now()/ms)*ms+ms;
     return Math.max(0,Math.floor((alignedEnd-oldest)/ms)-BARS);
   }
   function clampHistoryOffset(value,ms){return Math.max(0,Math.min(historyOffsetRange(ms),Math.round(Number(value)||0)))}
-  let historyFetchKey='',historyFetchAt=0;
-  function visibleHistoryRange(){const ms=ZOOMS[zoom][1],alignedEnd=Math.floor(Date.now()/ms)*ms+ms;historyOffset=clampHistoryOffset(historyOffset,ms);const end=alignedEnd-historyOffset*ms;return{from:end-ms*BARS,to:end,intervalMs:ms}}
-  function mergeHistoryRows(rows){const byTime=new Map(state.history.map(row=>[Number(row.time),row]));for(const row of rows||[])if(Number.isFinite(Number(row?.time)))byTime.set(Number(row.time),row);state.history=[...byTime.values()].sort((a,b)=>Number(a.time)-Number(b.time));if(state.history.length>25000)state.history=state.history.slice(-25000)}
-  function loadVisibleHistory(root){
-    if(!root?.querySelector?.('[data-battery-history-chart]'))return;
-    const range=visibleHistoryRange(),key=`${range.from}:${range.to}:${range.intervalMs}`;if(key===historyFetchKey&&Date.now()-historyFetchAt<5000)return;historyFetchKey=key;historyFetchAt=Date.now();
-    if(state.remoteAuthoritative){window.BoatStationHistoryTransport?.readRange?.(range.from,range.to,5000).then(result=>{if(!result||key!==historyFetchKey)return;state.remoteOldest=Number(result.firstTime)||state.remoteOldest;mergeHistoryRows(result.rows);queueDraw(root)}).catch(()=>{});return}
-    try{const status=JSON.parse(window.StorageBridge?.getBatteryChartHistoryStatus?.()||'{}');state.localOldest=Number(status.firstTime)||state.localOldest;const raw=window.StorageBridge?.queryBatteryChartHistory?.(range.from,range.to,5000);if(raw){const rows=JSON.parse(raw);if(Array.isArray(rows)&&rows.length){mergeHistoryRows(rows);queueDraw(root)}}}catch(error){console.warn('Boat Station: no se pudo releer el histórico SQLite local',error)}
-  }
   function changeHistoryZoom(next,anchorTime=null,anchorFraction=.5){
     next=Math.max(0,Math.min(ZOOMS.length-1,Number(next)||0));if(next===zoom)return;
     const now=Date.now(),oldMs=ZOOMS[zoom][1],oldEnd=Math.floor(now/oldMs)*oldMs+oldMs-historyOffset*oldMs,oldStart=oldEnd-BARS*oldMs;
@@ -525,12 +513,10 @@ export function createBatteriesModule(requestRender,openManager){
     const now=Date.now();if(now-state.lastSample<SAMPLE_MS)return;state.lastSample=now;
     const previous=state.history[state.history.length-1],batteries=partsSnapshot();
     const integratedParts=batteries.filter(part=>num(part.storedAh)!==null),bankAh=integratedParts.length?integratedParts.reduce((sum,part)=>({chargeAh:sum.chargeAh+part.chargeAh,dischargeAh:sum.dischargeAh+part.dischargeAh,storedAh:sum.storedAh+part.storedAh}),{chargeAh:0,dischargeAh:0,storedAh:0}):intervalAh(previous?{time:previous.time,current:previous.currentLast??previous.current}:null,{current:s.current},now);
-    const row={time:now,soc:s.soc,current:s.current,currentLast:s.current,voltage:s.voltage,...(bankAh||{}),batteries};state.history.push(row);
-    if(!state.remoteAuthoritative){try{if(window.StorageBridge?.appendBatteryChartHistoryRow?.(JSON.stringify(row))!==true)console.warn('Boat Station: la muestra del gráfico no quedó confirmada en SQLite local')}catch(error){console.error('Boat Station: error guardando muestra en SQLite local',error)}try{window.CoreRuntimeBridge?.requestSync?.()}catch{}}
+    state.history.push({time:now,soc:s.soc,current:s.current,currentLast:s.current,voltage:s.voltage,...(bankAh||{}),batteries});
     for(const b of state.batteries)b.historyAh={chargeAh:0,dischargeAh:0,storedAh:0,coveredMs:0};
     historyDirty=true;saveHistory();
   }
-  setInterval(()=>{if(!state.remoteAuthoritative){const snapshot=stats();if(snapshot&&(snapshot.soc!==null||snapshot.current!==null))appendHistory(snapshot)}},SAMPLE_MS);
 
   let socViewport=null,factorViewport=null;
   let bankAhAdjustment=0,trialSocEnd=null,retrospectiveFactor=1,socSmoothingPoints=1,hasCalculatedSocCurve=false;const trialVisible={'voltage:bank-estimated':!hiddenSeries['voltage:bank-estimated'],'soc:bank-estimated':!hiddenSeries['soc:bank-estimated'],'ah:bank-remaining':!hiddenSeries['ah:bank-remaining'],'soc:bank-coulomb':!hiddenSeries['soc:bank-coulomb'],'soc:bank-coulomb-adjusted':!hiddenSeries['soc:bank-coulomb-adjusted']};
@@ -996,7 +982,7 @@ export function createBatteriesModule(requestRender,openManager){
     return true
   }
   function formatAhTick(value){const n=Number(value),a=Math.abs(n);return a>=10?String(Math.round(n)):a>=1?n.toFixed(1):a>=.1?n.toFixed(2):n.toFixed(3)}
-  function queueDraw(root=state.historyRoot||state.root,retries=0){if(drawPending)return;if(!root?.querySelector?.('[data-battery-history-chart]'))root=state.historyRoot||root;if(!root)return;loadVisibleHistory(root);drawPending=true;requestAnimationFrame(()=>{drawPending=false;if(!draw(root)&&root.querySelector?.('[data-battery-history-chart]')&&retries<6)setTimeout(()=>queueDraw(root,retries+1),80)})}
+  function queueDraw(root=state.historyRoot||state.root,retries=0){if(drawPending)return;if(!root?.querySelector?.('[data-battery-history-chart]'))root=state.historyRoot||root;if(!root)return;drawPending=true;requestAnimationFrame(()=>{drawPending=false;if(!draw(root)&&root.querySelector?.('[data-battery-history-chart]')&&retries<6)setTimeout(()=>queueDraw(root,retries+1),80)})}
   window.addEventListener('boatstation-page-change',event=>{if(event.detail?.id==='batteryHistory')queueDraw()});
   function historyBatteries(){const items=new Map();for(const b of state.batteries){const id=String(b.id||b.address||'');if(id)items.set(id,{id,name:String(b.name||b.deviceName||'Batería')})}for(const point of state.history)for(const part of point.batteries||[]){const id=String(part.id||part.name||'');if(id&&!items.has(id))items.set(id,{id,name:String(part.name||'Batería')})}return [...items.values()]}
   function getHistorySeriesColor(key,knownIds=null){key=String(key);const configured=validColor(historyColors[key],'');if(configured)return configured;const split=key.indexOf(':'),kind=key.slice(0,split),id=key.slice(split+1),ids=knownIds||historyBatteries().map(b=>b.id).sort();if(kind==='soc-charge'||kind==='soc-discharge'){const palette=kind==='soc-charge'?['#3fae54','#69c95b','#91db70','#b7ea8b']:['#b94149','#d65b5d','#e57a70','#f09c8b'];return palette[Math.max(0,ids.indexOf(id))%palette.length]}if(kind==='ah'&&id==='bank-remaining')return '#fff0a0';if(kind==='voltage'&&id==='bank-estimated')return '#ff9d54';if(kind==='soc'&&id==='bank-estimated')return '#c5a1ff';if(kind==='voltage'){const palette=['#f1c75b','#53c8ef','#ad8cff','#ff9878','#74d69b'];return palette[Math.max(0,ids.indexOf(id))%palette.length]}if(kind==='ah'||kind==='current'){const lineIds=[...new Set([...ids,'bank'])].sort();return getCurrentHistoryColor(id,lineIds)}return '#20d7e5'}
@@ -1119,17 +1105,46 @@ export function createBatteriesModule(requestRender,openManager){
       return true;
     }catch(error){historyWriteResult={batchId,status:'error',message:String(error?.message||error)};return false}
   }
-
-  // History is transferred separately by range from the Cloudflare history table.
-  function exportRemoteState(){return{historyWriteResult:clone(historyWriteResult),capabilities:{socCAnchor:true,batteryHistoryRange:true},soccAnchor:clone(state.soccAnchor),soccAnchorResult:clone(state.soccAnchorResult),bankName:state.bankName,bankHistoryColor:state.bankHistoryColor,bankChargeCalculation:clone(state.bankChargeCalculation),chargeCalculationMigrationNote:state.chargeCalculationMigrationNote,batteries:clone(state.batteries),statsSummary:clone(stats())}}
-  function applyRemoteHistoryRows(rows,firstTime){if(!state.remoteAuthoritative||!Array.isArray(rows))return;state.remoteOldest=Number(firstTime)||state.remoteOldest;mergeHistoryRows(rows);historyFetchAt=Date.now();requestRender('batteryHistory')}
-
+  // Remote needs the compacted Core history to render the same battery chart.
+  function exportRemoteState(){return{historyWriteResult:clone(historyWriteResult),capabilities:{socCAnchor:true},soccAnchor:clone(state.soccAnchor),soccAnchorResult:clone(state.soccAnchorResult),bankName:state.bankName,bankHistoryColor:state.bankHistoryColor,bankChargeCalculation:clone(state.bankChargeCalculation),chargeCalculationMigrationNote:state.chargeCalculationMigrationNote,batteries:clone(state.batteries),history:clone(state.history),statsSummary:clone(stats())}}
+  function importRecentBatteryHistoryToSnapshots(){
+    const bridge=window.CoreRuntimeBridge;
+    if(isClient()||typeof bridge?.importLocalBatteryHistorySnapshots!=='function'||!Array.isArray(state.history))return;
+    const cutoff=Date.now()-7*24*60*60*1000;
+    const savedStationId=localStorage.getItem('bs.stationId'),stationCode=String(localStorage.getItem('bs.stationCode')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,16);
+    const stationId=savedStationId||(stationCode.length===16?'bs-'+stationCode:null);
+    const configuredBoatId=String(localStorage.getItem('bs.boatId')||'').trim();
+    const identifiers={boatId:/^[A-Za-z0-9_-]{1,120}$/.test(configuredBoatId)?configuredBoatId:stationId,stationId};
+    const rows=state.history.filter(row=>Number(row?.time)>=cutoff&&Number(row?.time)<=Date.now()+60000).sort((a,b)=>Number(a.time)-Number(b.time)).map(row=>({...row,...identifiers}));
+    let offset=0,batchSize=10;
+    const importLocalNext=()=>{
+      const batch=rows.slice(offset,offset+batchSize);if(!batch.length)return;
+      try{
+        const result=JSON.parse(bridge.importLocalBatteryHistorySnapshots(JSON.stringify(batch))||'{}');
+        if(result.error){if(result.error==='batch_too_large'&&batchSize>1){batchSize=Math.max(1,Math.floor(batchSize/2));setTimeout(importLocalNext,50);return}console.warn('Boat Station: no se pudo importar un lote de histórico local',result.error);return}
+        offset+=batch.length;
+      }catch(error){console.warn('Boat Station: importación del histórico local interrumpida; se reanudará al volver a abrir',error);return}
+      setTimeout(importLocalNext,50);
+    };
+    const importSqliteNext=after=>{
+      if(typeof bridge.importLegacySqliteBatteryHistoryPage!=='function'){if(rows.length)setTimeout(importLocalNext,1200);return}
+      let result;
+      try{result=JSON.parse(bridge.importLegacySqliteBatteryHistoryPage(after,10,identifiers.boatId,identifiers.stationId)||'{}')}
+      catch(error){console.warn('Boat Station: importación SQLite interrumpida; se reanudará al volver a abrir',error);if(rows.length)setTimeout(importLocalNext,1200);return}
+      if(result.error){console.warn('Boat Station: no se pudo importar una página SQLite del histórico',result.error);if(rows.length)setTimeout(importLocalNext,1200);return}
+      if(result.done){if(rows.length)setTimeout(importLocalNext,1200);return}
+      if(Number(result.next)<=after){console.warn('Boat Station: cursor SQLite sin avance; se detiene la importación para reintentar al volver a abrir');return}
+      setTimeout(()=>importSqliteNext(Number(result.next)),50);
+    };
+    setTimeout(()=>importSqliteNext(0),1200);
+  }
+  importRecentBatteryHistoryToSnapshots();
   function applyRemoteState(remote){if(!remote||typeof remote!=='object')return;state.remoteAuthoritative=true;if(remote.soccAnchor!==undefined)state.soccAnchor=normalizeSoccAnchor(remote.soccAnchor);if(remote.soccAnchorResult!==undefined)state.soccAnchorResult=remote.soccAnchorResult&&typeof remote.soccAnchorResult==='object'?clone(remote.soccAnchorResult):null;if(typeof remote.bankName==='string')state.bankName=remote.bankName;if(remote.bankHistoryColor!==undefined)state.bankHistoryColor=validColor(remote.bankHistoryColor,state.bankHistoryColor);if(remote.bankChargeCalculation&&typeof remote.bankChargeCalculation==='object')state.bankChargeCalculation=normalizeBankChargeCalculation(remote.bankChargeCalculation);else if(Array.isArray(remote.batteries)){const legacy=remote.batteries.map(b=>b?.chargeCalculation).find(c=>c&&typeof c==='object');if(legacy)state.bankChargeCalculation=normalizeBankChargeCalculation(legacy)}if(typeof remote.chargeCalculationMigrationNote==='string')state.chargeCalculationMigrationNote=remote.chargeCalculationMigrationNote;if(Array.isArray(remote.batteries)){state.batteries=remote.batteries.map(b=>{const next={...b};delete next.chargeCalculation;delete next.veFactor;return next})}if(Array.isArray(remote.history))state.history=clone(remote.history);requestRender('batteries');window.dispatchEvent(new CustomEvent('boatstation-battery-state',{detail:stats()}))}
   function setScanDevices(list){state.scanDevices=Array.isArray(list)?clone(list):[]}
   function setSoccAnchor(payload){const time=Number(payload?.timestamp),knownAh=Number(payload?.knownAh),capacityAh=Number(payload?.capacityAh),actualCapacity=stats().cap,description=String(payload?.description||'').trim();const invalid=!Number.isSafeInteger(time)||time<=0||time>Date.now()+60000||!Number.isFinite(knownAh)||!Number.isFinite(capacityAh)||capacityAh<=0||knownAh<0||knownAh>capacityAh||!description||description.length>240||actualCapacity<=0||Math.abs(actualCapacity-capacityAh)>Math.max(1,actualCapacity*.01);if(invalid){state.soccAnchorResult={status:'error',message:'Ancla SOCc inválida o capacidad distinta a la del banco.',time:Number.isFinite(time)?time:null};saveCurrent(true);requestRender('batteries');return false}const previousAnchor=state.soccAnchor;state.soccAnchor={time,knownAh,capacityAh,description,setAt:Date.now()};state.soccAnchorResult={status:'applied',time,knownAh,capacityAh,socPercent:100*knownAh/capacityAh,description,setAt:state.soccAnchor.setAt};if(!saveCurrent(true)){state.soccAnchor=previousAnchor;state.soccAnchorResult={status:'error',message:'No se pudo guardar el ancla SOCc en el dispositivo.',time};return false}requestRender('batteries');requestRender('batteryHistory');window.dispatchEvent(new CustomEvent('boatstation-socc-anchor',{detail:clone(state.soccAnchorResult)}));return true}
   function executeRemoteCommand(command,payload){if(command==='battery.socc.setAnchor')return setSoccAnchor(payload);if(command==='battery.history.writeFields')return writeHistoryFields(payload);if(command==='battery.history.insertEstimated')return insertEstimatedHistory(payload);if(command==='battery.edit'&&payload?.voltageAutoAction&&typeof payload.voltageAutoAction.active==='boolean')setVoltageAutoCalibration(payload?.id,payload.voltageAutoAction.active,payload.voltageAutoAction.actionId);else if(command==='battery.edit'&&Array.isArray(payload?.voltageCalibrationPoints))setVoltageCalibrationPoints(payload?.id,payload.voltageCalibrationPoints);else if(command==='battery.bankChargeCalculation')return setBankChargeCalculation(payload?.config);else if(command==='battery.edit'&&payload?.veFactor!==undefined)return setBankChargeCalculation({...state.bankChargeCalculation,veFactor:payload.veFactor});else if(command==='battery.chargeCalculation'){const config=payload?.config||{};return setBankChargeCalculation({...state.bankChargeCalculation,...config})}else if(command==='battery.currentHistoryColor')setCurrentHistoryColor(payload?.id,payload?.color);else if(command==='battery.bankHistoryColor')setBankHistoryColor(payload?.color);else if(command==='battery.add')addBattery(payload?.device||payload);else if(command==='battery.remove')removeBattery(payload?.id);else if(command==='battery.renameBank')renameBank(payload?.name);else if(command==='battery.scan')try{window.BoatStationCore?.openBluetoothScanner?.()||window.NativeBridge?.startBatteryScan?.()}catch{}}
   window.addEventListener('resize',()=>queueDraw());
-  window.BoatStationBatteryState={exportRemoteState,applyRemoteState,applyRemoteHistoryRows,executeRemoteCommand,setScanDevices,isRemote:()=>state.remoteAuthoritative};
+  window.BoatStationBatteryState={exportRemoteState,applyRemoteState,executeRemoteCommand,setScanDevices,isRemote:()=>state.remoteAuthoritative};
   return{id:'batteries',name:'Baterías',pages:4,summary,page,socCalculationPage,afterRender,state,getIndicatorSocSource,setIndicatorSocSource,getChargeSchedule,setChargeSchedule,isHistoryInteracting,updateBattery,addBattery,removeBattery,renameBank,getBankChargeCalculation,setBankChargeCalculation,setChargeCalculation,setVoltageCalibrationPoints,setVoltageAutoCalibration,estimatedVoltage,setBankHistoryColor,setCurrentHistoryColor,getCurrentHistoryColor,historyBatteries,getHistorySeriesColor,setHistorySeriesColor,isHistorySeriesVisible,setHistorySeriesVisible,stats,exportHistoryCsv:downloadHistoryCsv,exportRemoteState,applyRemoteState};
 }
 

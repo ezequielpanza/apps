@@ -8,7 +8,6 @@ import android.database.Cursor;
 import android.content.Intent;
 import android.Manifest;
 import android.content.pm.PackageManager;
-import android.graphics.Bitmap;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorManager;
@@ -24,7 +23,6 @@ import android.os.Environment;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
-import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -44,9 +42,6 @@ import androidx.webkit.WebViewAssetLoader;
 import com.google.zxing.integration.android.IntentIntegrator;
 import com.google.zxing.integration.android.IntentResult;
 
-import com.google.zxing.BarcodeFormat;
-import com.google.zxing.MultiFormatWriter;
-import com.google.zxing.common.BitMatrix;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -246,7 +241,6 @@ public class MainActivityCore extends MainActivityV100 {
         @JavascriptInterface public void reloadWeb(){runOnUiThread(()->{if(coreWebView!=null){coreWebView.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);coreWebView.loadUrl(WEB_URL+"&t="+System.currentTimeMillis());}});}
     }
     public class NativeToolsBridge {
-        @JavascriptInterface public String qrDataUrl(String payload){try{BitMatrix m=new MultiFormatWriter().encode(payload,BarcodeFormat.QR_CODE,640,640);Bitmap bmp=Bitmap.createBitmap(640,640,Bitmap.Config.ARGB_8888);for(int y=0;y<640;y++)for(int x=0;x<640;x++)bmp.setPixel(x,y,m.get(x,y)?0xFF000000:0xFFFFFFFF);ByteArrayOutputStream out=new ByteArrayOutputStream();bmp.compress(Bitmap.CompressFormat.PNG,100,out);return"data:image/png;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);}catch(Exception e){return"";}}
         @JavascriptInterface public String appVersion(){return BuildConfig.VERSION_NAME;}
         @JavascriptInterface public void scanQr(){runOnUiThread(()->{try{IntentIntegrator scanner=new IntentIntegrator(MainActivityCore.this);scanner.setDesiredBarcodeFormats(IntentIntegrator.QR_CODE);scanner.setPrompt("Escaneá el QR de Boat Station");scanner.setBeepEnabled(false);scanner.setOrientationLocked(true);scanner.initiateScan();}catch(Exception ignored){}});}
         @JavascriptInterface public void exportGpx(String gpx){pendingGpx=gpx==null?"":gpx;runOnUiThread(MainActivityCore.this::chooseGpxExport);}

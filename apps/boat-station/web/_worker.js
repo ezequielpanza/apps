@@ -10,6 +10,9 @@ const corsHeaders = {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if ((url.pathname === "/dashboard" || url.pathname === "/dashboard/") && (request.method === "GET" || request.method === "HEAD")) {
+      return env.ASSETS.fetch(new Request(new URL("/dashboard.html" + url.search, url.origin), request));
+    }
     if ((url.pathname === "/BoatStation.apk" || url.pathname === "/BoatStation-LastVersion.apk") && (request.method === "GET" || request.method === "HEAD")) {
       const releaseResponse = await env.ASSETS.fetch(new Request(new URL("/apk-release.json", url.origin), {headers: {"Cache-Control": "no-cache"}}));
       if (!releaseResponse.ok) return new Response("APK release metadata unavailable", {status: 503, headers: corsHeaders});

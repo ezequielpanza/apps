@@ -5,8 +5,6 @@ on:
     branches: [main]
     paths:
       - 'apps/boat-station/core/**'
-      - 'apps/boat-station/web/**'
-      - '.github/workflows/boat-station-apk.yml'
   workflow_dispatch:
 
 permissions:
@@ -82,11 +80,15 @@ jobs:
           BASE=apps/boat-station/core/releases/BoatStation-1.2.232.apk
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          VERSION_NAME=$(tr -d '\r\n ' < apps/boat-station/core/VERSION)
+          VERSION_CODE=$(sed -n "s/^[[:space:]]*versionCode \([0-9][0-9]*\).*/\1/p" apps/boat-station/core/app/build.gradle | head -n 1)
           "$APKSIGNER" verify --verbose "$BASE"
           "$APKSIGNER" verify --verbose "$APK"
           cert_digest() { "$APKSIGNER" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':'; }
           test "$(cert_digest "$BASE")" = "$(cert_digest "$APK")"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.boatstation.app' versionCode='11228' versionName='1.2.236'"
+          test -n "$VERSION_NAME"
+          test -n "$VERSION_CODE"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.boatstation.app' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
 
       - name: Stage APK
         run: |

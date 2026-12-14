@@ -18,9 +18,8 @@ android {
         applicationId 'com.boatstation.app'
         minSdk 26
         targetSdk 35
-
-        versionCode 11228
-        versionName '1.2.236'
+        versionCode 11238
+        versionName '1.2.238'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 

@@ -1,51 +1,105 @@
 export class StationState {
-  constructor(state, env) { this.state = state; this.env = env; }
+  constructor(state, env) { this.state = state; this.env = env; this.snapshotSchemaReady = false; }
+
+  ensureSnapshotSchema() {
+    if (this.snapshotSchemaReady) return;
+    this.state.storage.sql.exec("CREATE TABLE IF NOT EXISTS snapshots (time_ms INTEGER NOT NULL, record_type TEXT NOT NULL, source_key TEXT NOT NULL DEFAULT '', payload TEXT NOT NULL, provenance_json TEXT NOT NULL, completeness TEXT NOT NULL, received_at INTEGER NOT NULL, PRIMARY KEY (time_ms, record_type, source_key))");
+    this.state.storage.sql.exec("CREATE INDEX IF NOT EXISTS snapshots_by_received_at ON snapshots(received_at)");
+    this.snapshotSchemaReady = true;
+  }
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (request.method === 'POST' && url.pathname.endsWith('/boat-client-presence')) {
+      const body = await request.json().catch(() => null), clientId = String(body?.clientId || ''), clientName = String(body?.clientName || 'Boat Station Client');
+      if (!routeStationId(url.pathname) || !/^[A-Za-z0-9_.:-]{8,120}$/.test(clientId)) return json({error: 'invalid client identity'}, 400);
+      const clients = (await this.state.storage.get('clients')) || {};
+      clients[clientId] = {name: clientName.slice(0, 80), lastSeen: Date.now()};
+      for (const [id, client] of Object.entries(clients)) if (Date.now() - client.lastSeen > 120000) delete clients[id];
+      await this.state.storage.put('clients', clients);
+      return json({ok: true});
+    }
+    if (request.method === 'POST' && url.pathname.endsWith('/boat-association/invite')) {
+      const body = await request.json().catch(() => null);
+      const stationId = routeStationId(url.pathname), boatId = String(body?.boatId || '').trim(), token = String(body?.stationToken || '').trim();
+      if (!stationId || !/^[A-Za-z0-9_-]{1,120}$/.test(boatId) || !/^pc-[A-Z0-9]{16}$/.test(token) || stationId !== 'bs-' + token.slice(3)) return json({error: 'invalid station association'}, 400);
+      const existingToken = await this.state.storage.get('token');
+      if (existingToken && existingToken !== token) return json({error: 'station token does not match'}, 409);
+      await this.state.storage.put('token', token);
+      // An explicitly redeemed, one-time Boat invitation may move this station
+      // to another Boat; existing rows in its previous Boat remain untouched.
+      await this.state.storage.put('boatId', boatId);
+      return json({ok: true, boatId, stationId});
+    }
+    if (request.method === 'POST' && url.pathname.endsWith('/boat-association')) {
+      const associationToken = this.env.BOAT_ASSOCIATION_TOKEN;
+      const bearer = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1] || '';
+      if (!associationToken) return json({error: 'boat association is not configured'}, 503);
+      if (!bearer || bearer !== associationToken) return json({error: 'unauthorized'}, 401);
+      const stationId = routeStationId(url.pathname);
+      const body = await request.json().catch(() => null);
+      const boatId = String(body?.boatId || '').trim();
+      if (!stationId || !/^[A-Za-z0-9_-]{1,120}$/.test(boatId)) return json({error: 'invalid boatId'}, 400);
+      await this.state.storage.put('boatId', boatId);
+      return json({ok: true, stationId, boatId});
+    }
     const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || url.searchParams.get('token') || '';
-    const storedToken = await this.state.storage.get('token');
+    let storedToken = await this.state.storage.get('token');
 
     if (request.method === 'POST' && url.pathname.endsWith('/state')) {
       const body = await request.json();
       if (!body || !body.token) return json({error: 'missing token'}, 400);
       if (storedToken && storedToken !== body.token) return json({error: 'unauthorized'}, 401);
       if (!storedToken) await this.state.storage.put('token', body.token);
-      const previous = await this.state.storage.get('state');
-      const snapshot = body.snapshot || {};
-      const historySql = this.state.storage.sql;
-      if (historySql && !(await this.state.storage.get('battery-history-legacy-seeded'))) {
-        historySql.exec('CREATE TABLE IF NOT EXISTS battery_history_rows(time_ms INTEGER PRIMARY KEY,row_json TEXT NOT NULL,sources_json TEXT NOT NULL,origin TEXT NOT NULL,batch_id TEXT,created_at INTEGER NOT NULL)');
-        historySql.exec('CREATE INDEX IF NOT EXISTS battery_history_time_idx ON battery_history_rows(time_ms)');
-        historySql.exec('CREATE TABLE IF NOT EXISTS battery_history_batches(batch_id TEXT PRIMARY KEY,payload_hash TEXT NOT NULL,result_json TEXT NOT NULL,created_at INTEGER NOT NULL)');
-        const oldRows = previous?.snapshot?.telemetry?.batteryState?.history || snapshot?.telemetry?.batteryState?.history;
-        for (const row of Array.isArray(oldRows) ? oldRows : []) {
-          const time = Number(row?.time); if (!Number.isSafeInteger(time) || time <= 0) continue;
-          const sources = {}, markers = row?.fieldEstimates || {};
-          for (const key of Object.keys(row || {})) if (!['time','batteries','fieldEstimates','estimated','estimateBatchId','estimateDescription'].includes(key)) sources[key] = markers[key] ? (markers[key].estimated === true ? 'estimated' : 'legacy') : row?.estimated === true ? 'estimated' : 'legacy';
-          for (const part of row?.batteries || []) for (const key of Object.keys(part || {})) if (!['id','name','fieldEstimates'].includes(key)) sources[`batteries.${encodeURIComponent(String(part.id || part.name || 'battery'))}.${key}`] = part.fieldEstimates?.[key] ? (part.fieldEstimates[key].estimated === true ? 'estimated' : 'legacy') : row?.estimated === true ? 'estimated' : 'legacy';
-          historySql.exec('INSERT OR IGNORE INTO battery_history_rows(time_ms,row_json,sources_json,origin,batch_id,created_at) VALUES(?,?,?,?,?,?)', time, JSON.stringify(row), JSON.stringify(sources), 'legacy', null, Date.now());
-        }
-        await this.state.storage.put('battery-history-legacy-seeded', true);
-      }
-      const previousGps = previous?.snapshot?.telemetry?.gpsState;
-      const nextGps = snapshot.telemetry?.gpsState;
-      // GPS history is sent in a periodic full batch. Keep it across the
-      // shorter telemetry snapshots that intentionally omit historyRoute.
-      if (nextGps?.alwaysRecord && Number(nextGps.historyHours) > 0 &&
-          !Array.isArray(nextGps.historyRoute) && Array.isArray(previousGps?.historyRoute)) {
-        const cutoff = Date.now() - Number(nextGps.historyHours) * 60 * 60 * 1000;
-        nextGps.historyRoute = previousGps.historyRoute.filter(point =>
-          Number.isFinite(Number(point?.time)) && Number(point.time) >= cutoff
-        );
-        nextGps.historyPointCount = nextGps.historyRoute.length;
-      }
+      const snapshot = stripSnapshotHistory(body.snapshot || {});
       const record = {updatedAt: Date.now(), boatName: body.boatName || 'Boat Station', snapshot, version: body.version || null};
       await this.state.storage.put('state', record);
+      const stationId = routeStationId(url.pathname);
+      let boatId = await this.state.storage.get('boatId');
+      if (!boatId && stationId) {
+        boatId = stationId;
+        await this.state.storage.put('boatId', boatId);
+      }
+      if (boatId && stationId && this.env.BOATS) {
+        try {
+          const id = this.env.BOATS.idFromName(boatId);
+          await this.env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/live', {
+            method: 'POST', headers: {'content-type': 'application/json'},
+            body: JSON.stringify({boatId, stationId, updatedAt: record.updatedAt, boatName: record.boatName, version: record.version, snapshot})
+          }));
+        } catch { /* Keep station state available if the additive Boat mirror is unavailable. */ }
+      }
       return json({ok: true, updatedAt: record.updatedAt});
     }
 
-    if (!storedToken || token !== storedToken) return json({error: 'unauthorized'}, 401);
+    const isFullSnapshotSync = request.method === 'POST' && url.pathname.endsWith('/snapshots');
+    const isBatteryHistoryImport = request.method === 'POST' && url.pathname.endsWith('/snapshot-imports/battery-history');
+    if (!storedToken && isFullSnapshotSync && token) {
+      storedToken = token;
+      await this.state.storage.put('token', storedToken);
+    }
+    if (isBatteryHistoryImport) {
+      // Historical import is a server-to-server operation. Never authorize it
+      // with the station pairing token, which is also held by client apps.
+      const importToken = this.env.SNAPSHOT_IMPORT_TOKEN;
+      const authorization = request.headers.get('authorization') || '';
+      const bearer = authorization.match(/^Bearer\s+(.+)$/i)?.[1] || '';
+      if (!importToken) return json({error: 'snapshot import is not configured'}, 503);
+      if (!bearer || bearer !== importToken) return json({error: 'unauthorized'}, 401);
+    } else if (!storedToken || token !== storedToken) {
+      return json({error: 'unauthorized'}, 401);
+    }
+
+    if (isFullSnapshotSync || isBatteryHistoryImport) {
+      const body = await request.json().catch(() => null);
+      const existingBoatId = await this.state.storage.get('boatId');
+      const identity = resolveSnapshotIdentity(body, url.pathname, existingBoatId);
+      if (!identity) return json({error: 'stationId must match the route and boatId must be valid'}, 400);
+      if (isBatteryHistoryImport && !body?.boatId) return json({error: 'boatId is required for historical import'}, 400);
+      if (!existingBoatId) await this.state.storage.put('boatId', identity.boatId);
+      const forwardBody = JSON.stringify({...body, ...identity});
+      return forwardBoatSnapshotRequest(this.env.BOATS, isBatteryHistoryImport ? '/snapshot-imports/battery-history' : '/snapshots', forwardBody);
+    }
 
     if (request.method === 'GET' && url.pathname.endsWith('/state')) {
       const clientId = url.searchParams.get('clientId');
@@ -56,7 +110,7 @@ export class StationState {
         for (const [id, client] of Object.entries(clients)) if (Date.now() - client.lastSeen > 120000) delete clients[id];
         await this.state.storage.put('clients', clients);
       }
-      return json((await this.state.storage.get('state')) || {updatedAt: 0, boatName: 'Boat Station', snapshot: {}});
+      return json(stripSnapshotHistory((await this.state.storage.get('state')) || {updatedAt: 0, boatName: 'Boat Station', snapshot: {}}));
     }
 
     if (url.pathname.endsWith('/commands')) {
@@ -91,11 +145,6 @@ export class StationState {
 
     const diagnosticRoute = url.pathname.match(/\/diagnostics\/([A-Za-z0-9-]{16,64})(?:\/(result))?$/);
     if (diagnosticRoute) return this.handleDiagnosticQuery(request, diagnosticRoute[1], diagnosticRoute[2] || "");
-
-
-    const batteryHistoryRoute = url.pathname.match(/\/battery-history\/(sync|range|inject|status)$/);
-    if (batteryHistoryRoute) return this.handleBatteryHistory(request, batteryHistoryRoute[1]);
-
 
     const exportRoute = url.pathname.match(/\/exports\/([A-Za-z0-9-]+)(?:\/(chunks\/(\d+)|complete|error|file))?$/);
     if (exportRoute) return this.handleExport(request, exportRoute);
@@ -158,182 +207,6 @@ export class StationState {
     }
     return json({error: "method not allowed"}, 405);
   }
-
-
-  async handleBatteryHistory(request, action) {
-    const sql = this.state.storage.sql;
-    if (!sql) return json({error: 'battery history database unavailable'}, 503);
-    sql.exec(`CREATE TABLE IF NOT EXISTS battery_history_rows (
-      time_ms INTEGER PRIMARY KEY, row_json TEXT NOT NULL, sources_json TEXT NOT NULL,
-      origin TEXT NOT NULL, batch_id TEXT, created_at INTEGER NOT NULL
-    )`);
-    sql.exec('CREATE INDEX IF NOT EXISTS battery_history_time_idx ON battery_history_rows(time_ms)');
-    sql.exec('CREATE TABLE IF NOT EXISTS battery_history_batches (batch_id TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, result_json TEXT NOT NULL, created_at INTEGER NOT NULL)');
-    const legacyDone = await this.state.storage.get('battery-history-legacy-seeded');
-    if (!legacyDone) {
-      const current = await this.state.storage.get('state');
-      const legacy = current?.snapshot?.telemetry?.batteryState?.history;
-      if (Array.isArray(legacy)) {
-        for (const row of legacy) {
-          const time = Number(row?.time);
-          if (!Number.isSafeInteger(time) || time <= 0) continue;
-          const sources = {};
-          const estimate = row?.fieldEstimates || {};
-          for (const key of Object.keys(row || {})) if (!['time','batteries','fieldEstimates','estimated','estimateBatchId','estimateDescription'].includes(key)) sources[key] = estimate[key] ? (estimate[key].estimated === true ? 'estimated' : 'legacy') : row?.estimated === true ? 'estimated' : 'legacy';
-          for (const part of row?.batteries || []) for (const key of Object.keys(part || {})) if (!['id','name','fieldEstimates'].includes(key)) sources[`batteries.${encodeURIComponent(String(part.id || part.name || 'battery'))}.${key}`] = part.fieldEstimates?.[key] ? (part.fieldEstimates[key].estimated === true ? 'estimated' : 'legacy') : row?.estimated === true ? 'estimated' : 'legacy';
-          sql.exec('INSERT OR IGNORE INTO battery_history_rows(time_ms,row_json,sources_json,origin,batch_id,created_at) VALUES(?,?,?,?,?,?)', time, JSON.stringify(row), JSON.stringify(sources), 'legacy', null, Date.now());
-        }
-      }
-      await this.state.storage.put('battery-history-legacy-seeded', true);
-    }
-    const rowsForRange = (from, to, limit, offset=0) => sql.exec(
-      'SELECT row_json FROM battery_history_rows WHERE time_ms>=? AND time_ms<=? ORDER BY time_ms ASC LIMIT ? OFFSET ?',
-      from, to, limit, offset
-    ).toArray().map(item => JSON.parse(item.row_json));
-    if (request.method === 'GET' && action === 'range') {
-      const url = new URL(request.url), from = Number(url.searchParams.get('from')), to = Number(url.searchParams.get('to'));
-      const limit = Math.max(1, Math.min(5000, Number(url.searchParams.get('limit')) || 1000)), offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
-      if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from <= 0 || to < from) return json({error: 'invalid time range'}, 400);
-      const total = Number(sql.exec('SELECT COUNT(*) AS count FROM battery_history_rows WHERE time_ms>=? AND time_ms<=?', from, to).toArray()[0]?.count) || 0;
-      const sample = url.searchParams.get('sample') === '1';
-      const stride = sample && total ? Math.max(1, Math.ceil(total / limit)) : 1;
-      const rows = sample
-        ? sql.exec(`SELECT row_json FROM (SELECT row_json,ROW_NUMBER() OVER(ORDER BY time_ms) AS rn,COUNT(*) OVER() AS n FROM battery_history_rows WHERE time_ms>=? AND time_ms<=?) WHERE (rn-1)%?=0 OR rn=n ORDER BY rn LIMIT ?`, from, to, stride, limit).toArray().map(item => JSON.parse(item.row_json))
-        : rowsForRange(from, to, limit, offset);
-      const bounds=sql.exec('SELECT MIN(time_ms) AS first,MAX(time_ms) AS last FROM battery_history_rows').toArray()[0]||{};
-      return json({rows, returned: rows.length, total, from, to, offset, firstTime:bounds.first??null,lastTime:bounds.last??null,hasMore: offset + rows.length < total});
-    }
-    if (request.method === 'GET' && action === 'status') {
-      const row = sql.exec('SELECT COUNT(*) AS count,MIN(time_ms) AS first,MAX(time_ms) AS last FROM battery_history_rows').toArray()[0] || {};
-      return json({total: Number(row.count) || 0, first: row.first ?? null, last: row.last ?? null});
-    }
-    if (request.method !== 'POST') return json({error: 'method not allowed'}, 405);
-    const body = await request.json();
-    if (action === 'sync') {
-      const rows = body?.rows;
-      if (!Array.isArray(rows) || !rows.length || rows.length > 100) return json({error: 'expected 1 to 100 rows'}, 400);
-      if (JSON.stringify(rows).length > 500000) return json({error: 'batch exceeds 500 KiB'}, 413);
-      const normalized = [];
-      let prior = 0;
-      for (const row of rows) {
-        const time = Number(row?.time), encoded = JSON.stringify(row);
-        if (!Number.isSafeInteger(time) || time <= prior || encoded.length > 65536) return json({error: 'rows must be FIFO, unique, and at most 64 KiB each'}, 400);
-        normalized.push({time, encoded}); prior = time;
-      }
-      const batchId = String(body?.batchId || '');
-      if (!/^[A-Za-z0-9_-]{1,96}$/.test(batchId)) return json({error: 'invalid batchId'}, 400);
-      const payloadHash = await sha256(JSON.stringify(rows));
-      const priorBatch = sql.exec('SELECT payload_hash,result_json FROM battery_history_batches WHERE batch_id=?', batchId).toArray()[0];
-      if (priorBatch) return priorBatch.payload_hash === payloadHash ? json(JSON.parse(priorBatch.result_json)) : json({error: 'batchId reused with different content'}, 409);
-      for (const row of normalized) {
-        const existing = sql.exec('SELECT row_json,origin FROM battery_history_rows WHERE time_ms=?', row.time).toArray()[0];
-        if (existing && ['legacy','bms'].includes(existing.origin) && stableJson(JSON.parse(existing.row_json)) !== stableJson(JSON.parse(row.encoded)))
-          return json({error: 'timestamp already contains different preserved history; row was not changed', time: row.time}, 409);
-      }
-      const response = {ok: true, batchId, confirmedThrough: normalized[normalized.length - 1].time, confirmedRows: normalized.length};
-      this.state.storage.transactionSync(() => {
-        for (const row of normalized) {
-          const existing = sql.exec('SELECT row_json,sources_json,origin FROM battery_history_rows WHERE time_ms=?', row.time).toArray()[0];
-          if (!existing) {
-            const record = JSON.parse(row.encoded), sources = {};
-            for (const key of Object.keys(record)) if (!['time','batteries','fieldEstimates','estimated','estimateBatchId','estimateDescription'].includes(key)) sources[key] = 'bms';
-            for (const part of record.batteries || []) for (const key of Object.keys(part)) if (!['id','name','fieldEstimates'].includes(key)) sources[`batteries.${encodeURIComponent(String(part.id || part.name || 'battery'))}.${key}`] = part.fieldEstimates?.[key]?.estimated ? 'estimated' : 'bms';
-            sql.exec('INSERT INTO battery_history_rows(time_ms,row_json,sources_json,origin,batch_id,created_at) VALUES(?,?,?,?,?,?)', row.time, row.encoded, JSON.stringify(sources), 'bms', batchId, Date.now());
-          } else if (existing.origin !== 'bms') {
-            const record = JSON.parse(existing.row_json), incoming = JSON.parse(row.encoded), sources = JSON.parse(existing.sources_json || '{}');
-            for (const [key, value] of Object.entries(incoming)) {
-              if (key === 'batteries' && Array.isArray(value)) {
-                record.batteries = Array.isArray(record.batteries) ? record.batteries : [];
-                for (const nextPart of value) {
-                  const id = String(nextPart.id || nextPart.name || 'battery'), oldPart = record.batteries.find(p => String(p.id || p.name || 'battery') === id);
-                  if (!oldPart) {
-                    record.batteries.push(nextPart);
-                    for (const field of Object.keys(nextPart)) if (!['id','name','fieldEstimates'].includes(field)) sources[`batteries.${encodeURIComponent(id)}.${field}`] = nextPart.fieldEstimates?.[field]?.estimated === true ? 'estimated' : 'bms';
-                    continue;
-                  }
-                  for (const [field, fieldValue] of Object.entries(nextPart)) {
-                    const path = `batteries.${encodeURIComponent(id)}.${field}`;
-                    if (field === 'fieldEstimates' || ['id','name'].includes(field) || sources[path] !== 'estimated') continue;
-                    oldPart[field] = fieldValue; sources[path] = 'bms';
-                  }
-                }
-              } else if (!['time','fieldEstimates','estimated','estimateBatchId','estimateDescription'].includes(key) && sources[key] === 'estimated') { record[key] = value; sources[key] = 'bms'; }
-            }
-            record._fieldSources = sources;
-            sql.exec('UPDATE battery_history_rows SET row_json=?,sources_json=?,origin=?,batch_id=? WHERE time_ms=?', JSON.stringify(record), JSON.stringify(sources), 'bms', batchId, row.time);
-          }
-        }
-        sql.exec('INSERT INTO battery_history_batches(batch_id,payload_hash,result_json,created_at) VALUES(?,?,?,?)', batchId, payloadHash, JSON.stringify(response), Date.now());
-      });
-      return json(response);
-    }
-    if (action === 'inject') {
-      const source = body?.source, batchId = String(body?.batchId || ''), rows = body?.rows;
-      if (!['manual','estimated'].includes(source) || !/^[A-Za-z0-9_-]{1,96}$/.test(batchId) || !Array.isArray(rows) || !rows.length || rows.length > 1000) return json({error: 'invalid insertion'}, 400);
-      if (JSON.stringify(body).length > 500000) return json({error: 'insertion exceeds 500 KiB'}, 413);
-      const payloadHash = await sha256(JSON.stringify(body));
-      const priorBatch = sql.exec('SELECT payload_hash,result_json FROM battery_history_batches WHERE batch_id=?', batchId).toArray()[0];
-      if (priorBatch) return priorBatch.payload_hash === payloadHash ? json(JSON.parse(priorBatch.result_json)) : json({error: 'batchId reused with different content'}, 409);
-      let inserted = 0, updated = 0, protectedFields = 0, fieldCount = 0;
-      const batchResult = {ok: true, source, batchId, inserted: 0, updated: 0, protectedFields: 0, fields: 0};
-      this.state.storage.transactionSync(() => {
-        for (const item of rows) {
-          const time = Number(item?.time), fields = item?.fields || item;
-          if (!Number.isSafeInteger(time) || time <= 0 || !fields || typeof fields !== 'object' || Array.isArray(fields)) throw new Error('invalid row');
-          const existing = sql.exec('SELECT row_json,sources_json,origin FROM battery_history_rows WHERE time_ms=?', time).toArray()[0];
-          const record = existing ? JSON.parse(existing.row_json) : {time, batteries: []};
-          const sources = existing ? JSON.parse(existing.sources_json || '{}') : {};
-          const targetTime = item.newTime === undefined ? time : Number(item.newTime);
-          if (!Number.isSafeInteger(targetTime) || targetTime <= 0 || (targetTime !== time && sql.exec('SELECT time_ms FROM battery_history_rows WHERE time_ms=?', targetTime).toArray().length)) throw new Error('target timestamp conflict');
-          if (existing && targetTime !== time && (existing.origin !== 'injected' || Object.values(sources).some(value => value === 'bms' || value === 'legacy'))) throw new Error('measured or preserved history timestamps cannot be moved');
-          record.time = targetTime;
-          const rowFieldStart = fieldCount;
-          for (const [key, value] of Object.entries(fields)) {
-            if ((key !== 'batteries' && ['time','id','batteries','fieldEstimates','estimated','estimateBatchId','estimateDescription','_fieldSources','__proto__','prototype','constructor'].includes(key)) || key.length > 120 || /[\u0000-\u001f]/.test(key)) throw new Error('unsafe field name');
-            if (key === 'batteries' && value && typeof value === 'object') {
-              record.batteries = Array.isArray(record.batteries) ? record.batteries : [];
-              for (const [batteryId, batteryFields] of Object.entries(value)) {
-                if (!batteryFields || typeof batteryFields !== 'object' || Array.isArray(batteryFields)) throw new Error('invalid battery fields');
-                let part = record.batteries.find(p => String(p.id || p.name || '') === batteryId);
-                if (!part) { part = {id: batteryId, name: batteryId}; record.batteries.push(part); }
-                for (const [field, entry] of Object.entries(batteryFields)) {
-                  if (['id','time','batteries','fieldEstimates','estimated','estimateBatchId','estimateDescription','_fieldSources','__proto__','prototype','constructor'].includes(field) || field.length > 120 || /[\u0000-\u001f]/.test(field)) throw new Error('unsafe battery field name');
-                  const path = `batteries.${encodeURIComponent(batteryId)}.${field}`;
-                  if (!entry || typeof entry !== 'object' || !Object.hasOwn(entry,'value')) throw new Error('invalid field entry');
-                  if (['bms','legacy'].includes(sources[path])) { protectedFields++; continue; }
-                  const fieldSource = entry.estimated === true ? 'estimated' : 'manual';
-                  part[field] = entry.value; sources[path] = fieldSource; fieldCount++;
-                  part.fieldEstimates = {...(part.fieldEstimates || {}), [field]: {estimated: fieldSource === 'estimated', source: fieldSource, batchId}};
-                }
-              }
-            } else {
-              if (!value || typeof value !== 'object' || !Object.hasOwn(value, 'value')) throw new Error('invalid field entry');
-              if (['bms','legacy'].includes(sources[key])) { protectedFields++; continue; }
-              const fieldSource = value.estimated === true ? 'estimated' : 'manual';
-              record[key] = value.value; sources[key] = fieldSource; fieldCount++;
-              record.fieldEstimates = {...(record.fieldEstimates || {}), [key]: {estimated: fieldSource === 'estimated', source: fieldSource, batchId}};
-            }
-          }
-          if (fieldCount === rowFieldStart) continue;
-          record._fieldSources = sources;
-          if (source === 'estimated') { record.estimated = true; record.estimateBatchId = batchId; record.estimateDescription = String(body.description || 'Estimación MCP').slice(0,240); }
-          const existingOrigin = existing?.origin;
-          if (existing) {
-            sql.exec('UPDATE battery_history_rows SET time_ms=?,row_json=?,sources_json=?,origin=?,batch_id=? WHERE time_ms=?', targetTime, JSON.stringify(record), JSON.stringify(sources), existingOrigin === 'legacy' ? 'legacy' : 'injected', batchId, time);
-            updated++;
-          } else {
-            sql.exec('INSERT INTO battery_history_rows(time_ms,row_json,sources_json,origin,batch_id,created_at) VALUES(?,?,?,?,?,?)', targetTime, JSON.stringify(record), JSON.stringify(sources), 'injected', batchId, Date.now());
-            inserted++;
-          }
-        }
-        Object.assign(batchResult, {inserted,updated,protectedFields,fields:fieldCount});
-        sql.exec('INSERT INTO battery_history_batches(batch_id,payload_hash,result_json,created_at) VALUES(?,?,?,?)', batchId, payloadHash, JSON.stringify(batchResult), Date.now());
-      });
-      return json(batchResult);
-    }
-    return json({error: 'not found'}, 404);
-  }
-
 
   async handleExport(request, match) {
     const [, id, action, chunkIndexRaw] = match;
@@ -444,15 +317,269 @@ export class StationState {
   }
 }
 
-async function sha256(value) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+export class BoatSnapshots {
+  constructor(state, env) { this.state = state; this.env = env; this.schemaReady = false; }
+
+  ensureSchema() {
+    if (this.schemaReady) return;
+    this.state.storage.sql.exec("CREATE TABLE IF NOT EXISTS snapshots (time_ms INTEGER NOT NULL, station_id TEXT NOT NULL, record_type TEXT NOT NULL, source_key TEXT NOT NULL DEFAULT '', payload TEXT NOT NULL, provenance_json TEXT NOT NULL, completeness TEXT NOT NULL, received_at INTEGER NOT NULL, PRIMARY KEY (time_ms, station_id, record_type, source_key))");
+    this.state.storage.sql.exec("CREATE INDEX IF NOT EXISTS snapshots_by_time ON snapshots(time_ms)");
+    this.state.storage.sql.exec("CREATE INDEX IF NOT EXISTS snapshots_by_station_time ON snapshots(station_id, time_ms)");
+    this.schemaReady = true;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (request.method === 'POST' && url.pathname === '/sessions/create') {
+      const body = await request.json().catch(() => null);
+      const token = String(body?.token || '');
+      const expiresAt = Number(body?.expiresAt);
+      const role = String(body?.role || '');
+      if (!/^[a-f0-9]{64}$/.test(token) || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now() || !['dashboard', 'client'].includes(role)) return json({error: 'invalid session'}, 400);
+      const tokenHash = await sha256Hex(token);
+      await this.state.storage.put('session:' + tokenHash, {role, clientId: String(body?.clientId || ''), expiresAt});
+      return json({ok: true});
+    }
+    if (request.method === 'POST' && url.pathname === '/sessions/revoke') {
+      const token = request.headers.get('authorization')?.match(/^Bearer\s+([a-f0-9]{64})$/i)?.[1] || '';
+      if (!token) return json({error: 'unauthorized'}, 401);
+      const tokenHash = await sha256Hex(token), session = await this.state.storage.get('session:' + tokenHash);
+      if (!session) return json({ok: true});
+      await this.state.storage.delete('session:' + tokenHash);
+      if (session.clientId) await this.state.storage.delete('client:' + session.clientId);
+      return json({ok: true});
+    }
+    if (request.method === 'POST' && url.pathname === '/invites/create') {
+      const session = await this.sessionFor(request);
+      if (session?.role !== 'dashboard') return json({error: 'unauthorized'}, 401);
+      const body = await request.json().catch(() => null), role = String(body?.role || ''), boatId = String(body?.boatId || '');
+      if (!['station', 'client'].includes(role) || !/^[A-Za-z0-9_-]{1,120}$/.test(boatId)) return json({error: 'role or boatId is invalid'}, 400);
+      const secret = randomHex(24), inviteHash = await sha256Hex(secret), expiresAt = Date.now() + 10 * 60 * 1000;
+      await this.state.storage.put('invite:' + inviteHash, {role, expiresAt, createdAt: Date.now(), usedAt: 0, redeeming: false});
+      return json({ok: true, code: 'BSI1.' + boatId + '.' + secret, role, expiresAt});
+    }
+    if (request.method === 'POST' && url.pathname === '/invites/redeem') {
+      const body = await request.json().catch(() => null);
+      const match = String(body?.code || '').match(/^BSI1\.([A-Za-z0-9_-]{1,120})\.([a-f0-9]{48})$/);
+      const role = String(body?.role || '');
+      if (!match || !['station', 'client'].includes(role)) return json({error: 'Código de invitación inválido.'}, 400);
+      const boatId = match[1], secret = match[2], inviteHash = await sha256Hex(secret), key = 'invite:' + inviteHash;
+      if (body?.boatId && body.boatId !== boatId) return json({error: 'Boat mismatch'}, 400);
+      const invite = await this.state.storage.get(key);
+      if (!invite || invite.role !== role || invite.usedAt || invite.expiresAt <= Date.now() || invite.redeeming) return json({error: 'La invitación venció, ya se usó o no corresponde a este tipo de dispositivo.'}, 410);
+      invite.redeeming = true;
+      await this.state.storage.put(key, invite);
+      if (role === 'station') {
+        const stationId = String(body?.stationId || ''), stationToken = String(body?.stationToken || '');
+        if (!this.env.STATIONS || !/^bs-[A-Z0-9]{16}$/.test(stationId) || !/^pc-[A-Z0-9]{16}$/.test(stationToken) || stationId !== 'bs-' + stationToken.slice(3)) {
+          invite.redeeming = false; await this.state.storage.put(key, invite);
+          return json({error: 'Identidad de estación inválida.'}, 400);
+        }
+        const stationObjectId = this.env.STATIONS.idFromName(stationId);
+        const response = await this.env.STATIONS.get(stationObjectId).fetch(new Request('https://station.internal/api/station/' + encodeURIComponent(stationId) + '/boat-association/invite', {
+          method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({boatId, stationToken})
+        }));
+        if (!response.ok) {
+          invite.redeeming = false; await this.state.storage.put(key, invite);
+          return json({error: 'No se pudo asociar la estación existente. La invitación sigue disponible.'}, response.status);
+        }
+        invite.usedAt = Date.now(); invite.stationId = stationId; invite.redeeming = false; await this.state.storage.put(key, invite);
+        return json({ok: true, role, boatId, stationId});
+      }
+      const clientId = String(body?.clientId || ''), clientName = String(body?.clientName || 'Boat Station Client').slice(0, 80);
+      if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(clientId)) {
+        invite.redeeming = false; await this.state.storage.put(key, invite);
+        return json({error: 'Identidad de cliente inválida.'}, 400);
+      }
+      const clientToken = randomHex(32), expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000, tokenHash = await sha256Hex(clientToken);
+      await this.state.storage.put('session:' + tokenHash, {role: 'client', clientId, clientName, expiresAt});
+      invite.usedAt = Date.now(); invite.clientId = clientId; invite.redeeming = false; await this.state.storage.put(key, invite);
+      return json({ok: true, role, boatId, clientId, clientToken, expiresAt});
+    }
+    if (request.method === 'POST' && url.pathname === '/live') {
+      const body = await request.json().catch(() => null);
+      const identity = validateBoatSource(body);
+      if (!identity || !body?.snapshot || typeof body.snapshot !== 'object') return json({error: 'invalid live snapshot'}, 400);
+      const live = {stationId: identity.stationId, boatName: String(body.boatName || 'Boat Station'), updatedAt: Number(body.updatedAt) || Date.now(), version: body.version || null, snapshot: stripSnapshotHistory(body.snapshot)};
+      await this.state.storage.put('live:' + identity.stationId, live);
+      return json({ok: true});
+    }
+    if (request.method === 'GET' && url.pathname === '/state') {
+      const session = await this.sessionFor(request);
+      if (!session || !['dashboard', 'client'].includes(session.role)) return json({error: 'unauthorized'}, 401);
+      const liveRows = await this.state.storage.list({prefix: 'live:'});
+      const stations = [...liveRows.values()].map(row => ({stationId: row.stationId, name: row.boatName, updatedAt: row.updatedAt, telemetry: row.snapshot?.telemetry || row.snapshot || {}})).sort((a, b) => a.name.localeCompare(b.name));
+      const clientPresence = ['client', 'dashboard'].includes(session.role) ? {clientId: session.clientId, clientName: session.clientName || 'Boat Station Dashboard'} : null;
+      if (clientPresence?.clientId) await this.state.storage.put('client:' + session.clientId, {name: clientPresence.clientName, lastSeen: Date.now()});
+      return json({stations, updatedAt: Date.now(), clientPresence});
+    }
+    if (request.method === 'POST' && url.pathname === '/snapshots') {
+      const body = await request.json().catch(() => null);
+      const identity = validateBoatSource(body);
+      const rows = Array.isArray(body?.snapshots) ? body.snapshots : [];
+      if (!identity) return json({error: 'invalid boatId or stationId'}, 400);
+      if (!rows.length || rows.length > 500) return json({error: 'snapshots must contain 1 to 500 rows'}, 400);
+      const batch = [];
+      let totalBytes = 0;
+      for (const snapshot of rows) {
+        const time = Number(snapshot?.time);
+        if (!Number.isSafeInteger(Math.floor(time)) || time <= 0) return json({error: 'invalid snapshot timestamp'}, 400);
+        const payload = JSON.stringify(snapshot);
+        totalBytes += new TextEncoder().encode(payload).byteLength;
+        if (totalBytes > 1024 * 1024) return json({error: 'snapshot batch exceeds 1 MB'}, 413);
+        batch.push([Math.floor(time), identity.stationId, 'full', '', payload, JSON.stringify(identity), 'complete']);
+      }
+      return this.writeRows(batch, {completeness: 'complete'});
+    }
+    if (request.method === 'POST' && url.pathname === '/snapshot-imports/battery-history') {
+      const body = await request.json().catch(() => null);
+      const identity = validateBoatSource(body);
+      const rows = Array.isArray(body?.records) ? body.records : [];
+      if (!identity) return json({error: 'invalid boatId or stationId'}, 400);
+      if (!rows.length || rows.length > 500) return json({error: 'records must contain 1 to 500 rows'}, 400);
+      const batch = [];
+      let totalBytes = 0;
+      for (const row of rows) {
+        const time = Number(row?.time);
+        const sourceKey = String(row?.sourceKey || 'bank').slice(0, 120);
+        if (!Number.isSafeInteger(Math.floor(time)) || time <= 0 || !row?.fields || typeof row.fields !== 'object' || Array.isArray(row.fields)) return json({error: 'invalid partial battery-history record'}, 400);
+        const payload = JSON.stringify({time: Math.floor(time), fields: row.fields});
+        const rowProvenance = row.provenance && typeof row.provenance === 'object' && !Array.isArray(row.provenance) ? row.provenance : {};
+        const provenance = JSON.stringify({...rowProvenance, ...identity});
+        totalBytes += new TextEncoder().encode(payload).byteLength + new TextEncoder().encode(provenance).byteLength;
+        if (totalBytes > 1024 * 1024) return json({error: 'snapshot batch exceeds 1 MB'}, 413);
+        batch.push([Math.floor(time), identity.stationId, 'battery_history', sourceKey, payload, provenance, 'partial']);
+      }
+      return this.writeRows(batch, {completeness: 'partial'});
+    }
+    if (request.method === 'GET' && url.pathname === '/snapshots') {
+      this.ensureSchema();
+      const now = Date.now();
+      const since = Number(url.searchParams.get('since') || now - 24 * 60 * 60 * 1000);
+      const until = Number(url.searchParams.get('until') || now);
+      const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit')) || 500));
+      const stationId = url.searchParams.get('stationId');
+      if (!Number.isSafeInteger(since) || !Number.isSafeInteger(until) || since <= 0 || until < since || until - since > 7 * 24 * 60 * 60 * 1000) return json({error: 'invalid snapshot range (maximum 7 days)'}, 400);
+      const result = stationId
+        ? this.state.storage.sql.exec("SELECT time_ms, station_id, record_type, source_key, payload, provenance_json, completeness, received_at FROM snapshots WHERE time_ms >= ? AND time_ms <= ? AND station_id = ? ORDER BY time_ms DESC LIMIT ?", since, until, stationId, limit).toArray()
+        : this.state.storage.sql.exec("SELECT time_ms, station_id, record_type, source_key, payload, provenance_json, completeness, received_at FROM snapshots WHERE time_ms >= ? AND time_ms <= ? ORDER BY time_ms DESC LIMIT ?", since, until, limit).toArray();
+      const snapshots = result.map(row => ({time: row.time_ms, stationId: row.station_id, recordType: row.record_type, sourceKey: row.source_key, payload: JSON.parse(row.payload), provenance: JSON.parse(row.provenance_json), completeness: row.completeness, receivedAt: row.received_at}));
+      return json({snapshots, count: snapshots.length, since, until});
+    }
+    return json({error: 'not found'}, 404);
+  }
+
+  async sessionFor(request) {
+    const token = request.headers.get('authorization')?.match(/^Bearer\s+([a-f0-9]{64})$/i)?.[1] || '';
+    if (!token) return null;
+    const tokenHash = await sha256Hex(token);
+    const session = await this.state.storage.get('session:' + tokenHash);
+    if (!session || Number(session.expiresAt) <= Date.now()) {
+      if (session) await this.state.storage.delete('session:' + tokenHash);
+      return null;
+    }
+    return session;
+  }
+
+  writeRows(batch, response) {
+    this.ensureSchema();
+    const receivedAt = Date.now();
+    for (const [time, stationId, recordType, sourceKey, payload, provenance, completeness] of batch) {
+      this.state.storage.sql.exec("INSERT INTO snapshots (time_ms, station_id, record_type, source_key, payload, provenance_json, completeness, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(time_ms, station_id, record_type, source_key) DO UPDATE SET payload=excluded.payload, provenance_json=excluded.provenance_json, completeness=excluded.completeness, received_at=excluded.received_at", time, stationId, recordType, sourceKey, payload, provenance, completeness, receivedAt);
+    }
+    this.state.storage.sql.exec("DELETE FROM snapshots WHERE time_ms < ?", receivedAt - 7 * 24 * 60 * 60 * 1000);
+    return json({ok: true, accepted: batch.length, receivedAt, completeness: response.completeness});
+  }
 }
 
-function stableJson(value) {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
-  if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
-  return JSON.stringify(value);
+export class BoatAccounts {
+  constructor(state, env) { this.state = state; this.env = env; }
+
+  async fetch(request) {
+    if (request.method !== 'POST' || new URL(request.url).pathname !== '/account') return json({error: 'not found'}, 404);
+    const body = await request.json().catch(() => null);
+    const identity = normalizeBoatName(body?.name);
+    const password = String(body?.password || '');
+    const action = String(body?.action || '');
+    if (!identity || password.length < 12 || password.length > 128 || !['create', 'connect'].includes(action)) return json({error: 'Revisá el nombre y usá una contraseña de 12 a 128 caracteres.'}, 400);
+
+    const account = await this.state.storage.get('account');
+    if (action === 'create') {
+      if (account) return json({error: 'No se pudo crear el Boat con ese nombre. Probá conectarte o elegí otro nombre.'}, 409);
+      const salt = randomHex(16);
+      const passwordHash = await derivePasswordHash(password, salt);
+      if (await this.state.storage.get('account')) return json({error: 'No se pudo crear el Boat con ese nombre. Probá conectarte o elegí otro nombre.'}, 409);
+      const created = {boatId: crypto.randomUUID(), boatName: identity.displayName, normalizedName: identity.normalizedName, salt, passwordHash, iterations: 310000, createdAt: Date.now()};
+      await this.state.storage.put('account', created);
+      return json({ok: true, boatId: created.boatId, boatName: created.boatName});
+    }
+
+    if (!account) {
+      await derivePasswordHash(password, '00112233445566778899aabbccddeeff');
+      return json({error: 'Nombre o contraseña incorrectos.'}, 401);
+    }
+    const loginGuard = await this.state.storage.get('login-guard') || {windowStart: Date.now(), failures: 0};
+    if (Date.now() - loginGuard.windowStart < 15 * 60 * 1000 && loginGuard.failures >= 12) return json({error: 'Demasiados intentos. Esperá 15 minutos y probá otra vez.'}, 429);
+    const actual = await derivePasswordHash(password, account.salt, account.iterations);
+    if (!constantTimeEqual(actual, account.passwordHash)) {
+      const guard = Date.now() - loginGuard.windowStart >= 15 * 60 * 1000 ? {windowStart: Date.now(), failures: 1} : {...loginGuard, failures: loginGuard.failures + 1};
+      await this.state.storage.put('login-guard', guard);
+      return json({error: 'Nombre o contraseña incorrectos.'}, 401);
+    }
+    await this.state.storage.delete('login-guard');
+    return json({ok: true, boatId: account.boatId, boatName: account.boatName});
+  }
+}
+
+function forwardBoatSnapshotRequest(namespace, path, body) {
+  if (!namespace) return Promise.resolve(json({error: 'Boat snapshot storage is not configured'}, 503));
+  const boatId = body.boatId;
+  const id = namespace.idFromName(boatId);
+  return namespace.get(id).fetch(new Request('https://boat-snapshots.internal' + path, {
+    method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)
+  }));
+}
+
+function validateBoatSource(body) {
+  const boatId = String(body?.boatId || '').trim();
+  const stationId = String(body?.stationId || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(boatId) || !/^[A-Za-z0-9_-]{1,120}$/.test(stationId)) return null;
+  return {boatId, stationId};
+}
+
+function normalizeBoatName(value) {
+  const displayName = String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ');
+  if (displayName.length < 2 || displayName.length > 64 || /[\u0000-\u001f\u007f]/.test(displayName)) return null;
+  const normalizedName = displayName.toLowerCase();
+  return {displayName, normalizedName};
+}
+
+async function boatAccountKey(normalizedName) {
+  return sha256Hex(normalizedName);
+}
+
+async function derivePasswordHash(password, saltHex, iterations = 310000) {
+  const salt = new Uint8Array(saltHex.match(/.{2}/g).map(byte => parseInt(byte, 16)));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt, iterations}, key, 256);
+  return [...new Uint8Array(bits)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function constantTimeEqual(left, right) {
+  const a = String(left || ''), b = String(right || '');
+  let mismatch = a.length ^ b.length;
+  for (let index = 0; index < Math.max(a.length, b.length); index++) mismatch |= (a.charCodeAt(index) || 0) ^ (b.charCodeAt(index) || 0);
+  return mismatch === 0;
+}
+
+function randomHex(length) {
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  return [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function sha256Hex(value) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(value)));
+  return [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function json(data, status = 200) {
@@ -466,11 +593,132 @@ function json(data, status = 200) {
   }});
 }
 
+function stripSnapshotHistory(record) {
+  const copy = JSON.parse(JSON.stringify(record || {}));
+  const telemetry = copy.snapshot?.telemetry || copy.snapshot || copy;
+  if (telemetry && typeof telemetry === 'object') {
+    if (telemetry.batteryState && typeof telemetry.batteryState === 'object') {
+      delete telemetry.batteryState.history;
+      delete telemetry.batteryState.statsSummary;
+    }
+    if (telemetry.gpsState && typeof telemetry.gpsState === 'object') {
+      for (const key of ['route', 'historyRoute', 'historyPointCount', 'routePointCount', 'routeId', 'routeStartedAt', 'routeStoppedAt', 'importName']) delete telemetry.gpsState[key];
+    }
+    if (telemetry.boatStatus && typeof telemetry.boatStatus === 'object') delete telemetry.boatStatus.history;
+  }
+  return copy;
+}
+
+function routeStationId(pathname) {
+  const match = pathname.match(/^\/api\/station\/([^/]+)\//);
+  try { return match ? decodeURIComponent(match[1]) : ''; } catch { return ''; }
+}
+
+function resolveSnapshotIdentity(body, pathname, assignedBoatId = '') {
+  const routeId = routeStationId(pathname);
+  const routeStation = routeId;
+  const stationId = String(body?.stationId || routeStation).trim();
+  const requestedBoatId = String(body?.boatId || '').trim();
+  const boatId = String(assignedBoatId || requestedBoatId || stationId).trim();
+  if (!routeStation || !stationId || stationId !== routeStation || (assignedBoatId && requestedBoatId && requestedBoatId !== assignedBoatId) || (!assignedBoatId && requestedBoatId && requestedBoatId !== stationId) || !/^[A-Za-z0-9_-]{1,120}$/.test(boatId)) return null;
+  return {boatId, stationId};
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return json({ok: true});
     const url = new URL(request.url);
-    const match = url.pathname.match(/^\/api\/station\/([^/]+)\/(state|clients|commands|diagnostics\/[A-Za-z0-9-]{16,64}(?:\/result)?|battery-history\/(?:sync|range|inject|status)|exports\/[A-Za-z0-9-]+(?:\/(?:chunks\/\d+|complete|error|file))?)$/);
+    if (url.pathname === '/api/boat/accounts') {
+      if (request.method !== 'POST') return json({error: 'method not allowed'}, 405);
+      if (!env.BOAT_ACCOUNTS || !env.BOATS) return json({error: 'Boat accounts are not configured'}, 503);
+      const body = await request.json().catch(() => null);
+      const identity = normalizeBoatName(body?.name);
+      if (!identity) return json({error: 'Ingresá un nombre de Boat válido.'}, 400);
+      const accountId = env.BOAT_ACCOUNTS.idFromName(await boatAccountKey(identity.normalizedName));
+      const accountResponse = await env.BOAT_ACCOUNTS.get(accountId).fetch(new Request('https://boat-accounts.internal/account', {
+        method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({...body, name: identity.displayName})
+      }));
+      if (!accountResponse.ok) return accountResponse;
+      const account = await accountResponse.json();
+      const sessionToken = randomHex(32), expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
+      const clientId = 'dashboard-' + randomHex(8);
+      const boatObjectId = env.BOATS.idFromName(account.boatId);
+      const sessionResponse = await env.BOATS.get(boatObjectId).fetch(new Request('https://boat-snapshots.internal/sessions/create', {
+        method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({token: sessionToken, expiresAt, role: 'dashboard', clientId, clientName: account.boatName + ' Dashboard'})
+      }));
+      if (!sessionResponse.ok) return json({error: 'No se pudo iniciar la sesión del Boat.'}, 503);
+      return json({ok: true, boatId: account.boatId, boatName: account.boatName, sessionToken, expiresAt});
+    }
+    const inviteCreateMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/invites$/);
+    if (inviteCreateMatch) {
+      if (request.method !== 'POST') return json({error: 'method not allowed'}, 405);
+      let boatId = '';
+      try { boatId = decodeURIComponent(inviteCreateMatch[1]); } catch { return json({error: 'invalid boatId'}, 400); }
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(boatId)) return json({error: 'invalid boatId'}, 400);
+      if (!env.BOATS) return json({error: 'Boat storage is not configured'}, 503);
+      const body = await request.json().catch(() => null), id = env.BOATS.idFromName(boatId);
+      return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/invites/create', {
+        method: 'POST', headers: {Authorization: request.headers.get('authorization') || '', 'content-type': 'application/json'},
+        body: JSON.stringify({...body, boatId})
+      }));
+    }
+    if (url.pathname === '/api/boat/invites/redeem') {
+      if (request.method !== 'POST') return json({error: 'method not allowed'}, 405);
+      const body = await request.json().catch(() => null), match = String(body?.code || '').match(/^BSI1\.([A-Za-z0-9_-]{1,120})\.[a-f0-9]{48}$/);
+      if (!match || !env.BOATS) return json({error: 'Código de invitación inválido.'}, 400);
+      const boatId = match[1], id = env.BOATS.idFromName(boatId);
+      return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/invites/redeem', {
+        method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({...body, boatId})
+      }));
+    }
+    const boatLogoutMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/logout$/);
+    if (boatLogoutMatch) {
+      if (request.method !== 'POST') return json({error: 'method not allowed'}, 405);
+      let boatId = '';
+      try { boatId = decodeURIComponent(boatLogoutMatch[1]); } catch { return json({error: 'invalid boatId'}, 400); }
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(boatId) || !env.BOATS) return json({error: 'invalid boatId'}, 400);
+      const id = env.BOATS.idFromName(boatId);
+      return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/sessions/revoke', {method: 'POST', headers: {Authorization: request.headers.get('authorization') || ''}}));
+    }
+    const boatStateMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/state$/);
+    if (boatStateMatch) {
+      if (request.method !== 'GET') return json({error: 'method not allowed'}, 405);
+      let boatId = '';
+      try { boatId = decodeURIComponent(boatStateMatch[1]); } catch { return json({error: 'invalid boatId'}, 400); }
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(boatId)) return json({error: 'invalid boatId'}, 400);
+      if (!env.BOATS) return json({error: 'Boat snapshot storage is not configured'}, 503);
+      const id = env.BOATS.idFromName(boatId);
+      const response = await env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/state', {method: 'GET', headers: {Authorization: request.headers.get('authorization') || ''}}));
+      if (!response.ok) return response;
+      const data = await response.json();
+      const presence = data.clientPresence;
+      if (presence?.clientId && Array.isArray(data.stations)) {
+        await Promise.all(data.stations.map(row => {
+          if (!row?.stationId) return null;
+          const stationObjectId = env.STATIONS.idFromName(row.stationId);
+          return env.STATIONS.get(stationObjectId).fetch(new Request('https://station.internal/api/station/' + encodeURIComponent(row.stationId) + '/boat-client-presence', {
+            method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(presence)
+          })).catch(() => null);
+        }));
+      }
+      delete data.clientPresence;
+      return json(data);
+    }
+    const boatReadMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/snapshots$/);
+    if (boatReadMatch) {
+      if (request.method !== 'GET') return json({error: 'method not allowed'}, 405);
+      const readToken = env.SNAPSHOT_READ_TOKEN;
+      const bearer = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1] || '';
+      if (!readToken) return json({error: 'snapshot read is not configured'}, 503);
+      if (!bearer || bearer !== readToken) return json({error: 'unauthorized'}, 401);
+      let boatId = '';
+      try { boatId = decodeURIComponent(boatReadMatch[1]); } catch { return json({error: 'invalid boatId'}, 400); }
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(boatId)) return json({error: 'invalid boatId'}, 400);
+      if (!env.BOATS) return json({error: 'Boat snapshot storage is not configured'}, 503);
+      const id = env.BOATS.idFromName(boatId);
+      return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/snapshots' + url.search, {method: 'GET'}));
+    }
+    const match = url.pathname.match(/^\/api\/station\/([^/]+)\/(state|clients|commands|snapshots|snapshot-imports\/battery-history|boat-association|exports\/[A-Za-z0-9-]+(?:\/(?:chunks\/\d+|complete|error|file))?)$/);
     if (!match) return json({error: 'not found'}, 404);
     const id = env.STATIONS.idFromName(decodeURIComponent(match[1]));
     return env.STATIONS.get(id).fetch(request);

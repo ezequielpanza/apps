@@ -2,11 +2,11 @@ import {boatOrientation} from './boat-orientation.mjs';
 export function createSeaStateModule(requestRender){
   const HISTORY_HOUR_LEVELS=[1,3,6,12,24,48,72,168,336,720,1440,2160];
   const read=(key,fallback)=>{try{const v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch{return fallback}};
-  const savedHistory=read('bs.seastate.history',[]),savedHours=Number(localStorage.getItem('bs.seastate.historyHours')||24);
+  const remoteClient=window.BoatStationRuntime?.isClient?.()===true,savedHistory=remoteClient?[]:read('bs.seastate.history',[]),savedHours=remoteClient?0:Number(localStorage.getItem('bs.seastate.historyHours')||24);
   const savedBase=read('bs.boatstatus.base',null),savedFine=read('bs.boatstatus.fine',null);
   const base={roll:Number(savedBase?.roll)||0,pitch:Number(savedBase?.pitch)||0,heading:Number.isFinite(Number(savedBase?.heading))?Number(savedBase.heading):null,headingOffset:Number(savedBase?.headingOffset)||0,position:savedBase?.position||null,bow:Number(savedBase?.bow)||0};
   const fine={roll:Number(savedFine?.roll)||0,pitch:Number(savedFine?.pitch)||0,heading:Number(savedFine?.heading)||0};
-  const state={motion:0,samples:[],average:0,peak:0,wave:0,factor:Number(localStorage.getItem('bs.seaFactor')||1),history:Array.isArray(savedHistory)?savedHistory:[],historyHours:HISTORY_HOUR_LEVELS.includes(savedHours)?savedHours:24,lastHistoryAt:0,root:null,rawRoll:null,rawPitch:null,rawHeading:null,rawMatrix:null,displayHeading:null,headingPending:null,headingSamples:[],headingLastSampleAt:0,roll:null,pitch:null,base,fine};
+  const state={motion:0,samples:[],average:0,peak:0,wave:0,factor:Number(localStorage.getItem('bs.seaFactor')||1),history:Array.isArray(savedHistory)?savedHistory:[],historyHours:HISTORY_HOUR_LEVELS.includes(savedHours)?savedHours:(remoteClient?0:24),lastHistoryAt:0,root:null,rawRoll:null,rawPitch:null,rawHeading:null,rawMatrix:null,displayHeading:null,headingPending:null,headingSamples:[],headingLastSampleAt:0,roll:null,pitch:null,base,fine};
   function saveHistory(){try{localStorage.setItem('bs.seastate.history',JSON.stringify(state.history));localStorage.setItem('bs.seastate.historyHours',String(state.historyHours))}catch{}}
   function recalc(){const now=Date.now();state.samples=state.samples.filter(x=>now-x.t<=30000);if(!state.samples.length){state.average=state.peak=state.wave=0;return}let sum=0,peak=0;for(const x of state.samples){sum+=x.v;if(x.v>peak)peak=x.v}state.average=sum/state.samples.length;state.peak=peak;state.wave=state.average*Math.max(0,Number(state.factor)||0)}
   function summary(){const h=Number.isFinite(state.displayHeading)?` · ${Math.round(state.displayHeading)}° ${cardinal(state.displayHeading)}`:'';return`${state.wave.toFixed(2)} m${h}`}
