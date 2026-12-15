@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { Miniflare } from "miniflare";
 import { indexedDB as testIndexedDB } from "fake-indexeddb";
+import worker, { proxyStaticPage } from "../worker.js";
 import { createIndexedDbDraftStore, createSharedSaveClient, sharedSaveEnabled } from "../client.js";
 
 const GAME_NODE_ID = "game-2f777638-936f-4a50-94c3-38369f415d19";
@@ -32,6 +33,49 @@ function sessionFetch(api) {
   };
   return { fetchImpl, cookie: () => cookie, lastSetCookie: () => lastSetCookie };
 }
+
+
+test("preview Worker proxies only safe static GET/HEAD requests and keeps API same-origin", async () => {
+  const previousFetch = globalThis.fetch;
+  let forwarded;
+  try {
+    globalThis.fetch = async (input) => {
+      forwarded = input instanceof Request ? input : new Request(input);
+      return new Response("static page", { status: 200, headers: { "set-cookie": "upstream=ignored" } });
+    };
+    const page = await worker.fetch(new Request(
+      "https://adventure-studio-shared-save-preview.ezequielpanza.workers.dev/monkeyisland7/?sharedSave=1",
+      { headers: { cookie: "mi7_edit_session=do-not-forward", authorization: "Bearer do-not-forward", accept: "text/html" } },
+    ), {});
+    assert.equal(page.status, 200);
+    assert.equal(await page.text(), "static page");
+    assert.equal(forwarded.url, "https://adventure-studio.pages.dev/monkeyisland7/?sharedSave=1");
+    assert.equal(forwarded.headers.get("cookie"), null);
+    assert.equal(forwarded.headers.get("authorization"), null);
+    assert.equal(forwarded.headers.get("accept"), "text/html");
+    assert.equal(page.headers.get("set-cookie"), null);
+
+    const deniedMethod = await worker.fetch(new Request(
+      "https://adventure-studio-shared-save-preview.ezequielpanza.workers.dev/monkeyisland7/",
+      { method: "POST" },
+    ), {});
+    assert.equal(deniedMethod.status, 405);
+
+    const externalRedirect = await proxyStaticPage(new Request(
+      "https://adventure-studio-shared-save-preview.ezequielpanza.workers.dev/monkeyisland7/",
+    ), async () => new Response(null, { status: 302, headers: { location: "https://example.org/redirect" } }));
+    assert.equal(externalRedirect.status, 502);
+
+    globalThis.fetch = async () => { throw new Error("API requests must not reach Pages"); };
+    const state = await worker.fetch(new Request(
+      "https://adventure-studio-shared-save-preview.ezequielpanza.workers.dev/api/v1/games/monkeyisland7/state",
+    ), { DB: { prepare: () => ({ bind: () => ({ first: async () => null }) }) } });
+    assert.equal(state.status, 200);
+    assert.equal((await state.json()).revision, 0);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
 
 test("local Worker: persistent per-game sessions, complete revisions, conflict, assets and offline resume", async (t) => {
   const testPassword = randomBytes(32).toString("base64url");

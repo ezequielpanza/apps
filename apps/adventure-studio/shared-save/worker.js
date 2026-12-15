@@ -115,11 +115,53 @@ function collectAssetReferences(value, found = new Set()) {
   return found;
 }
 
+
+const PAGES_ORIGIN = "https://adventure-studio.pages.dev";
+const STATIC_REQUEST_HEADERS = ["accept", "if-none-match", "if-modified-since", "range"];
+
+export async function proxyStaticPage(request, fetchImpl = fetch) {
+  const source = new URL(request.url);
+  if (source.pathname.startsWith("/api/")) return fail(404, "not_found");
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return fail(405, "method_not_allowed", {}, { allow: "GET, HEAD" });
+  }
+
+  const target = new URL(PAGES_ORIGIN);
+  target.pathname = source.pathname;
+  target.search = source.search;
+  const headers = new Headers();
+  for (const name of STATIC_REQUEST_HEADERS) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+
+  let upstream;
+  try {
+    upstream = await fetchImpl(new Request(target, { method: request.method, headers, redirect: "manual" }));
+  } catch {
+    return fail(502, "static_upstream_unavailable");
+  }
+
+  const responseHeaders = new Headers(upstream.headers);
+  responseHeaders.delete("set-cookie");
+  if (upstream.status >= 300 && upstream.status < 400) {
+    const location = responseHeaders.get("location");
+    if (location) {
+      let redirected;
+      try { redirected = new URL(location, target); } catch { return fail(502, "static_redirect_blocked"); }
+      if (redirected.origin !== PAGES_ORIGIN) return fail(502, "static_redirect_blocked");
+      responseHeaders.set("location", redirected.pathname + redirected.search + redirected.hash);
+    }
+  }
+  return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: responseHeaders });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const corsHeaders = cors(request, env);
     if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }), corsHeaders);
+    if (!url.pathname.startsWith("/api/")) return withCors(await proxyStaticPage(request), corsHeaders);
     const match = /^\/api\/v1\/games\/([a-z0-9-]+)\/(state|edit-access|revisions(?:\/(\d+))?|assets\/([a-f0-9]{64}))$/.exec(url.pathname);
     if (!match) return withCors(fail(404, "not_found"), corsHeaders);
     const [, gameId, resource, revisionPath, assetHash] = match;
