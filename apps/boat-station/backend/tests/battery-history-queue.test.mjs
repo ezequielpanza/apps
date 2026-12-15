@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
-import worker,{StationState} from '../src/index.js';
+import worker,{BoatSnapshots,StationState} from '../src/index.js';
 
 class SqlStorage {
   constructor(){this.values=new Map();this.db=new DatabaseSync(':memory:');this.sql={exec:(statement,...params)=>{
@@ -9,73 +9,58 @@ class SqlStorage {
     const query=this.db.prepare(statement);
     if(/^\s*(SELECT|PRAGMA)/i.test(statement))return{toArray:()=>query.all(...params)};
     query.run(...params);return{toArray:()=>[]};
-  }};}
+  }}}
   async get(key){return this.values.get(key)}
   async put(key,value){this.values.set(key,value)}
-  async list({prefix=''}){return new Map([...this.values].filter(([key])=>key.startsWith(prefix)))}
-  async delete(keys){for(const key of Array.isArray(keys)?keys:[keys])this.values.delete(key)}
-  transactionSync(callback){this.db.exec('BEGIN IMMEDIATE');try{const value=callback();this.db.exec('COMMIT');return value}catch(error){this.db.exec('ROLLBACK');throw error}}
+  async delete(key){this.values.delete(key)}
 }
 
-function setup(){
-  const storage=new SqlStorage();
-  const state=new StationState({storage},{ });
-  const env={STATIONS:{idFromName:name=>name,get:()=>({fetch:request=>state.fetch(request)})}};
-  const root='https://backend.test/api/station/bs-test-code';
-  const request=(path,options={})=>worker.fetch(new Request(`${root}${path}`,{headers:{authorization:'Bearer pc-test-code',...(options.body?{'content-type':'application/json'}:{})},...options}),env);
-  return{storage,state,request,root,env};
+function request(path,body,authorization=''){
+  return new Request('https://backend.test'+path,{method:'POST',headers:{'content-type':'application/json',...(authorization?{authorization}:{})},body:JSON.stringify(body)});
 }
 
-test('persistent FIFO chart queue survives offline/restart simulation, truncated upload and lost ACK without duplicates',async()=>{
-  const ctx=setup(),t=Date.UTC(2026,11,10),legacy={time:t,soc:41,current:7,currentLast:7,voltage:13.2,batteries:[{id:'A',current:4},{id:'B',current:3}]};
-  await ctx.storage.put('token','pc-test-code');
-  await ctx.storage.put('state',{snapshot:{telemetry:{batteryState:{history:[legacy]}}}});
-  const publish=await ctx.request('/state',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:'pc-test-code',snapshot:{telemetry:{batteryState:{batteries:[]}}}})});
-  assert.equal(publish.status,200);
-  const conflict=await ctx.request('/battery-history/sync',{method:'POST',body:JSON.stringify({batchId:'legacy-conflict',rows:[{time:t,soc:40,current:99}]})});
-  assert.equal(conflict.status,409,'different data at an old timestamp must remain pending for review');
-  assert.deepEqual(JSON.parse(ctx.storage.sql.exec('SELECT row_json FROM battery_history_rows WHERE time_ms=?',t).toArray()[0].row_json),legacy);
-  const rows=[0,1,2,3].map(i=>({time:t+5000*(i+1),soc:41-i,current:7-i,voltage:13.2,batteries:[{id:'A',current:4-i},{id:'B',current:3}] }));
-  // Offline: no network request is made; pending rows remain in the simulated persistent SQLite store.
-  assert.equal(ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM battery_history_rows').toArray()[0].n,1);
-  // A transfer cut before a valid body is parsed cannot partially commit a batch.
-  await assert.rejects(()=>ctx.request('/battery-history/sync',{method:'POST',body:'{"batchId":"cut-batch","rows":[{"time":'}));
-  assert.equal(ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM battery_history_rows').toArray()[0].n,1);
-  const payload={batchId:`chart-${rows[0].time}-${rows.at(-1).time}`,rows};
-  const sent=await ctx.request('/battery-history/sync',{method:'POST',body:JSON.stringify(payload)});
-  const ack=await sent.json();assert.equal(ack.confirmedRows,4);assert.equal(ack.confirmedThrough,rows.at(-1).time);
-  // Simulate a lost response: retrying the exact batch returns its receipt and does not duplicate rows.
-  const retry=await ctx.request('/battery-history/sync',{method:'POST',body:JSON.stringify(payload)});
-  assert.deepEqual(await retry.json(),ack);
-  assert.equal(ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM battery_history_rows').toArray()[0].n,5);
-  const read=await ctx.request(`/battery-history/range?from=${t}&to=${t+30000}&limit=20`);
-  const result=await read.json();assert.equal(result.total,5);assert.deepEqual(result.rows[0],legacy);
-  assert.deepEqual(result.rows.slice(1),rows);
+test('Station snapshot forwarding groups two stations under one Boat and retries without duplicates',async()=>{
+  const boat=new BoatSnapshots({storage:new SqlStorage()},{}),stationObjects=new Map(),env={BOATS:{idFromName:id=>id,get:()=>({fetch:req=>boat.fetch(req)})},STATIONS:{idFromName:id=>id,get:id=>({fetch:req=>stationObjects.get(id).fetch(req)})}};
+  const stations=[['bs-station-a','token-a'],['bs-station-b','token-b']];
+  for(const [stationId,token] of stations){const state=new StationState({storage:new SqlStorage()},env);await state.state.storage.put('token',token);await state.state.storage.put('boatId','chez-boat');stationObjects.set(stationId,state)}
+  const time=Date.now()-1000;
+  for(const [stationId,token,soc] of [['bs-station-a','token-a',72],['bs-station-b','token-b',68],['bs-station-a','token-a',72]]){
+    const response=await worker.fetch(request(`/api/station/${stationId}/snapshots`,{boatId:'chez-boat',stationId,snapshots:[{time,telemetry:{batteryState:{soc}}}]},`Bearer ${token}`),env);
+    assert.equal(response.status,200,await response.text());
+  }
+  const conflict=await worker.fetch(request('/api/station/bs-station-a/snapshots',{boatId:'other-boat',stationId:'bs-station-a',snapshots:[{time,telemetry:{batteryState:{soc:1}}}]},'Bearer token-a'),env);
+  assert.equal(conflict.status,400,'a station cannot upload into an unassigned Boat');
+  const rows=(await (await boat.fetch(new Request(`https://boat-snapshots.internal/snapshots?since=${time-1}&until=${time+1}`))).json()).snapshots;
+  assert.equal(rows.length,2,'retrying one station sample must not duplicate it');
+  assert.deepEqual(new Set(rows.map(row=>row.stationId)),new Set(stations.map(([id])=>id)));
+  assert.equal(rows.find(row=>row.stationId==='bs-station-a').payload.telemetry.batteryState.soc,72);
+  assert.equal(rows.find(row=>row.stationId==='bs-station-b').payload.telemetry.batteryState.soc,68);
 });
 
-test('MCP-style injection is read back in Cloudflare range and cannot overwrite BMS measurements',async()=>{
-  const ctx=setup(),t=Date.UTC(2026,11,9);await ctx.storage.put('token','pc-test-code');
-  const measured={time:t,soc:80,current:5,voltage:13.31,batteries:[{id:'HSF5D0',current:3,voltage:13.3}]};
-  const upload={batchId:`chart-${t}-${t}`,rows:[measured]};
-  await ctx.request('/battery-history/sync',{method:'POST',body:JSON.stringify(upload)});
-  const inject={batchId:'mcp-estimate-test',description:'isolated test estimate',source:'estimated',rows:[{time:t,fields:{current:{value:99,estimated:true},batteries:{HSF5D0:{current:{value:88,estimated:true},power:{value:111,estimated:true}}}}}]};
-  const insertion=await ctx.request('/battery-history/inject',{method:'POST',body:JSON.stringify(inject)}),written=await insertion.json();
-  assert.equal(written.protectedFields,2);assert.equal(written.fields,1);
-  const after=await ctx.request(`/battery-history/range?from=${t}&to=${t}&limit=10`),read=await after.json(),point=read.rows[0];
-  assert.equal(point.current,5);assert.equal(point.batteries[0].current,3);assert.equal(point.batteries[0].power,111);
-  assert.equal(point._fieldSources['batteries.HSF5D0.power'],'estimated');
-  // Replaying an injection after its ACK is idempotent.
-  const retry=await ctx.request('/battery-history/inject',{method:'POST',body:JSON.stringify(inject)});assert.deepEqual(await retry.json(),written);
-  assert.equal((await (await ctx.request(`/battery-history/range?from=${t}&to=${t}&limit=10`)).json()).total,1);
-});
-
-test('a later queued BMS reading replaces an estimate, then the measured value is protected',async()=>{
-  const ctx=setup(),t=Date.UTC(2026,11,8);await ctx.storage.put('token','pc-test-code');
-  const inject={batchId:'estimate-before-bms',description:'test',source:'estimated',rows:[{time:t,fields:{current:{value:2,estimated:true}}}]};
-  await ctx.request('/battery-history/inject',{method:'POST',body:JSON.stringify(inject)});
-  const measurement={time:t,current:4,soc:50,batteries:[]};
-  await ctx.request('/battery-history/sync',{method:'POST',body:JSON.stringify({batchId:`chart-${t}-${t}`,rows:[measurement]})});
-  await ctx.request('/battery-history/inject',{method:'POST',body:JSON.stringify({batchId:'manual-after-bms',description:'test',source:'manual',rows:[{time:t,fields:{current:{value:9,estimated:false}}}]})});
-  const result=await (await ctx.request(`/battery-history/range?from=${t}&to=${t}&limit=10`)).json();
-  assert.equal(result.rows[0].current,4);assert.equal(result.rows[0]._fieldSources.current,'bms');
+test('partial battery history stays separate from full snapshots and measured fields beat estimates',async()=>{
+  const boat=new BoatSnapshots({storage:new SqlStorage()},{}),stationState=new StationState({storage:new SqlStorage()},{});
+  await stationState.state.storage.put('token','station-token');await stationState.state.storage.put('boatId','chez-boat');
+  const env={SNAPSHOT_IMPORT_TOKEN:'server-import-token',STATIONS:{idFromName:id=>id,get:()=>({fetch:req=>stationState.fetch(req)})},BOATS:{idFromName:id=>id,get:()=>({fetch:req=>boat.fetch(req)})}};stationState.env=env;
+  const stationId='bs-station-a',time=Date.now()-1000,base=`/api/station/${stationId}/snapshot-imports/battery-history`,auth='Bearer server-import-token';
+  const full=await worker.fetch(request(`/api/station/${stationId}/snapshots`,{boatId:'chez-boat',stationId,snapshots:[{time,telemetry:{batteryState:{soc:80,current:5}}}]},'Bearer station-token'),env);
+  assert.equal(full.status,200);
+  const send=records=>worker.fetch(request(base,{boatId:'chez-boat',stationId,records},auth),env);
+  await send([{time,sourceKey:'bank-main',fields:{current:{value:2,estimated:true},voltage:{value:13.0,estimated:true}},provenance:{source:'estimated',estimated:true}}]);
+  await send([{time,sourceKey:'bank-main',fields:{current:{value:5,estimated:false},voltage:{value:13.31,estimated:false}},provenance:{source:'bms'}}]);
+  await send([{time,sourceKey:'bank-main',fields:{power:{value:111,estimated:true}},provenance:{source:'estimated',estimated:true}}]);
+  const laterEstimate=await send([{time,sourceKey:'bank-main',fields:{current:{value:99,estimated:true},voltage:{value:12.0,estimated:true}},provenance:{source:'estimated',estimated:true}}]);
+  assert.equal(laterEstimate.status,200);
+  assert.equal((await laterEstimate.json()).protectedFields,2);
+  const rows=(await (await boat.fetch(new Request(`https://boat-snapshots.internal/snapshots?since=${time-1}&until=${time+1}`))).json()).snapshots;
+  assert.equal(rows.length,2,'the complete BMS snapshot and supplemental partial history remain distinct rows');
+  const partial=rows.find(row=>row.recordType==='battery_history');
+  assert.equal(partial.payload.fields.current.value,5);
+  assert.equal(partial.payload.fields.voltage.value,13.31);
+  assert.equal(partial.payload.fields.power.value,111,'an estimate may fill a field that has no measured value');
+  assert.equal(partial.provenance.fieldSources.current,'bms');
+  assert.equal(partial.provenance.fieldSources.power,'estimated');
+  await send([{time,sourceKey:'bank-main',fields:{current:{value:99,estimated:true}},provenance:{source:'estimated',estimated:true}}]);
+  const retryRows=(await (await boat.fetch(new Request(`https://boat-snapshots.internal/snapshots?since=${time-1}&until=${time+1}`))).json()).snapshots;
+  assert.equal(retryRows.length,2,'repeated partial imports upsert by time, station and source key');
+  assert.equal(retryRows.find(row=>row.recordType==='battery_history').payload.fields.current.value,5);
 });

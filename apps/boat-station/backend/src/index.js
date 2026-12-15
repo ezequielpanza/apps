@@ -97,7 +97,7 @@ export class StationState {
       if (!identity) return json({error: 'stationId must match the route and boatId must be valid'}, 400);
       if (isBatteryHistoryImport && !body?.boatId) return json({error: 'boatId is required for historical import'}, 400);
       if (!existingBoatId) await this.state.storage.put('boatId', identity.boatId);
-      const forwardBody = JSON.stringify({...body, ...identity});
+      const forwardBody = {...body, ...identity};
       return forwardBoatSnapshotRequest(this.env.BOATS, isBatteryHistoryImport ? '/snapshot-imports/battery-history' : '/snapshots', forwardBody);
     }
 
@@ -484,12 +484,70 @@ export class BoatSnapshots {
   writeRows(batch, response) {
     this.ensureSchema();
     const receivedAt = Date.now();
+    let protectedFields = 0;
     for (const [time, stationId, recordType, sourceKey, payload, provenance, completeness] of batch) {
-      this.state.storage.sql.exec("INSERT INTO snapshots (time_ms, station_id, record_type, source_key, payload, provenance_json, completeness, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(time_ms, station_id, record_type, source_key) DO UPDATE SET payload=excluded.payload, provenance_json=excluded.provenance_json, completeness=excluded.completeness, received_at=excluded.received_at", time, stationId, recordType, sourceKey, payload, provenance, completeness, receivedAt);
+      let nextPayload = payload, nextProvenance = provenance;
+      if (recordType === 'battery_history') {
+        const existing = this.state.storage.sql.exec("SELECT payload, provenance_json FROM snapshots WHERE time_ms = ? AND station_id = ? AND record_type = ? AND source_key = ?", time, stationId, recordType, sourceKey).toArray()[0];
+        if (existing) {
+          const merged = mergePartialBatteryHistory(JSON.parse(existing.payload), JSON.parse(existing.provenance_json), JSON.parse(payload), JSON.parse(provenance));
+          nextPayload = JSON.stringify(merged.payload);
+          nextProvenance = JSON.stringify(merged.provenance);
+          protectedFields += merged.protectedFields;
+        }
+      }
+      this.state.storage.sql.exec("INSERT INTO snapshots (time_ms, station_id, record_type, source_key, payload, provenance_json, completeness, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(time_ms, station_id, record_type, source_key) DO UPDATE SET payload=excluded.payload, provenance_json=excluded.provenance_json, completeness=excluded.completeness, received_at=excluded.received_at", time, stationId, recordType, sourceKey, nextPayload, nextProvenance, completeness, receivedAt);
     }
     this.state.storage.sql.exec("DELETE FROM snapshots WHERE time_ms < ?", receivedAt - 7 * 24 * 60 * 60 * 1000);
-    return json({ok: true, accepted: batch.length, receivedAt, completeness: response.completeness});
+    return json({ok: true, accepted: batch.length, protectedFields, receivedAt, completeness: response.completeness});
   }
+}
+
+function mergePartialBatteryHistory(existingPayload, existingProvenance, incomingPayload, incomingProvenance) {
+  const existingFields = existingPayload?.fields && typeof existingPayload.fields === 'object' ? existingPayload.fields : {};
+  const incomingFields = incomingPayload?.fields && typeof incomingPayload.fields === 'object' ? incomingPayload.fields : {};
+  const previousSources = existingProvenance?.fieldSources && typeof existingProvenance.fieldSources === 'object' ? existingProvenance.fieldSources : {};
+  const incomingSources = incomingProvenance?.fieldSources && typeof incomingProvenance.fieldSources === 'object' ? incomingProvenance.fieldSources : {};
+  const fieldSources = {...previousSources};
+  let protectedFields = 0;
+  const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const isValueWrapper = value => isRecord(value) && Object.prototype.hasOwnProperty.call(value, 'value');
+  const isEstimate = (value, provenance, path) => {
+    if (Object.prototype.hasOwnProperty.call(provenance?.fieldSources || {}, path)) return provenance.fieldSources[path] === 'estimated';
+    return value?.estimated === true || provenance?.estimated === true || provenance?.source === 'estimated';
+  };
+  const seedSources = (value, path) => {
+    if (isRecord(value) && !isValueWrapper(value)) {
+      for (const [key, child] of Object.entries(value)) seedSources(child, path ? `${path}.${key}` : key);
+    } else if (value !== undefined && !Object.prototype.hasOwnProperty.call(fieldSources, path)) {
+      fieldSources[path] = isEstimate(value, existingProvenance, path) ? 'estimated' : existingProvenance?.source || 'measured';
+    }
+  };
+  seedSources(existingFields, '');
+  const merge = (oldValue, newValue, path) => {
+    if (isRecord(oldValue) && isRecord(newValue) && !isValueWrapper(oldValue) && !isValueWrapper(newValue)) {
+      const out = {...oldValue};
+      for (const [key, value] of Object.entries(newValue)) out[key] = merge(oldValue[key], value, path ? `${path}.${key}` : key);
+      return out;
+    }
+    const oldExists = oldValue !== undefined;
+    const newEstimated = isEstimate(newValue, incomingProvenance, path);
+    const oldEstimated = oldExists && isEstimate(oldValue, existingProvenance, path);
+    const incomingSource = incomingSources[path] || (newEstimated ? 'estimated' : incomingProvenance?.source || 'measured');
+    const oldSource = previousSources[path] || (oldEstimated ? 'estimated' : existingProvenance?.source || 'measured');
+    if (oldExists && newEstimated && !oldEstimated) {
+      protectedFields++;
+      fieldSources[path] = oldSource;
+      return oldValue;
+    }
+    fieldSources[path] = incomingSource;
+    return newValue;
+  };
+  const fields = {...existingFields};
+  for (const [key, value] of Object.entries(incomingFields)) fields[key] = merge(existingFields[key], value, key);
+  const provenance = {...existingProvenance, ...incomingProvenance, fieldSources};
+  delete provenance.estimated;
+  return {payload: {...existingPayload, ...incomingPayload, fields}, provenance, protectedFields};
 }
 
 export class BoatAccounts {
@@ -718,7 +776,7 @@ export default {
       const id = env.BOATS.idFromName(boatId);
       return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/snapshots' + url.search, {method: 'GET'}));
     }
-    const match = url.pathname.match(/^\/api\/station\/([^/]+)\/(state|clients|commands|snapshots|snapshot-imports\/battery-history|boat-association|exports\/[A-Za-z0-9-]+(?:\/(?:chunks\/\d+|complete|error|file))?)$/);
+    const match = url.pathname.match(/^\/api\/station\/([^/]+)\/(state|clients|commands|snapshots|snapshot-imports\/battery-history|boat-association|diagnostics\/[A-Za-z0-9-]+(?:\/result)?|exports\/[A-Za-z0-9-]+(?:\/(?:chunks\/\d+|complete|error|file))?)$/);
     if (!match) return json({error: 'not found'}, 404);
     const id = env.STATIONS.idFromName(decodeURIComponent(match[1]));
     return env.STATIONS.get(id).fetch(request);
