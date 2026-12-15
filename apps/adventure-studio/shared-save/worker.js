@@ -1,7 +1,7 @@
 const GAME_ID = "monkeyisland7";
 const EDIT_COOKIE = "mi7_edit_session";
 const EDIT_SESSION_MAX_AGE = 60 * 60 * 24 * 30;
-const MAX_STATE_BYTES = 2_000_000;
+const MAX_STATE_BYTES = 1_900_000;
 const MAX_ASSET_BYTES = 1_900_000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 10;
