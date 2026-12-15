@@ -2,7 +2,7 @@ const GAME_ID = "monkeyisland7";
 const EDIT_COOKIE = "mi7_edit_session";
 const EDIT_SESSION_MAX_AGE = 60 * 60 * 24 * 30;
 const MAX_STATE_BYTES = 2_000_000;
-const MAX_ASSET_BYTES = 1_800_000;
+const MAX_ASSET_BYTES = 1_900_000;
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
