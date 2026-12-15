@@ -6,6 +6,10 @@ self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=
 self.addEventListener("fetch",event=>{
  const request=event.request;
  if(request.method!=="GET"||new URL(request.url).origin!==self.location.origin)return;
+ if(new URL(request.url).pathname.startsWith("/api/")){
+  event.respondWith(fetch(request,{cache:"no-store"}));
+  return;
+ }
  if(new URL(request.url).pathname.endsWith("/monkeyisland7.asproject.json")){
   event.respondWith(fetch(request,{cache:"no-store"}));
   return;
