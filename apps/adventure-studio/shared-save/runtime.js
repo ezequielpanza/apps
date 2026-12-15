@@ -36,6 +36,12 @@ export function createMi7RuntimeSave(project, { fetchImpl = fetch } = {}) {
   async function externalizeGameAssets(game) {
     const embedded = new Map((project.assets || []).map(asset => [asset.assetKey, asset.dataUrl]));
     const uploadedBySource = new Map();
+    const isMi7StaticAsset = source => {
+      try {
+        const url = new URL(source, location.href);
+        return url.origin === location.origin && url.pathname.startsWith("/monkeyisland7/assets/");
+      } catch { return false; }
+    };
     async function upload(source, mime, cacheKey) {
       if (cacheKey && uploadedBySource.has(cacheKey)) return uploadedBySource.get(cacheKey);
       const response = await fetchImpl(new URL(source, location.href).href, { cache: "no-store" });
@@ -55,13 +61,24 @@ export function createMi7RuntimeSave(project, { fetchImpl = fetch } = {}) {
         if (value.url !== undefined) value.url = url;
         if (value.assetUrl !== undefined) value.assetUrl = url;
       } else if (typeof value.assetKey === "string") {
-        const source = embedded.get(value.assetKey) || value.sourceUrl || value.url;
+        const source = embedded.get(value.assetKey) || value.sourceUrl || value.url || value.assetUrl;
         if (typeof source === "string" && source) {
           const reference = await upload(source, value.type, value.assetKey);
           value.assetRef = reference;
           value.assetKey = reference;
           value.sourceUrl = objectUrl(reference.slice(7));
           delete value.sourceEncoding;
+        }
+      } else {
+        const source = [value.url, value.assetUrl, value.sourceUrl].find(candidate => typeof candidate === "string" && isMi7StaticAsset(candidate));
+        if (source) {
+          const reference = await upload(source, undefined, source);
+          value.assetRef = reference;
+          value.assetKey = reference;
+          const url = objectUrl(reference.slice(7));
+          value.sourceUrl = url;
+          value.url = url;
+          if ("assetUrl" in value) value.assetUrl = url;
         }
       }
       for (const child of Object.values(value)) await visit(child);
