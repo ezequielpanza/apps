@@ -67,7 +67,10 @@ export function createMi7RuntimeSave(project, { fetchImpl = fetch } = {}) {
           const reference = await upload(source, mime, value.assetKey);
           value.assetRef = reference;
           value.assetKey = reference;
-          value.sourceUrl = objectUrl(reference.slice(7));
+          const url = objectUrl(reference.slice(7));
+          value.sourceUrl = url;
+          if ("url" in value) value.url = url;
+          if ("assetUrl" in value) value.assetUrl = url;
           delete value.sourceEncoding;
         }
       } else {
