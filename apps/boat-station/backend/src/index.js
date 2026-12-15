@@ -1,3 +1,5 @@
+import {legacyPbkdf2Sha256} from './password-kdf.js';
+
 export class StationState {
   constructor(state, env) { this.state = state; this.env = env; this.snapshotSchemaReady = false; }
 
@@ -567,7 +569,7 @@ export class BoatAccounts {
       const salt = randomHex(16);
       const passwordHash = await derivePasswordHash(password, salt);
       if (await this.state.storage.get('account')) return json({error: 'No se pudo crear el Boat con ese nombre. Probá conectarte o elegí otro nombre.'}, 409);
-      const created = {boatId: crypto.randomUUID(), boatName: identity.displayName, normalizedName: identity.normalizedName, salt, passwordHash, iterations: 310000, createdAt: Date.now()};
+      const created = {boatId: crypto.randomUUID(), boatName: identity.displayName, normalizedName: identity.normalizedName, salt, passwordHash, iterations: 100000, createdAt: Date.now()};
       await this.state.storage.put('account', created);
       return json({ok: true, boatId: created.boatId, boatName: created.boatName});
     }
@@ -578,7 +580,7 @@ export class BoatAccounts {
     }
     const loginGuard = await this.state.storage.get('login-guard') || {windowStart: Date.now(), failures: 0};
     if (Date.now() - loginGuard.windowStart < 15 * 60 * 1000 && loginGuard.failures >= 12) return json({error: 'Demasiados intentos. Esperá 15 minutos y probá otra vez.'}, 429);
-    const actual = await derivePasswordHash(password, account.salt, account.iterations);
+    const actual = await derivePasswordHash(password, account.salt, account.iterations || 310000);
     if (!constantTimeEqual(actual, account.passwordHash)) {
       const guard = Date.now() - loginGuard.windowStart >= 15 * 60 * 1000 ? {windowStart: Date.now(), failures: 1} : {...loginGuard, failures: loginGuard.failures + 1};
       await this.state.storage.put('login-guard', guard);
@@ -616,11 +618,19 @@ async function boatAccountKey(normalizedName) {
   return sha256Hex(normalizedName);
 }
 
-async function derivePasswordHash(password, saltHex, iterations = 310000) {
+async function derivePasswordHash(password, saltHex, iterations = 100000) {
   const salt = new Uint8Array(saltHex.match(/.{2}/g).map(byte => parseInt(byte, 16)));
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt, iterations}, key, 256);
-  return [...new Uint8Array(bits)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  const passwordBytes = new TextEncoder().encode(password);
+  let bytes;
+  if (iterations > 100000) {
+    // Existing accounts retain their original PBKDF2 output. Workers limits
+    // Web Crypto PBKDF2 iterations, so use the bundled implementation here.
+    bytes = await legacyPbkdf2Sha256(passwordBytes, salt, iterations);
+  } else {
+    const key = await crypto.subtle.importKey('raw', passwordBytes, 'PBKDF2', false, ['deriveBits']);
+    bytes = new Uint8Array(await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt, iterations}, key, 256));
+  }
+  return [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function constantTimeEqual(left, right) {
