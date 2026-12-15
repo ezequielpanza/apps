@@ -1,6 +1,7 @@
 const GAME_ID='game-2f777638-936f-4a50-94c3-38369f415d19';
 const ROOM_IDS={jail:'room-fb4859dd-12b7-47ed-88ed-f97fa3aefeb4',passage:'room-bb8fb2a8-c231-4022-87c6-d6b6ac099881',quay:'room-muelle-contrabando',customs:'room-aduana-marea'};
 const SCENE_KEYS=Object.values(ROOM_IDS);
+import { sharedSaveEnabled } from '../shared-save/client.js';
 const BACKGROUND_KEYS={
   [ROOM_IDS.jail]:'monkeyisland7/rooms/calabozo.webp',
   [ROOM_IDS.passage]:'monkeyisland7/rooms/pasadizo.webp',
@@ -9,6 +10,26 @@ const BACKGROUND_KEYS={
 };
 
 export async function loadAuthoritativeProject(url='./monkeyisland7.asproject.json?rev=cloud-authoritative-1'){
+  const preview=sharedSaveEnabled();
+  let current=null;
+  if(preview){
+    const remote=await fetch(new URL('/api/v1/games/monkeyisland7/state',location.origin),{cache:'no-store'});
+    if(!remote.ok)throw new Error('No se pudo leer la revisión compartida de Monkey Island 7 ('+remote.status+').');
+    current=await remote.json();
+    if(current?.gameId!=='monkeyisland7')throw new Error('Cloudflare devolvió una revisión de otro juego.');
+    if(current.state){
+      const remoteRooms=validateRemoteSnapshot(current.state);
+      const node=JSON.parse(JSON.stringify(current.state.projectNode));
+      const game=JSON.parse(JSON.stringify(current.state.game));
+      const project={format:'adventure-studio-project',version:1,name:'Monkey Island 7',tree:[{id:'games',kind:'root',label:'Games',itemType:'game',open:true,children:[node]}],resources:{games:{[GAME_ID]:game}},assets:[]};
+      project.sharedRevision=Number.isSafeInteger(current.revision)?current.revision:0;
+      applyRemoteSnapshot(project,current.state);
+      await validateRemoteBackgrounds(remoteRooms);
+      return project;
+    }
+    if(current.revision!==0)throw new Error('La revisión compartida está incompleta; no se usará una copia local.');
+  }
+
   const projectUrl=new URL(url,location.href);
   const response=await fetch(projectUrl.href,{cache:'no-store'});
   if(!response.ok)throw new Error('Cloudflare no pudo entregar el proyecto publicado ('+response.status+').');
@@ -17,17 +38,20 @@ export async function loadAuthoritativeProject(url='./monkeyisland7.asproject.js
   const {game,rooms}=validateProject(project);
   await validateBackgrounds(project,rooms,projectUrl);
   project.sharedRevision=0;
-  const remote=await fetch(new URL('/api/v1/games/monkeyisland7/state',location.origin),{cache:'no-store'});
-  if(remote.ok){
-    const current=await remote.json();
-    project.sharedRevision=Number.isSafeInteger(current.revision)?current.revision:0;
-    if(current.state){
-      const remoteRooms=validateRemoteSnapshot(current.state);
-      applyRemoteSnapshot(project,current.state);
-      await validateRemoteBackgrounds(remoteRooms);
+  project.sharedRevision=0;
+  if(!preview){
+    const remote=await fetch(new URL('/api/v1/games/monkeyisland7/state',location.origin),{cache:'no-store'});
+    if(remote.ok){
+      const current=await remote.json();
+      project.sharedRevision=Number.isSafeInteger(current.revision)?current.revision:0;
+      if(current.state){
+        const remoteRooms=validateRemoteSnapshot(current.state);
+        applyRemoteSnapshot(project,current.state);
+        await validateRemoteBackgrounds(remoteRooms);
+      }
+    }else if(remote.status!==404){
+      throw new Error('No se pudo leer la revisión compartida de Monkey Island 7 ('+remote.status+').');
     }
-  }else if(remote.status!==404){
-    throw new Error('No se pudo leer la revisión compartida de Monkey Island 7 ('+remote.status+').');
   }
   return project;
 }
