@@ -209,11 +209,10 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   if (legacy) await assertLegacyCleanup(page);
   await page.getByRole('button', { name: 'Jugar' }).click();
   await page.locator('#runtimeOverlay:not([hidden])').waitFor();
-  await page.waitForFunction(() => document.querySelector('#runtimeLiveModeToggle')?.disabled === true);
-  assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), true, 'Live Edit queda desactivado mientras el guardado remoto no está listo');
+  await page.locator('#runtimeLiveModeToggle').waitFor();
+  assert.equal(await page.locator('#runtimeLiveModeToggle').isChecked(), false, 'Jugar inicia sin editar');
+  assert.equal(await page.locator('#runtimeToolbar').isVisible(), false, 'Las herramientas de edición permanecen ocultas sin desbloqueo');
   await page.locator('#runtimeMenuButton').click();
-  assert.equal(await page.locator('.runtime-live-unavailable').innerText(), 'Live Edit está desactivado hasta que el guardado remoto esté disponible.');
-  assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), true);
   await page.locator('#runtimeMenuResumeButton').click();
   if (legacy) assert.equal(await page.locator('[data-action-zone-id="hotspot-9xr1hx7p"]').count(), 0, 'Jugar no dibuja el Hot Spot local antiguo');
   await assertSceneBackground(page, 1536);
