@@ -97,7 +97,7 @@ export class StationState {
       if (!identity) return json({error: 'stationId must match the route and boatId must be valid'}, 400);
       if (isBatteryHistoryImport && !body?.boatId) return json({error: 'boatId is required for historical import'}, 400);
       if (!existingBoatId) await this.state.storage.put('boatId', identity.boatId);
-      const forwardBody = JSON.stringify({...body, ...identity});
+      const forwardBody = {...body, ...identity};
       return forwardBoatSnapshotRequest(this.env.BOATS, isBatteryHistoryImport ? '/snapshot-imports/battery-history' : '/snapshots', forwardBody);
     }
 
@@ -718,7 +718,7 @@ export default {
       const id = env.BOATS.idFromName(boatId);
       return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/snapshots' + url.search, {method: 'GET'}));
     }
-    const match = url.pathname.match(/^\/api\/station\/([^/]+)\/(state|clients|commands|snapshots|snapshot-imports\/battery-history|boat-association|exports\/[A-Za-z0-9-]+(?:\/(?:chunks\/\d+|complete|error|file))?)$/);
+    const match = url.pathname.match(/^\/api\/station\/([^/]+)\/(state|clients|commands|snapshots|snapshot-imports\/battery-history|boat-association|diagnostics\/[A-Za-z0-9-]+(?:\/result)?|exports\/[A-Za-z0-9-]+(?:\/(?:chunks\/\d+|complete|error|file))?)$/);
     if (!match) return json({error: 'not found'}, 404);
     const id = env.STATIONS.idFromName(decodeURIComponent(match[1]));
     return env.STATIONS.get(id).fetch(request);
