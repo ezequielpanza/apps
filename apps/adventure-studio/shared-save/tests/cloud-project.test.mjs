@@ -50,7 +50,7 @@ test("preview loads D1 first and does not request a stale static export when a r
   const snapshot = snapshotFrom(project);
   const calls = [];
   const restore = setPreviewGlobals(async input => {
-    const url = new URL(typeof input === "string" ? input : input.url, PREVIEW_ORIGIN);
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, PREVIEW_ORIGIN);
     calls.push(url.pathname);
     if (url.pathname === "/api/v1/games/monkeyisland7/state") {
       return Response.json({ gameId: "monkeyisland7", revision: 12, state: snapshot });
@@ -77,7 +77,7 @@ test("empty D1 may read the complete export only as the explicit migration sourc
   const source = await readFile(PROJECT_URL, "utf8");
   const calls = [];
   const restore = setPreviewGlobals(async input => {
-    const url = new URL(typeof input === "string" ? input : input.url, PREVIEW_ORIGIN);
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, PREVIEW_ORIGIN);
     calls.push(url.pathname);
     if (url.pathname === "/api/v1/games/monkeyisland7/state") return Response.json({ gameId: "monkeyisland7", revision: 0, state: null });
     if (url.pathname.endsWith("monkeyisland7.asproject.json")) return new Response(source, { headers: { "content-type": "application/json" } });
@@ -97,7 +97,7 @@ test("empty D1 may read the complete export only as the explicit migration sourc
 test("preview fails closed when D1 cannot be read instead of falling back to local export", async () => {
   const calls = [];
   const restore = setPreviewGlobals(async input => {
-    const url = new URL(typeof input === "string" ? input : input.url, PREVIEW_ORIGIN);
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, PREVIEW_ORIGIN);
     calls.push(url.pathname);
     return new Response("unavailable", { status: 503 });
   });
