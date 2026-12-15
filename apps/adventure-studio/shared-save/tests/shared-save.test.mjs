@@ -14,7 +14,7 @@ const store = () => {
 };
 
 async function applySchema(db) {
-  for (const name of ["0001_schema.sql", "0002_edit_sessions.sql"]) {
+  for (const name of ["0001_schema.sql", "0002_edit_sessions.sql", "0003_edit_login_attempts.sql"]) {
     const schema = await readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8");
     for (const statement of schema.split(";").map((part) => part.trim()).filter(Boolean)) await db.prepare(statement).run();
   }
@@ -206,4 +206,38 @@ test("offline pending draft persists across a clean client instance", async () =
   await draftsA.put("monkeyisland7", { state: { game: { scenes: ["new"] } }, baseRevision: 9, status: "pending", updatedAt: 100 });
   const draftsB = createIndexedDbDraftStore(testIndexedDB);
   assert.deepEqual(await draftsB.get("monkeyisland7"), { state: { game: { scenes: ["new"] } }, baseRevision: 9, status: "pending", updatedAt: 100 });
+});
+
+test("preview password rejects anonymous attempts and throttles repeated guesses per client", async (t) => {
+  const password = "isolated-preview-test-only";
+  const mf = new Miniflare({ workers: [{
+    name: "mi7-login-throttle-test", modules: true,
+    scriptPath: new URL("../worker.js", import.meta.url).pathname,
+    compatibilityDate: "2026-08-06", d1Databases: { DB: "mi7-login-throttle" },
+    bindings: { EDIT_PASSWORD: password },
+  }] });
+  t.after(() => mf.dispose());
+  await applySchema(await mf.getD1Database("DB"));
+  const url = "http://local.test/api/v1/games/monkeyisland7/edit-access";
+  const headers = ip => ({ "content-type": "application/json", "cf-connecting-ip": ip });
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const response = await mf.dispatchFetch(url, {
+      method: "POST", headers: headers("192.0.2.10"),
+      body: JSON.stringify({ password: "wrong-password" }),
+    });
+    assert.equal(response.status, 401);
+  }
+  const throttled = await mf.dispatchFetch(url, {
+    method: "POST", headers: headers("192.0.2.10"),
+    body: JSON.stringify({ password }),
+  });
+  assert.equal(throttled.status, 429);
+  assert.ok(Number(throttled.headers.get("retry-after")) > 0);
+
+  const separateClient = await mf.dispatchFetch(url, {
+    method: "POST", headers: headers("192.0.2.11"),
+    body: JSON.stringify({ password }),
+  });
+  assert.equal(separateClient.status, 200);
+  assert.match(separateClient.headers.get("set-cookie"), /Secure; HttpOnly; SameSite=Strict/);
 });
