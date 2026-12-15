@@ -10,7 +10,7 @@ There are no user accounts, editor identities, roles, Cloudflare Access requirem
 
 - D1 stores full immutable revision JSON and the current revision pointer.
 - Every game asset is a content-addressed D1 BLOB row with SHA-256, MIME type, byte length, and bytes.
-- Each asset is limited to 1,800,000 bytes, leaving room below the 2 MB row safety limit. Inline base64 assets and missing object references are rejected.
+- Each asset is limited to 1,900,000 bytes, leaving a 100,000-byte margin below Cloudflare D1's 2,000,000-byte row limit. Inline base64 assets and missing object references are rejected.
 - Public reads work without a password. State and asset writes require an active per-game server session and a revision precondition; stale clients receive HTTP 409.
 - Migration is explicit and only writes when the remote revision is 0. A successful cloud read wins over a stale local MI7 copy; the replaced local snapshot is retained as a backup.
 - A save is reported confirmed only after the Worker persists it. Offline work stays as a pending IndexedDB draft and can be resumed against its original revision.
