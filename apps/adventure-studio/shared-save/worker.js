@@ -3,6 +3,8 @@ const EDIT_COOKIE = "mi7_edit_session";
 const EDIT_SESSION_MAX_AGE = 60 * 60 * 24 * 30;
 const MAX_STATE_BYTES = 2_000_000;
 const MAX_ASSET_BYTES = 1_900_000;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_LOGIN_ATTEMPTS = 10;
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
@@ -54,6 +56,30 @@ async function sessionIsValid(request, env) {
   const row = await env.DB.prepare("SELECT 1 FROM edit_sessions WHERE game_id = ? AND session_hash = ? AND expires_at > ?")
     .bind(GAME_ID, hash, new Date().toISOString()).first();
   return Boolean(row);
+}
+
+async function passwordAttemptLimit(request, env) {
+  const now = Date.now();
+  const bucketStart = Math.floor(now / LOGIN_WINDOW_MS) * LOGIN_WINDOW_MS;
+  const address = request.headers.get("cf-connecting-ip") || "unknown";
+  const clientBucketHash = await sha256(new TextEncoder().encode(`${GAME_ID}:${env.EDIT_PASSWORD}:${bucketStart}:${address}`));
+  const row = await env.DB.prepare("SELECT attempts FROM edit_login_attempts WHERE game_id = ? AND client_bucket_hash = ? AND bucket_start = ?")
+    .bind(GAME_ID, clientBucketHash, bucketStart).first();
+  if ((row?.attempts || 0) >= MAX_LOGIN_ATTEMPTS) {
+    const retryAfter = Math.max(1, Math.ceil((bucketStart + LOGIN_WINDOW_MS - now) / 1000));
+    return { limited: fail(429, "password_attempts_limited", {}, { "retry-after": String(retryAfter) }) };
+  }
+  return { clientBucketHash, bucketStart };
+}
+
+async function recordFailedPasswordAttempt(env, bucket) {
+  await env.DB.prepare(`INSERT INTO edit_login_attempts(game_id, client_bucket_hash, bucket_start, attempts)
+    VALUES(?, ?, ?, 1)
+    ON CONFLICT(game_id, client_bucket_hash, bucket_start)
+    DO UPDATE SET attempts = edit_login_attempts.attempts + 1`)
+    .bind(GAME_ID, bucket.clientBucketHash, bucket.bucketStart).run();
+  await env.DB.prepare("DELETE FROM edit_login_attempts WHERE game_id = ? AND bucket_start < ?")
+    .bind(GAME_ID, bucket.bucketStart - LOGIN_WINDOW_MS).run();
 }
 
 async function canEdit(request, env) {
@@ -171,7 +197,13 @@ export default {
       if (!env.EDIT_PASSWORD) return withCors(fail(503, "editing_not_configured"), corsHeaders);
       let body;
       try { body = await request.json(); } catch { return withCors(fail(400, "invalid_json"), corsHeaders); }
-      if (typeof body?.password !== "string" || body.password.length > 256 || !await passwordMatches(body.password, env.EDIT_PASSWORD)) {
+      if (typeof body?.password !== "string" || body.password.length > 256) {
+        return withCors(fail(401, "game_password_incorrect"), corsHeaders);
+      }
+      const bucket = await passwordAttemptLimit(request, env);
+      if (bucket.limited) return withCors(bucket.limited, corsHeaders);
+      if (!await passwordMatches(body.password, env.EDIT_PASSWORD)) {
+        await recordFailedPasswordAttempt(env, bucket);
         return withCors(fail(401, "game_password_incorrect"), corsHeaders);
       }
       return createEditSession(request, env);
