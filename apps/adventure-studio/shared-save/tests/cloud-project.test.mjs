@@ -26,7 +26,7 @@ function snapshotFrom(project) {
   return { schemaVersion: 1, gameId: "monkeyisland7", projectNode: structuredClone(gameNode(project.tree)), game };
 }
 function setPreviewGlobals(fetchImpl) {
-  const old = { location: globalThis.location, fetch: globalThis.fetch, Image: globalThis.Image, createImageBitmap: globalThis.createImageBitmap };
+  const old = { location: globalThis.location, fetch: globalThis.fetch, Image: globalThis.Image, createImageBitmap: globalThis.createImageBitmap, localStorage: globalThis.localStorage };
   Object.defineProperty(globalThis, "location", { configurable: true, value: {
     origin: PREVIEW_ORIGIN, hostname: new URL(PREVIEW_ORIGIN).hostname,
     search: "?sharedSave=1", href: PREVIEW_ORIGIN + "/monkeyisland7/",
@@ -38,7 +38,7 @@ function setPreviewGlobals(fetchImpl) {
   };
   delete globalThis.createImageBitmap;
   return () => {
-    for (const key of ["location", "fetch", "Image", "createImageBitmap"]) {
+    for (const key of ["location", "fetch", "Image", "createImageBitmap", "localStorage"]) {
       if (old[key] === undefined) delete globalThis[key];
       else Object.defineProperty(globalThis, key, { configurable: true, value: old[key] });
     }
@@ -49,6 +49,18 @@ test("preview loads D1 first and does not request a stale static export when a r
   const project = JSON.parse(await readFile(PROJECT_URL, "utf8"));
   const snapshot = snapshotFrom(project);
   const calls = [];
+  const legacy = new Map([
+    ["adventureStudioLiveActionZonesV1:" + GAME_ID + ":room-passage", "stale"],
+    ["adventureStudioLiveWalkAreasV1:" + GAME_ID + ":room-passage", "stale"],
+    ["adventureStudioLiveScenesV1:" + GAME_ID, "stale"],
+    ["adventureStudioLiveInventarioTreeV1:" + GAME_ID, "stale"],
+    ["adventureStudioLiveInventarioV1:" + GAME_ID, "stale"],
+    ["adventureStudioLiveDialoguesV1:" + GAME_ID, "stale"],
+    ["adventureStudioLiveActionZonesV1:" + GAME_ID + "-neighbor:room-1", "keep"],
+    ["adventureStudioLiveActionZonesV1:other-game:room-1", "keep"],
+    ["unrelatedUserPreference", "keep"],
+  ]);
+  const storage = { get length() { return legacy.size; }, key(index) { return [...legacy.keys()][index] ?? null; }, removeItem(key) { legacy.delete(key); } };
   const restore = setPreviewGlobals(async input => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, PREVIEW_ORIGIN);
     calls.push(url.pathname);
@@ -63,9 +75,15 @@ test("preview loads D1 first and does not request a stale static export when a r
     }
     throw new Error(`unexpected fetch ${url.href}`);
   });
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: storage });
   try {
     const loaded = await loadAuthoritativeProject();
     assert.equal(loaded.sharedRevision, 12);
+    assert.deepEqual([...legacy.keys()].sort(), [
+      "adventureStudioLiveActionZonesV1:" + GAME_ID + "-neighbor:room-1",
+      "adventureStudioLiveActionZonesV1:other-game:room-1",
+      "unrelatedUserPreference",
+    ].sort(), "only exact MI7 local overlays are deleted after D1 backgrounds validate");
     assert.equal(loaded.resources.games[GAME_ID].rooms["room-muelle-contrabando"].backgrounds[0].assetRef, snapshot.game.rooms["room-muelle-contrabando"].backgrounds[0].assetRef);
     assert.ok(gameNode(loaded.tree));
     assert.equal(calls[0], "/api/v1/games/monkeyisland7/state", "D1 is queried before static export");
