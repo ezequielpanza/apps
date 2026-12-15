@@ -25,6 +25,7 @@ export async function loadAuthoritativeProject(url='./monkeyisland7.asproject.js
       project.sharedRevision=Number.isSafeInteger(current.revision)?current.revision:0;
       applyRemoteSnapshot(project,current.state);
       await validateRemoteBackgrounds(remoteRooms);
+      clearLegacyMi7LocalStorage();
       return project;
     }
     if(current.revision!==0)throw new Error('La revisión compartida está incompleta; no se usará una copia local.');
@@ -37,6 +38,7 @@ export async function loadAuthoritativeProject(url='./monkeyisland7.asproject.js
   const project=await response.json();
   const {game,rooms}=validateProject(project);
   await validateBackgrounds(project,rooms,projectUrl);
+  clearLegacyMi7LocalStorage();
   project.sharedRevision=0;
   project.sharedRevision=0;
   if(!preview){
@@ -55,6 +57,26 @@ export async function loadAuthoritativeProject(url='./monkeyisland7.asproject.js
   }
   return project;
 }
+
+function clearLegacyMi7LocalStorage(){
+  const storage=globalThis.localStorage;
+  if(!storage)return;
+  const roomPrefixes=[
+    'adventureStudioLiveActionZonesV1:'+GAME_ID+':',
+    'adventureStudioLiveWalkAreasV1:'+GAME_ID+':'
+  ];
+  const exactKeys=[
+    'adventureStudioLiveScenesV1:'+GAME_ID,
+    'adventureStudioLiveInventarioTreeV1:'+GAME_ID,
+    'adventureStudioLiveInventarioV1:'+GAME_ID,
+    'adventureStudioLiveDialoguesV1:'+GAME_ID
+  ];
+  for(let index=storage.length-1;index>=0;index--){
+    const key=storage.key(index);
+    if(exactKeys.includes(key)||roomPrefixes.some(prefix=>key?.startsWith(prefix)))storage.removeItem(key);
+  }
+}
+
 function validateProject(project){
   if(project?.format!=='adventure-studio-project'||project.version!==1)throw new Error('El export publicado no tiene un formato compatible.');
   const games=project.resources?.games;
