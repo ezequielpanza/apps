@@ -22,7 +22,8 @@ test("explicit MI7 migration uploads every referenced background, portrait, and 
     const match = /^data:([^;,]+);base64,(.*)$/.exec(asset.dataUrl || "");
     assert.ok(match, `embedded source for ${asset.assetKey}`);
     const bytes = Buffer.from(match[2], "base64");
-    expected.set(await sha256(bytes), { bytes, mime: match[1] });
+    const gameMime = Object.values(project.resources.games[GAME_ID].rooms).flatMap(room => room.backgrounds || []).find(item => item.assetKey === asset.assetKey)?.type;
+    expected.set(await sha256(bytes), { bytes, mime: gameMime || match[1] });
   }
   for (const path of [
     "rooms/muelle-del-contrabando.webp",
