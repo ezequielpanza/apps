@@ -63,7 +63,8 @@ export function createMi7RuntimeSave(project, { fetchImpl = fetch } = {}) {
       } else if (typeof value.assetKey === "string") {
         const source = embedded.get(value.assetKey) || value.sourceUrl || value.url || value.assetUrl;
         if (typeof source === "string" && source) {
-          const reference = await upload(source, value.type, value.assetKey);
+          const mime = typeof value.type === "string" && value.type.includes("/") ? value.type : undefined;
+          const reference = await upload(source, mime, value.assetKey);
           value.assetRef = reference;
           value.assetKey = reference;
           value.sourceUrl = objectUrl(reference.slice(7));
