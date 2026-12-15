@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS game_assets (
   game_id TEXT NOT NULL,
   sha256 TEXT NOT NULL,
   mime_type TEXT NOT NULL,
-  byte_length INTEGER NOT NULL CHECK (byte_length > 0 AND byte_length <= 1800000),
+  byte_length INTEGER NOT NULL CHECK (byte_length > 0 AND byte_length <= 1900000),
   bytes BLOB NOT NULL,
   created_at TEXT NOT NULL,
   PRIMARY KEY (game_id, sha256)
