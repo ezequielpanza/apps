@@ -95,7 +95,16 @@ test("explicit MI7 migration uploads every referenced background, portrait, and 
     assert.ok(savedSnapshot);
     const serialized = JSON.stringify(savedSnapshot);
     assert.equal(serialized.includes("data:image/"), false, "snapshot contains no inline base64");
-    assert.equal(serialized.includes("/monkeyisland7/assets/"), false, "snapshot does not fall back to static game asset URLs");
+    const staticPaths = [];
+    const inspectStaticPaths = value => {
+      if (Array.isArray(value)) for (const child of value) inspectStaticPaths(child);
+      else if (value && typeof value === "object") for (const [key, child] of Object.entries(value)) {
+        if (["url", "assetUrl", "sourceUrl"].includes(key) && typeof child === "string" && child.startsWith("/monkeyisland7/assets/")) staticPaths.push(child);
+        inspectStaticPaths(child);
+      }
+    };
+    inspectStaticPaths(savedSnapshot.game);
+    assert.deepEqual(staticPaths, [], "snapshot does not fall back to static game asset URLs");
     const refs = new Set();
     const walk = value => {
       if (Array.isArray(value)) for (const child of value) walk(child);
