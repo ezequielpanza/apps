@@ -557,9 +557,9 @@ export class BoatAccounts {
     if (request.method !== 'POST' || new URL(request.url).pathname !== '/account') return json({error: 'not found'}, 404);
     const body = await request.json().catch(() => null);
     const identity = normalizeBoatName(body?.name);
-    const password = String(body?.password || '');
+    const password = typeof body?.password === 'string' ? body.password : '';
     const action = String(body?.action || '');
-    if (!identity || password.length < 12 || password.length > 128 || !['create', 'connect'].includes(action)) return json({error: 'Revisá el nombre y usá una contraseña de 12 a 128 caracteres.'}, 400);
+    if (!identity || !password.length || !['create', 'connect'].includes(action)) return json({error: 'Ingresá un nombre válido y una contraseña.'}, 400);
 
     const account = await this.state.storage.get('account');
     if (action === 'create') {
