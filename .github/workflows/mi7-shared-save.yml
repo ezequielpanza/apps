@@ -1,0 +1,30 @@
+name: MI7 shared save tests
+
+on:
+  pull_request:
+    paths:
+      - "apps/adventure-studio/shared-save/**"
+      - "apps/adventure-studio/monkeyisland7/cloud-project.js"
+      - "apps/adventure-studio/monkeyisland7/monkeyisland7.asproject.json"
+      - "apps/adventure-studio/monkeyisland7/sw.js"
+      - ".github/workflows/mi7-shared-save.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  shared-save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/adventure-studio/shared-save
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/adventure-studio/shared-save/package-lock.json
+      - run: npm ci
+      - run: npm test

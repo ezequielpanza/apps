@@ -1,0 +1,11 @@
+name = "adventure-studio-shared-save-preview"
+main = "worker.js"
+compatibility_date = "2026-08-06"
+
+
+[[d1_databases]]
+binding = "DB"
+database_name = "adventure-studio"
+database_id = "bc3a7a59-e0e6-4ba8-81a9-a1e84f3ef73c"
+migrations_dir = "migrations"
+

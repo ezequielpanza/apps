@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="character-editor.css" />
   <link rel="stylesheet" href="game-settings-editor.css" />
   <link rel="stylesheet" href="runtime-player.css?v=74" />
+  <link rel="stylesheet" href="shared-save/shared-save.css" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -35,6 +36,18 @@
         <button class="play-button" id="playButton" disabled><span>▶</span> Play</button>
       </div>
     </header>
+
+    <section class="shared-save-preview" id="sharedSavePreview" aria-label="Guardado compartido de Monkey Island 7" hidden>
+      <strong>Monkey Island 7 · Guardado compartido</strong>
+      <label>Contraseña del juego <input id="sharedSavePassword" type="password" autocomplete="off" spellcheck="false" placeholder="Clave de edición"></label>
+      <button id="sharedSaveAuthorize" type="button">Validar clave</button>
+      <button id="sharedSaveInspect" type="button">Leer nube</button>
+      <button id="sharedSaveMigrate" type="button">Migrar local (solo nube vacía)</button>
+      <button id="sharedSaveCommit" type="button">Guardar revisión</button>
+      <button id="sharedSaveApply" type="button">Aplicar revisión leída</button>
+      <button id="sharedSaveResume" type="button">Reanudar pendiente</button>
+      <span id="sharedSaveStatus" role="status" aria-live="polite">Leyendo la revisión publicada…</span>
+    </section>
 
     <aside class="sidebar panel">
       <div class="panel-title-row"><span class="panel-kicker">PROJECT</span></div>
