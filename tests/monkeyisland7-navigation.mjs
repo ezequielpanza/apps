@@ -285,8 +285,8 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   await page.waitForTimeout(800);
   assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo de las mareas/);
 
-  await ensureWorldPointVisible(page, 950, 450, mobile);
-  await clickWorld(page, 950, 450, mobile);
+  await ensureWorldPointVisible(page, 200, 450, mobile);
+  await clickWorld(page, 200, 450, mobile);
   await assertStatus(page, 'Guybrush pasó a Calabozo de la prisión pirata.');
   await assertSceneBackground(page, 1536);
   await ensureWorldPointVisible(page, 180, 700, mobile);
