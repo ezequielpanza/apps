@@ -227,7 +227,7 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   await page.locator('#runtimeMenuButton').click();
   await page.waitForFunction(() => document.querySelector('#runtimeLiveModeToggle')?.disabled === false);
   assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), false, 'Live Edit permite iniciar la autenticación del juego');
-  await page.locator('#runtimeLiveModeToggle').click();
+  await page.locator('.runtime-live-switch').click();
   const passwordDialog = page.getByRole('dialog');
   await passwordDialog.waitFor();
   assert.match(await passwordDialog.innerText(), /Contraseña de edición de Monkey Island 7/);
