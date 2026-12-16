@@ -225,6 +225,7 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   await page.getByRole('button', { name: 'Jugar' }).click();
   await page.locator('#runtimeOverlay:not([hidden])').waitFor();
   await page.locator('#runtimeMenuButton').click();
+  await page.locator('#runtimeMenuPanel:not([hidden])').waitFor();
   await page.waitForFunction(() => document.querySelector('#runtimeLiveModeToggle')?.disabled === false);
   assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), false, 'Live Edit permite iniciar la autenticación del juego');
   await page.locator('.runtime-live-switch').click();
