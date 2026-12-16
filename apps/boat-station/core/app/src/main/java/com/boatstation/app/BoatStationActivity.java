@@ -173,6 +173,8 @@ public class BoatStationActivity extends MainActivityCore {
         @JavascriptInterface public void publishStationSnapshot(String snapshot){BoatStationCoreService.updateStationSnapshot(snapshot);BoatStationCoreService.requestStationPublish();}
         @JavascriptInterface public void cancelStationPublish(){BoatStationCoreService.cancelStationPublish();}
         @JavascriptInterface public boolean recordLocalSnapshot(String snapshot){return StationSnapshotStore.get(BoatStationActivity.this).add(snapshot);}
+        @JavascriptInterface public void recordSnapshotTransfer(long bytes){SnapshotTransferStats.record(BoatStationActivity.this,bytes);}
+        @JavascriptInterface public String getSnapshotTransferStats(){return SnapshotTransferStats.summary(BoatStationActivity.this);}
         @JavascriptInterface public String importLocalBatteryHistorySnapshots(String rows){return StationSnapshotStore.get(BoatStationActivity.this).importLegacyBatteryHistory(rows);}
         @JavascriptInterface public String importLegacySqliteBatteryHistoryPage(long afterTime,int limit,String boatId,String stationId){return StationSnapshotStore.get(BoatStationActivity.this).importExistingBatteryChartHistoryPage(afterTime,limit,boatId,stationId);}
         @JavascriptInterface public String getLocalSnapshotSummary(int hours){return StationSnapshotStore.get(BoatStationActivity.this).summary(hours);}

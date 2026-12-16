@@ -853,7 +853,9 @@ public class BoatStationCoreService extends Service implements LocationListener 
                 .put("boatName", stationName)
                 .put("snapshot", remoteSnapshot);
         String url = trimSlash(backend) + "/api/station/" + Uri.encode(stationId) + "/state";
-        request(url, "POST", null, body.toString());
+        String serializedBody = body.toString();
+        request(url, "POST", null, serializedBody);
+        SnapshotTransferStats.record(this, serializedBody.getBytes(StandardCharsets.UTF_8).length);
     }
 
     private void pollServerTtsCommands() throws Exception {
