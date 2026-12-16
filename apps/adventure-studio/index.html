@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="character-editor.css" />
   <link rel="stylesheet" href="game-settings-editor.css" />
   <link rel="stylesheet" href="runtime-player.css?v=74" />
+  <link rel="stylesheet" href="shared-save/shared-save.css" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -35,6 +36,18 @@
         <button class="play-button" id="playButton" disabled><span>▶</span> Play</button>
       </div>
     </header>
+
+    <section class="shared-save-preview" id="sharedSavePreview" aria-label="Guardado compartido de Monkey Island 7" hidden>
+      <strong>Monkey Island 7 · Guardado compartido</strong>
+      <label>Contraseña del juego <input id="sharedSavePassword" type="password" autocomplete="off" spellcheck="false" placeholder="Clave de edición"></label>
+      <button id="sharedSaveAuthorize" type="button">Validar clave</button>
+      <button id="sharedSaveInspect" type="button">Leer nube</button>
+      <button id="sharedSaveMigrate" type="button">Migrar local (solo nube vacía)</button>
+      <button id="sharedSaveCommit" type="button">Guardar revisión</button>
+      <button id="sharedSaveApply" type="button">Aplicar revisión leída</button>
+      <button id="sharedSaveResume" type="button">Reanudar pendiente</button>
+      <span id="sharedSaveStatus" role="status" aria-live="polite">Leyendo la revisión publicada…</span>
+    </section>
 
     <aside class="sidebar panel">
       <div class="panel-title-row"><span class="panel-kicker">PROJECT</span></div>
@@ -176,8 +189,8 @@
           <div class="property-heading">Acciones del Hot Spot</div>
           <label>Action zone<select id="roomActionZoneSelect"></select></label>
           <label>Object / exit name<input id="roomActionZoneName" /></label>
-          <label>Acción<select id="roomActionZoneActionType"><option value="talk">Hablar</option><option value="inventory">Inventario</option><option value="scene">Escena</option></select></label><label>Activar<select id="roomActionZoneTrigger"><option value="enter">Al entrar en la zona</option><option value="click-walk">Al hacer click (moviéndose al lugar)</option><option value="click-instant">Al hacer click (al instante)</option></select></label>
-          <label id="roomActionZoneDialogueWrap" hidden>Diálogo<select id="roomActionZoneDialogue"></select></label><label>Escena destino<select id="roomActionZoneTargetRoom"></select></label>
+          <label>Acción<select id="roomActionZoneActionType"><option value="talk">Hablar</option><option value="inventory">Inventario</option><option value="scene">Escena</option></select></label><label>Escena destino<select id="roomActionZoneTargetRoom"></select></label><label>Activar<select id="roomActionZoneTrigger"><option value="enter">Al entrar en la zona</option><option value="click-walk">Al hacer click (moviéndose al lugar)</option><option value="click-instant">Al hacer click (al instante)</option></select></label>
+          <label id="roomActionZoneDialogueWrap" hidden>Diálogo<select id="roomActionZoneDialogue"></select></label>
           <button class="inspector-action danger" id="deleteRoomActionZoneButton">Delete action zone</button>
         </div>
         <div class="property-section" id="backgroundInspectorSection" hidden><div class="property-heading">Background State</div><label>Name<input id="backgroundNameInput" /></label><label>Size<input id="backgroundDimensions" readonly /></label><label class="background-inspector-check"><input id="backgroundDefaultCheck" type="checkbox" /> Default background</label><button class="inspector-action background-delete" id="deleteBackgroundStateButton">Delete background</button></div>
