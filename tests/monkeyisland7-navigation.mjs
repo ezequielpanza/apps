@@ -9,9 +9,24 @@ const require = createRequire(path.resolve('tests/live-edit/package.json'));
 const { chromium } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'apps/adventure-studio');
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webp': 'image/webp', '.gif': 'image/gif', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   const pathname = decodeURIComponent(url.pathname);
+  if (pathname.startsWith('/api/')) {
+    if (req.method !== 'GET') { res.writeHead(405).end(); return; }
+    try {
+      const upstream = await fetch(`https://adventure-studio.pages.dev${url.pathname}${url.search}`, { cache: 'no-store' });
+      const body = Buffer.from(await upstream.arrayBuffer());
+      res.writeHead(upstream.status, {
+        'content-type': upstream.headers.get('content-type') || 'application/octet-stream',
+        'cache-control': 'no-store',
+      });
+      res.end(body);
+    } catch (error) {
+      res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }).end(`Live Edit API proxy failed: ${error.message}`);
+    }
+    return;
+  }
   const file = path.resolve(root, `.${pathname}${pathname.endsWith('/') ? 'index.html' : ''}`);
   if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
   fs.readFile(file, (error, data) => {
@@ -36,7 +51,7 @@ async function waitForPublishedTouchFix() {
       ]);
       const [pageSource, runtimeSource, workerSource] = await Promise.all([pageResponse.text(), runtimeResponse.text(), workerResponse.text()]);
       last = `html=${pageResponse.status}, runtime=${runtimeResponse.status}, service-worker=${workerResponse.status}`;
-      if (pageResponse.ok && runtimeResponse.ok && workerResponse.ok && pageSource.includes('#runtimeOverlay .runtime-stage-wrap{touch-action:none}') && runtimeSource.includes('pendingTouchTap') && workerSource.includes('v103-touch-input')) return;
+      if (pageResponse.ok && runtimeResponse.ok && workerResponse.ok && pageSource.includes('#runtimeOverlay .runtime-stage-wrap{touch-action:none}') && runtimeSource.includes('pendingTouchTap') && workerSource.includes('v105-hotspot-destination')) return;
     } catch (error) { last = error.message; }
     await new Promise(resolve => setTimeout(resolve, 3000));
   }
