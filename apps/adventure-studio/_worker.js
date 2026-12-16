@@ -158,7 +158,28 @@ export default {
     if (resource.startsWith("assets/") && request.method === "GET") {
       const asset = await env.DB.prepare("SELECT mime_type, bytes FROM game_assets WHERE game_id = ? AND sha256 = ?").bind(gameId, assetHash).first();
       if (!asset) return withCors(fail(404, "asset_not_found"), corsHeaders);
-      return withCors(new Response(asset.bytes, { headers: { "content-type": asset.mime_type, "cache-control": "public, max-age=31536000, immutable" } }), corsHeaders);
+      const storedBytes = asset.bytes;
+      const bytes = storedBytes instanceof ArrayBuffer
+        ? new Uint8Array(storedBytes)
+        : ArrayBuffer.isView(storedBytes)
+          ? new Uint8Array(storedBytes.buffer, storedBytes.byteOffset, storedBytes.byteLength)
+          : new Uint8Array(storedBytes);
+      let offset = 0;
+      const body = new ReadableStream({
+        pull(controller) {
+          if (offset >= bytes.byteLength) return controller.close();
+          const end = Math.min(offset + 64 * 1024, bytes.byteLength);
+          controller.enqueue(bytes.subarray(offset, end));
+          offset = end;
+        },
+      });
+      const headers = new Headers({
+        "content-type": asset.mime_type,
+        "content-length": String(bytes.byteLength),
+        "cache-control": "public, max-age=31536000, immutable",
+      });
+      for (const [key, value] of Object.entries(corsHeaders)) headers.set(key, value);
+      return new Response(body, { headers });
     }
     if (request.method !== "PUT" || (resource !== "state" && !resource.startsWith("assets/"))) return withCors(fail(405, "method_not_allowed"), corsHeaders);
     const permission = await canEdit(request, env);
