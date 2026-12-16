@@ -25,6 +25,7 @@ export async function loadAuthoritativeProject(url='./monkeyisland7.asproject.js
       const remoteRooms=validateRemoteSnapshot(current.state);
       applyRemoteSnapshot(project,current.state);
       await validateRemoteBackgrounds(remoteRooms);
+      clearLocalLiveEdits();
     }else {
       await validateBackgrounds(project,rooms,projectUrl);
     }
@@ -32,6 +33,24 @@ export async function loadAuthoritativeProject(url='./monkeyisland7.asproject.js
     throw new Error('No se pudo leer la revisión compartida de Monkey Island 7 ('+remote.status+').');
   }
   return project;
+}
+function clearLocalLiveEdits(){
+  const exact=new Set([
+    'adventureStudioLiveInventarioTreeV1:'+GAME_ID,
+    'adventureStudioLiveScenesV1:'+GAME_ID,
+    'adventureStudioLiveInventarioV1:'+GAME_ID,
+    'adventureStudioLiveDialoguesV1:'+GAME_ID
+  ]);
+  const prefixes=[
+    'adventureStudioLiveWalkAreasV1:'+GAME_ID+':',
+    'adventureStudioLiveActionZonesV1:'+GAME_ID+':'
+  ];
+  try{
+    for(let index=localStorage.length-1;index>=0;index--){
+      const key=localStorage.key(index);
+      if(exact.has(key)||prefixes.some(prefix=>key.startsWith(prefix)))localStorage.removeItem(key);
+    }
+  }catch{}
 }
 function validateProject(project){
   if(project?.format!=='adventure-studio-project'||project.version!==1)throw new Error('El export publicado no tiene un formato compatible.');
