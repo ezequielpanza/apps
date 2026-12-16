@@ -224,6 +224,7 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   if (legacy) await assertLegacyCleanup(page);
   await page.getByRole('button', { name: 'Jugar' }).click();
   await page.locator('#runtimeOverlay:not([hidden])').waitFor();
+  await page.locator('#runtimeMenuButton').click();
   await page.waitForFunction(() => document.querySelector('#runtimeLiveModeToggle')?.disabled === false);
   assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), false, 'Live Edit permite iniciar la autenticación del juego');
   await page.locator('#runtimeLiveModeToggle').click();
@@ -232,7 +233,6 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   assert.match(await passwordDialog.innerText(), /Contraseña de edición de Monkey Island 7/);
   await passwordDialog.getByRole('button', { name: 'Cancelar' }).click();
   await page.waitForFunction(() => !document.querySelector('#runtimeLiveModeToggle')?.checked);
-  await page.locator('#runtimeMenuButton').click();
   assert.equal(await page.locator('.runtime-live-unavailable').innerText(), 'La edición de Monkey Island 7 requiere validar la clave del juego.');
   assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), false);
   await page.locator('#runtimeMenuResumeButton').click();
