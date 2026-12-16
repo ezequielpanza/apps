@@ -9,9 +9,24 @@ const require = createRequire(path.resolve('tests/live-edit/package.json'));
 const { chromium } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'apps/adventure-studio');
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webp': 'image/webp', '.gif': 'image/gif', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   const pathname = decodeURIComponent(url.pathname);
+  if (pathname.startsWith('/api/')) {
+    if (req.method !== 'GET') { res.writeHead(405).end(); return; }
+    try {
+      const upstream = await fetch(`https://adventure-studio.pages.dev${url.pathname}${url.search}`, { cache: 'no-store' });
+      const body = Buffer.from(await upstream.arrayBuffer());
+      res.writeHead(upstream.status, {
+        'content-type': upstream.headers.get('content-type') || 'application/octet-stream',
+        'cache-control': 'no-store',
+      });
+      res.end(body);
+    } catch (error) {
+      res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }).end(`Live Edit API proxy failed: ${error.message}`);
+    }
+    return;
+  }
   const file = path.resolve(root, `.${pathname}${pathname.endsWith('/') ? 'index.html' : ''}`);
   if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
   fs.readFile(file, (error, data) => {
@@ -36,7 +51,7 @@ async function waitForPublishedTouchFix() {
       ]);
       const [pageSource, runtimeSource, workerSource] = await Promise.all([pageResponse.text(), runtimeResponse.text(), workerResponse.text()]);
       last = `html=${pageResponse.status}, runtime=${runtimeResponse.status}, service-worker=${workerResponse.status}`;
-      if (pageResponse.ok && runtimeResponse.ok && workerResponse.ok && pageSource.includes('#runtimeOverlay .runtime-stage-wrap{touch-action:none}') && runtimeSource.includes('pendingTouchTap') && workerSource.includes('v103-touch-input')) return;
+      if (pageResponse.ok && runtimeResponse.ok && workerResponse.ok && pageSource.includes('#runtimeOverlay .runtime-stage-wrap{touch-action:none}') && runtimeSource.includes('pendingTouchTap') && workerSource.includes('v106-hotspot-destination')) return;
     } catch (error) { last = error.message; }
     await new Promise(resolve => setTimeout(resolve, 3000));
   }
@@ -58,7 +73,7 @@ async function clickWorld(page, x, y, mobile = false) {
   const rect = await page.locator('#runtimeWorldLayer').boundingBox();
   assert.ok(rect, 'runtime world is visible');
   const point = { x: rect.x + x / 1920 * rect.width, y: rect.y + y / 1080 * rect.height, worldX: x, worldY: y };
-  await page.evaluate(p => { const el = document.elementFromPoint(p.x, p.y); window.__mi7LastClick = { ...p, viewport: { width: innerWidth, height: innerHeight }, hit: el ? { tag: el.tagName, id: el.id, className: el.getAttribute('class'), zone: el.getAttribute('data-action-zone-id') } : null }; }, point);
+  await page.evaluate(p => { const el = document.elementFromPoint(p.x, p.y),svg=document.querySelector('#runtimeActionLayer'),svgPoint=svg.createSVGPoint();svgPoint.x=p.x;svgPoint.y=p.y;const matrix=svg.getScreenCTM();window.__mi7LastClick = { ...p, viewport: { width: innerWidth, height: innerHeight }, hit: el ? { tag: el.tagName, id: el.id, className: el.getAttribute('class'), zone: el.getAttribute('data-action-zone-id') } : null, svgRect:svg.getBoundingClientRect().toJSON(),viewBox:svg.getAttribute('viewBox'),localPoint:matrix?(()=>{const local=svgPoint.matrixTransform(matrix.inverse());return{x:local.x,y:local.y};})():null,polygons:Array.from(svg.querySelectorAll('polygon')).map(poly=>({id:poly.dataset.actionZoneId,points:poly.getAttribute('points')})) }; }, point);
   await page.evaluate(() => { const wrap = document.querySelector('.runtime-stage-wrap'); if (!window.__mi7PointerEvents) { window.__mi7PointerEvents = []; for (const type of ['pointerdown','pointerup','pointercancel','click']) wrap.addEventListener(type, event => window.__mi7PointerEvents.push({ type, pointerType: event.pointerType || '', x: event.clientX, y: event.clientY, defaultPrevented: event.defaultPrevented, zone: event.target.closest('[data-action-zone-id]')?.dataset.actionZoneId || '' }), true); } });
   if (mobile) await page.touchscreen.tap(point.x, point.y);
   else await page.mouse.click(point.x, point.y);
@@ -209,17 +224,25 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   if (legacy) await assertLegacyCleanup(page);
   await page.getByRole('button', { name: 'Jugar' }).click();
   await page.locator('#runtimeOverlay:not([hidden])').waitFor();
-  await page.waitForFunction(() => document.querySelector('#runtimeLiveModeToggle')?.disabled === true);
-  assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), true, 'Live Edit queda desactivado mientras el guardado remoto no está listo');
   await page.locator('#runtimeMenuButton').click();
-  assert.equal(await page.locator('.runtime-live-unavailable').innerText(), 'Live Edit está desactivado hasta que el guardado remoto esté disponible.');
-  assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), true);
+  await page.locator('#runtimeMenuPanel:not([hidden])').waitFor();
+  await page.waitForFunction(() => document.querySelector('#runtimeLiveModeToggle')?.disabled === false);
+  assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), false, 'Live Edit permite iniciar la autenticación del juego');
+  await page.locator('.runtime-live-switch').click();
+  const passwordDialog = page.getByRole('dialog');
+  await passwordDialog.waitFor();
+  assert.match(await passwordDialog.innerText(), /Contraseña de edición de Monkey Island 7/);
+  await passwordDialog.getByRole('button', { name: 'Cancelar' }).click();
+  await page.waitForFunction(() => !document.querySelector('#runtimeLiveModeToggle')?.checked);
+  assert.equal(await page.locator('.runtime-live-unavailable').innerText(), 'La edición de Monkey Island 7 requiere validar la clave del juego.');
+  await page.waitForFunction(() => document.querySelector('#runtimeLiveModeToggle')?.disabled === false);
+  assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), false);
   await page.locator('#runtimeMenuResumeButton').click();
   if (legacy) assert.equal(await page.locator('[data-action-zone-id="hotspot-9xr1hx7p"]').count(), 0, 'Jugar no dibuja el Hot Spot local antiguo');
   await assertSceneBackground(page, 1536);
 
-  await ensureWorldPointVisible(page, 180, 940, mobile);
-  await clickWorld(page, 180, 940, mobile);
+  await ensureWorldPointVisible(page, 180, 700, mobile);
+  await clickWorld(page, 180, 700, mobile);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   const remainingGameDrafts = await page.evaluate(() => {
     const gameId='game-2f777638-936f-4a50-94c3-38369f415d19';
@@ -262,12 +285,12 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   await page.waitForTimeout(800);
   assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo de las mareas/);
 
-  await ensureWorldPointVisible(page, 950, 450, mobile);
-  await clickWorld(page, 950, 450, mobile);
+  await ensureWorldPointVisible(page, 200, 450, mobile);
+  await clickWorld(page, 200, 450, mobile);
   await assertStatus(page, 'Guybrush pasó a Calabozo de la prisión pirata.');
   await assertSceneBackground(page, 1536);
-  await ensureWorldPointVisible(page, 180, 940, mobile);
-  await clickWorld(page, 180, 940, mobile);
+  await ensureWorldPointVisible(page, 180, 700, mobile);
+  await clickWorld(page, 180, 700, mobile);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   assert.deepEqual(errors, [], `sin errores de navegador (${mobile ? 'móvil' : 'escritorio'})`);
   await context.close();
