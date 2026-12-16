@@ -241,8 +241,8 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   if (legacy) assert.equal(await page.locator('[data-action-zone-id="hotspot-9xr1hx7p"]').count(), 0, 'Jugar no dibuja el Hot Spot local antiguo');
   await assertSceneBackground(page, 1536);
 
-  await ensureWorldPointVisible(page, 180, 940, mobile);
-  await clickWorld(page, 180, 940, mobile);
+  await ensureWorldPointVisible(page, 180, 700, mobile);
+  await clickWorld(page, 180, 700, mobile);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   const remainingGameDrafts = await page.evaluate(() => {
     const gameId='game-2f777638-936f-4a50-94c3-38369f415d19';
@@ -289,8 +289,8 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   await clickWorld(page, 950, 450, mobile);
   await assertStatus(page, 'Guybrush pasó a Calabozo de la prisión pirata.');
   await assertSceneBackground(page, 1536);
-  await ensureWorldPointVisible(page, 180, 940, mobile);
-  await clickWorld(page, 180, 940, mobile);
+  await ensureWorldPointVisible(page, 180, 700, mobile);
+  await clickWorld(page, 180, 700, mobile);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   assert.deepEqual(errors, [], `sin errores de navegador (${mobile ? 'móvil' : 'escritorio'})`);
   await context.close();
