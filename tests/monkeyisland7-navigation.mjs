@@ -51,7 +51,7 @@ async function waitForPublishedTouchFix() {
       ]);
       const [pageSource, runtimeSource, workerSource] = await Promise.all([pageResponse.text(), runtimeResponse.text(), workerResponse.text()]);
       last = `html=${pageResponse.status}, runtime=${runtimeResponse.status}, service-worker=${workerResponse.status}`;
-      if (pageResponse.ok && runtimeResponse.ok && workerResponse.ok && pageSource.includes('#runtimeOverlay .runtime-stage-wrap{touch-action:none}') && runtimeSource.includes('pendingTouchTap') && workerSource.includes('v106-hotspot-destination')) return;
+      if (pageResponse.ok && runtimeResponse.ok && workerResponse.ok && pageSource.includes('#runtimeOverlay .runtime-stage-wrap{touch-action:none}') && runtimeSource.includes('pendingTouchTap') && workerSource.includes('v107-walk-area-edit')) return;
     } catch (error) { last = error.message; }
     await new Promise(resolve => setTimeout(resolve, 3000));
   }
