@@ -234,6 +234,7 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   await passwordDialog.getByRole('button', { name: 'Cancelar' }).click();
   await page.waitForFunction(() => !document.querySelector('#runtimeLiveModeToggle')?.checked);
   assert.equal(await page.locator('.runtime-live-unavailable').innerText(), 'La edición de Monkey Island 7 requiere validar la clave del juego.');
+  await page.waitForFunction(() => document.querySelector('#runtimeLiveModeToggle')?.disabled === false);
   assert.equal(await page.locator('#runtimeLiveModeToggle').isDisabled(), false);
   await page.locator('#runtimeMenuResumeButton').click();
   if (legacy) assert.equal(await page.locator('[data-action-zone-id="hotspot-9xr1hx7p"]').count(), 0, 'Jugar no dibuja el Hot Spot local antiguo');
