@@ -363,7 +363,7 @@ export class BoatSnapshots {
       const role = String(body?.role || '');
       if (!/^[a-f0-9]{64}$/.test(token) || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now() || !['dashboard', 'client'].includes(role)) return json({error: 'invalid session'}, 400);
       const tokenHash = await sha256Hex(token);
-      await this.state.storage.put('session:' + tokenHash, {role, clientId: String(body?.clientId || ''), expiresAt});
+      await this.state.storage.put('session:' + tokenHash, {role, clientId: String(body?.clientId || ''), clientName: String(body?.clientName || ''), boatName: String(body?.boatName || ''), expiresAt});
       return json({ok: true});
     }
     if (request.method === 'POST' && url.pathname === '/sessions/revoke') {
@@ -736,7 +736,7 @@ export default {
       const clientId = 'dashboard-' + randomHex(8);
       const boatObjectId = env.BOATS.idFromName(account.boatId);
       const sessionResponse = await env.BOATS.get(boatObjectId).fetch(new Request('https://boat-snapshots.internal/sessions/create', {
-        method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({token: sessionToken, expiresAt, role: 'dashboard', clientId, clientName: account.boatName + ' Dashboard'})
+        method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({token: sessionToken, expiresAt, role: 'dashboard', clientId, clientName: account.boatName + ' Dashboard', boatName: account.boatName})
       }));
       if (!sessionResponse.ok) return json({error: 'No se pudo iniciar la sesión del Boat.'}, 503);
       return json({ok: true, boatId: account.boatId, boatName: account.boatName, sessionToken, expiresAt});
