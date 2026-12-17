@@ -381,8 +381,9 @@ export class BoatSnapshots {
       const body = await request.json().catch(() => null), role = String(body?.role || ''), boatId = String(body?.boatId || '');
       if (!['station', 'client'].includes(role) || !/^[A-Za-z0-9_-]{1,120}$/.test(boatId)) return json({error: 'role or boatId is invalid'}, 400);
       const secret = randomHex(24), inviteHash = await sha256Hex(secret), expiresAt = Date.now() + 10 * 60 * 1000;
-      await this.state.storage.put('invite:' + inviteHash, {role, expiresAt, createdAt: Date.now(), usedAt: 0, redeeming: false});
-      return json({ok: true, code: 'BSI1.' + boatId + '.' + secret, role, expiresAt});
+      const boatName = String(session.boatName || '').trim().slice(0, 80);
+      await this.state.storage.put('invite:' + inviteHash, {role, boatName, expiresAt, createdAt: Date.now(), usedAt: 0, redeeming: false});
+      return json({ok: true, code: 'BSI1.' + boatId + '.' + secret, role, boatName, expiresAt});
     }
     if (request.method === 'POST' && url.pathname === '/invites/redeem') {
       const body = await request.json().catch(() => null);
@@ -410,7 +411,7 @@ export class BoatSnapshots {
           return json({error: 'No se pudo asociar la estación existente. La invitación sigue disponible.'}, response.status);
         }
         invite.usedAt = Date.now(); invite.stationId = stationId; invite.redeeming = false; await this.state.storage.put(key, invite);
-        return json({ok: true, role, boatId, stationId});
+        return json({ok: true, role, boatId, boatName: String(invite.boatName || ''), stationId});
       }
       const clientId = String(body?.clientId || ''), clientName = String(body?.clientName || 'Boat Station Client').slice(0, 80);
       if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(clientId)) {
@@ -420,7 +421,7 @@ export class BoatSnapshots {
       const clientToken = randomHex(32), expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000, tokenHash = await sha256Hex(clientToken);
       await this.state.storage.put('session:' + tokenHash, {role: 'client', clientId, clientName, expiresAt});
       invite.usedAt = Date.now(); invite.clientId = clientId; invite.redeeming = false; await this.state.storage.put(key, invite);
-      return json({ok: true, role, boatId, clientId, clientToken, expiresAt});
+      return json({ok: true, role, boatId, boatName: String(invite.boatName || ''), clientId, clientToken, expiresAt});
     }
     if (request.method === 'POST' && url.pathname === '/live') {
       const body = await request.json().catch(() => null);
