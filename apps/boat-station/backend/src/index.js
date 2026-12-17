@@ -21,6 +21,14 @@ export class StationState {
       await this.state.storage.put('clients', clients);
       return json({ok: true});
     }
+    if (request.method === 'GET' && url.pathname.endsWith('/boat-association')) {
+      const stationId = routeStationId(url.pathname), token = request.headers.get('authorization')?.replace(/^Bearer\\s+/i, '') || url.searchParams.get('token') || '';
+      const storedToken = await this.state.storage.get('token');
+      if (!stationId || !storedToken || token !== storedToken) return json({error: 'unauthorized'}, 401);
+      const storedBoatId = await this.state.storage.get('boatId'), explicit = await this.state.storage.get('boatAssociationExplicit') === true;
+      const linked = explicit || !!storedBoatId && storedBoatId !== stationId;
+      return json({ok: true, stationId, linked, boatId: linked ? storedBoatId : null, boatName: linked ? String(await this.state.storage.get('associatedBoatName') || '') : ''});
+    }
     if (request.method === 'POST' && url.pathname.endsWith('/boat-association/invite')) {
       const body = await request.json().catch(() => null);
       const stationId = routeStationId(url.pathname), boatId = String(body?.boatId || '').trim(), token = String(body?.stationToken || '').trim();
@@ -31,7 +39,20 @@ export class StationState {
       // An explicitly redeemed, one-time Boat invitation may move this station
       // to another Boat; existing rows in its previous Boat remain untouched.
       await this.state.storage.put('boatId', boatId);
-      return json({ok: true, boatId, stationId});
+      const boatName = String(body?.boatName || '').trim().slice(0, 80);
+      await this.state.storage.put('associatedBoatName', boatName);
+      await this.state.storage.put('boatAssociationExplicit', true);
+      const current = await this.state.storage.get('state');
+      if (current && this.env.BOATS) {
+        try {
+          const id = this.env.BOATS.idFromName(boatId);
+          await this.env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/live', {
+            method: 'POST', headers: {'content-type': 'application/json'},
+            body: JSON.stringify({boatId, stationId, updatedAt: current.updatedAt, boatName: current.boatName, version: current.version, snapshot: current.snapshot})
+          }));
+        } catch { /* The next station snapshot will retry the additive live mirror. */ }
+      }
+      return json({ok: true, boatId, boatName, stationId});
     }
     if (request.method === 'POST' && url.pathname.endsWith('/boat-association')) {
       const associationToken = this.env.BOAT_ASSOCIATION_TOKEN;
@@ -43,7 +64,10 @@ export class StationState {
       const boatId = String(body?.boatId || '').trim();
       if (!stationId || !/^[A-Za-z0-9_-]{1,120}$/.test(boatId)) return json({error: 'invalid boatId'}, 400);
       await this.state.storage.put('boatId', boatId);
-      return json({ok: true, stationId, boatId});
+      await this.state.storage.put('boatAssociationExplicit', true);
+      const boatName = String(body?.boatName || '').trim().slice(0, 80);
+      if (boatName) await this.state.storage.put('associatedBoatName', boatName);
+      return json({ok: true, stationId, boatId, boatName: String(await this.state.storage.get('associatedBoatName') || '')});
     }
     const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || url.searchParams.get('token') || '';
     let storedToken = await this.state.storage.get('token');
@@ -379,7 +403,7 @@ export class BoatSnapshots {
         }
         const stationObjectId = this.env.STATIONS.idFromName(stationId);
         const response = await this.env.STATIONS.get(stationObjectId).fetch(new Request('https://station.internal/api/station/' + encodeURIComponent(stationId) + '/boat-association/invite', {
-          method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({boatId, stationToken})
+          method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({boatId, boatName: String(invite.boatName || ''), stationToken})
         }));
         if (!response.ok) {
           invite.redeeming = false; await this.state.storage.put(key, invite);
