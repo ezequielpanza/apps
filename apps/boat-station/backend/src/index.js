@@ -22,7 +22,7 @@ export class StationState {
       return json({ok: true});
     }
     if (request.method === 'GET' && url.pathname.endsWith('/boat-association')) {
-      const stationId = routeStationId(url.pathname), token = request.headers.get('authorization')?.replace(/^Bearer\\s+/i, '') || url.searchParams.get('token') || '';
+      const stationId = routeStationId(url.pathname), token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || url.searchParams.get('token') || '';
       const storedToken = await this.state.storage.get('token');
       if (!stationId || !storedToken || token !== storedToken) return json({error: 'unauthorized'}, 401);
       const storedBoatId = await this.state.storage.get('boatId'), explicit = await this.state.storage.get('boatAssociationExplicit') === true;
