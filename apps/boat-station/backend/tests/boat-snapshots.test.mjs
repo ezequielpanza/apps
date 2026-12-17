@@ -67,13 +67,13 @@ test('Boat invites bind one existing station or issue a read-only client session
   await stationStorage.put('token','pc-ABCDEFGHIJKLMNOP');
   const snapshots=new BoatSnapshots({storage:new SqlStorage()},env);
   const request=(path,body,authorization='')=>snapshots.fetch(new Request('https://boat-snapshots.internal'+path,{method:'POST',headers:{'content-type':'application/json',...(authorization?{authorization}:{})},body:JSON.stringify(body)}));
-  assert.equal((await request('/sessions/create',{token:dashboardToken,expiresAt:Date.now()+60000,role:'dashboard'})).status,200);
+  assert.equal((await request('/sessions/create',{token:dashboardToken,expiresAt:Date.now()+60000,role:'dashboard',boatName:'Chez'})).status,200);
   const stationInvite=await (await request('/invites/create',{boatId:'chez-boat',role:'station'},'Bearer '+dashboardToken)).json();
   const stationResult=await (await request('/invites/redeem',{code:stationInvite.code,role:'station',stationId:'bs-ABCDEFGHIJKLMNOP',stationToken:'pc-ABCDEFGHIJKLMNOP',stationName:'S24'})).json();
-  assert.equal(stationResult.boatId,'chez-boat');assert.equal(await stationStorage.get('boatId'),'chez-boat');
+  assert.equal(stationInvite.boatName,'Chez');assert.equal(stationResult.boatId,'chez-boat');assert.equal(stationResult.boatName,'Chez');assert.equal(await stationStorage.get('boatId'),'chez-boat');
   const clientInvite=await (await request('/invites/create',{boatId:'chez-boat',role:'client'},'Bearer '+dashboardToken)).json();
   const clientResult=await (await request('/invites/redeem',{code:clientInvite.code,role:'client',clientId:'web-client-12345678',clientName:'Dashboard'})).json();
-  assert.equal(clientResult.role,'client');assert.ok(clientResult.clientToken);
+  assert.equal(clientInvite.boatName,'Chez');assert.equal(clientResult.role,'client');assert.equal(clientResult.boatId,'chez-boat');assert.equal(clientResult.boatName,'Chez');assert.ok(clientResult.clientToken);
   const reused=await request('/invites/redeem',{code:clientInvite.code,role:'client',clientId:'web-client-87654321'});
   assert.equal(reused.status,410,'invite codes are single-use');
   const wrongRoleInvite=await (await request('/invites/create',{boatId:'chez-boat',role:'station'},'Bearer '+dashboardToken)).json();
