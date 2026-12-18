@@ -110,13 +110,48 @@ function addModuleMetrics(content,items){
   for(const [label,value] of available){const item=document.createElement('div'),name=document.createElement('span'),reading=document.createElement('strong');item.className='boat-module-metric';name.textContent=label;reading.textContent=String(value);item.append(name,reading);grid.append(item)}
   content.append(grid)
 }
-function createSharedModule(title,render){
-  const details=document.createElement('details');details.className='boat-module';details.open=true;
+const moduleHistoryCache=new Map(),moduleHistoryLoading=new Set(),moduleOpenState=new Map();
+const historyModuleIds=new Set(['batteryHistory','seastateHistory']);
+function moduleHistoryKey(stationId,id){return stationId+':'+id}
+function createSharedModule(id,stationId,title,render){
+  const key=moduleHistoryKey(stationId,id),details=document.createElement('details');details.className='boat-module';details.open=moduleOpenState.has(key)?moduleOpenState.get(key):!historyModuleIds.has(id);
   const heading=document.createElement('summary');heading.textContent=title;
   const content=document.createElement('div');content.className='boat-module-content';
-  details.append(heading,content);render(content);boatTelemetry.append(details)
+  details.append(heading,content);details.addEventListener('toggle',()=>{moduleOpenState.set(key,details.open);if(details.open&&historyModuleIds.has(id))loadModuleHistory(stationId,id)});
+  render(content);boatTelemetry.append(details)
 }
-function noHistoryNote(content){const note=document.createElement('p');note.className='boat-module-empty';note.textContent='El envío automático incluye datos actuales; el histórico no se transmite con cada muestra.';content.append(note)}
+function historyNote(content,message){const note=document.createElement('p');note.className='boat-module-empty';note.textContent=message;content.append(note)}
+function loadModuleHistory(stationId,id){
+  const key=moduleHistoryKey(stationId,id);if(moduleHistoryLoading.has(key)||moduleHistoryCache.has(key)||!boatSession)return;
+  moduleHistoryLoading.add(key);
+  const since=Date.now()-24*60*60*1000,until=Date.now(),params=new URLSearchParams({module:id,stationId,since:String(since),until:String(until),limit:'500'});
+  fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/module-history?'+params,{headers:{Authorization:'Bearer '+boatSession.token},cache:'no-store'})
+    .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'No se pudo cargar el historial.');return data})
+    .then(data=>moduleHistoryCache.set(key,{points:Array.isArray(data.points)?data.points:[],count:Number(data.count)||0,since,until}))
+    .catch(error=>moduleHistoryCache.set(key,{error:error.message||'No se pudo cargar el historial.',points:[]}))
+    .finally(()=>{moduleHistoryLoading.delete(key);render()})
+}
+function renderModuleHistory(content,stationId,id){
+  const key=moduleHistoryKey(stationId,id),cached=moduleHistoryCache.get(key);
+  if(moduleHistoryLoading.has(key)){historyNote(content,'Cargando las últimas 24 horas…');return}
+  if(!cached){historyNote(content,'Abrí este módulo para cargar automáticamente hasta 500 muestras de las últimas 24 horas.');return}
+  if(cached.error){historyNote(content,cached.error+' Cerrá y volvé a abrir el módulo para reintentar.');return}
+  const points=cached.points||[];
+  if(!points.length){historyNote(content,'No hay muestras históricas sincronizadas para esta Station en las últimas 24 horas.');return}
+  if(id==='seastateHistory'){
+    const valid=points.filter(point=>Number.isFinite(Number(point.intensity))).slice(0,200).reverse();
+    const heading=document.createElement('p');heading.className='boat-module-subtitle';heading.textContent=points.length+' muestras en las últimas 24 h · máximo 500';content.append(heading);
+    if(valid.length){const values=valid.map(point=>Number(point.intensity)),min=Math.min(...values),max=Math.max(...values),range=max-min||1,w=480,h=130,pad=8,coords=values.map((value,index)=>((pad+index*(w-2*pad)/Math.max(1,values.length-1)).toFixed(1)+','+(h-pad-(value-min)*(h-2*pad)/range).toFixed(1))).join(' '),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('role','img');svg.setAttribute('aria-label','Histórico de intensidad de Boat Status');svg.classList.add('boat-history-chart');const line=document.createElementNS('http://www.w3.org/2000/svg','polyline');line.setAttribute('points',coords);line.setAttribute('fill','none');line.setAttribute('stroke','#35d6ba');line.setAttribute('stroke-width','3');line.setAttribute('vector-effect','non-scaling-stroke');svg.append(line);content.append(svg);addModuleMetrics(content,[['Mínimo',metricValue(min,'m',2)],['Promedio',metricValue(values.reduce((sum,value)=>sum+value,0)/values.length,'m',2)],['Máximo',metricValue(max,'m',2)],['Última muestra',new Date(Number(points[0].time)).toLocaleString()]])}
+    return
+  }
+  const heading=document.createElement('p');heading.className='boat-module-subtitle';heading.textContent=points.length+' muestras en las últimas 24 h · máximo 500';content.append(heading);
+  const table=document.createElement('table');table.className='boat-history-table';const thead=document.createElement('thead'),headRow=document.createElement('tr');
+  for(const label of ['Hora','Fuente','SOC','Corriente','Voltaje']){const th=document.createElement('th');th.textContent=label;headRow.append(th)}thead.append(headRow);table.append(thead);
+  const tbody=document.createElement('tbody');
+  for(const point of points.slice(0,30)){const fields=point.fields||{},row=document.createElement('tr'),time=document.createElement('td'),source=document.createElement('td');time.textContent=Number(point.time)?new Date(Number(point.time)).toLocaleString():'—';source.textContent=point.sourceKey||'Banco';row.append(time,source);for(const [keys,unit,digits] of [[['soc','SOC','stateOfCharge'],'%',0],[['current','currentA','amperes'],'A',1],[['voltage','voltageV'],'V',2]]){const cell=document.createElement('td'),key=keys.find(name=>fields[name]!==null&&fields[name]!==undefined);cell.textContent=key?metricValue(Number(fields[key]),unit,digits):'—';row.append(cell)}tbody.append(row)}
+  table.append(tbody);content.append(table)
+}
+
 function renderTelemetry(row){
   boatTelemetry.replaceChildren();
   if(!row){selectedStationName.textContent='';const note=document.createElement('p');note.className='muted';note.textContent='No hay estaciones asociadas al Boat todavía.';boatTelemetry.append(note);return}
@@ -125,7 +160,7 @@ function renderTelemetry(row){
   const ids=Array.isArray(t.layout?.order)?t.layout.order:Object.keys(sharedModuleNames);
   for(const id of ids){
     const title=sharedModuleNames[id];if(!title)continue;
-    createSharedModule(title,content=>{
+    createSharedModule(id,row.stationId,title,content=>{
       if(id==='gps'){
         const anchor=t.gpsState?.anchor||{},gpsTime=Number(gps.time||gps.timestamp||0);
         addModuleMetrics(content,[
@@ -167,9 +202,7 @@ function renderTelemetry(row){
           ['Última lectura',solar.time?new Date(Number(solar.time)).toLocaleString():null]
         ])
       }else if(id==='batteryHistory'||id==='seastateHistory'){
-        const history=id==='batteryHistory'?batteryState.history:boat.history;
-        if(Array.isArray(history)&&history.length)addModuleMetrics(content,[['Muestras históricas',String(history.length)],['Última muestra',new Date(Number(history.at(-1)?.time)||0).toLocaleString()]]);
-        else noHistoryNote(content)
+        renderModuleHistory(content,row.stationId,id)
       }else if(id==='socCalculation'){
         const config=batteryState.bankChargeCalculation||{};
         addModuleMetrics(content,[
