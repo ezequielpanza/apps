@@ -14,7 +14,9 @@ export const STATION_MODULE_NAMES=Object.freeze({
 
 export function modulesForLayout(order,modules){
   if(!Array.isArray(order))return [];
-  return order.map(id=>modules[id]).filter(Boolean);
+  const seen=new Set(),selected=[];
+  for(const id of order){const module=modules[id];if(module&&!seen.has(id)){seen.add(id);selected.push(module)}}
+  return selected;
 }
 function pager(count,current){return `<div class="pager">${Array.from({length:count},(_,i)=>`<span class="${i===current?'on':''}">●</span>`).join('')}</div>`}
 function dragHandle(){return '<button class="drag-handle" type="button" aria-label="Mover módulo"><i></i><i></i><i></i><i></i><i></i><i></i></button>'}
