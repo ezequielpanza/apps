@@ -82,7 +82,7 @@ function render(){
   sensorStatus.textContent=live?'Datos actuales recibidos':'Esperando datos actuales…';sensorStatus.classList.toggle('connected',live>0);renderTelemetry(rows.find(row=>row.stationId===selected));
   renderMap(rows);
 }
-const hasNumber=value=>value!==null&&value!==undefined&&value!==''&&hasNumber(value);
+const hasNumber=value=>(typeof value==='number'&&Number.isFinite(value))||(typeof value==='string'&&value.trim()!==''&&Number.isFinite(Number(value)));
 const sharedModuleNames={
   gps:'Ubicación',
   batteries:'Baterías',
