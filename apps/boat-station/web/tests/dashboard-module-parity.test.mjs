@@ -66,3 +66,20 @@ test('absent remote telemetry yields empty states instead of simulated readings'
   assert.deepEqual(mapBatteryHistory(null),[]);
   assert.deepEqual(mapSeaStateHistory(null),[]);
 });
+
+test('failed Cloud history request falls back only to history already in the snapshot',()=>{
+  const snapshot={
+    layout:{order:['batteryHistory','seastateHistory']},
+    batteryState:{history:[{time:30,soc:40},{time:10,soc:60}]},
+    boatStatus:{history:[{time:20,intensity:0.2},{time:5,intensity:0.5}]}
+  };
+  const state=createDashboardModuleState(snapshot,{
+    batteryHistory:{error:'network unavailable',points:[]},
+    seastateHistory:{error:'network unavailable',points:[]}
+  });
+  assert.deepEqual(state.moduleIds,['batteryHistory','seastateHistory']);
+  assert.deepEqual(state.histories.batteryHistory.map(point=>point.time),[10,30]);
+  assert.deepEqual(state.histories.seastateHistory.map(point=>point.time),[5,20]);
+  assert.equal(state.histories.batteryHistory[0].soc,60);
+  assert.equal(state.histories.seastateHistory[0].intensity,0.5);
+});
