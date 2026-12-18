@@ -7,16 +7,19 @@ import {createPhoneModule} from './modules/phone.js';
 import {createSeaStateModule} from './modules/seastate.js';
 import {createPageLayoutEngine} from './page-layout.js';
 import {createNotificationsMenu} from './notifications.js';
+import {createDashboardModuleState,SHARED_MODULE_IDS} from './dashboard-module-adapter.mjs';
 
 const cards=document.getElementById('cards');
 const menu=document.getElementById('menuSheet');
 const add=document.getElementById('addSheet');
-const ALL_MODULE_IDS=['gps','batteries','solar','batteryHistory','socCalculation','batteryStats','phone','seastate','seastateHistory'];
+const ALL_MODULE_IDS=SHARED_MODULE_IDS;
+const params=new URLSearchParams(location.search),dashboardEmbed=params.get('dashboardEmbed')==='1';let dashboardStationId='';
+const requestedModules=dashboardEmbed?params.get('modules')?.split(',').filter(id=>ALL_MODULE_IDS.includes(id)):null;
 const readJson=(key,fallback)=>{try{const value=JSON.parse(localStorage.getItem(key)||'null');return value??fallback}catch{return fallback}};
-const savedOrder=readJson('bs.ui.order',readJson('bs.clean.order',null));
-function migratedOrder(value){if(!Array.isArray(value))return[...ALL_MODULE_IDS];const order=value.filter(id=>ALL_MODULE_IDS.includes(id)),migrationKey='bs.ui.independentModules.v2';if(localStorage.getItem(migrationKey)==='1')return order;const insertAfter=(after,ids)=>{let at=order.indexOf(after);if(at<0)return;for(const id of ids)if(!order.includes(id))order.splice(++at,0,id)};insertAfter('batteries',['batteryHistory','batteryStats']);insertAfter('batteryHistory',['socCalculation']);insertAfter('seastate',['seastateHistory']);localStorage.setItem(migrationKey,'1');localStorage.setItem('bs.ui.order',JSON.stringify(order));return order}
+const savedOrder=dashboardEmbed?requestedModules:readJson('bs.ui.order',readJson('bs.clean.order',null));
+function migratedOrder(value){if(dashboardEmbed)return[...new Set(Array.isArray(value)?value.filter(id=>ALL_MODULE_IDS.includes(id)):ALL_MODULE_IDS)];if(!Array.isArray(value))return[...ALL_MODULE_IDS];const order=value.filter(id=>ALL_MODULE_IDS.includes(id)),migrationKey='bs.ui.independentModules.v2';if(localStorage.getItem(migrationKey)==='1')return order;const insertAfter=(after,ids)=>{let at=order.indexOf(after);if(at<0)return;for(const id of ids)if(!order.includes(id))order.splice(++at,0,id)};insertAfter('batteries',['batteryHistory','batteryStats']);insertAfter('batteryHistory',['socCalculation']);insertAfter('seastate',['seastateHistory']);localStorage.setItem(migrationKey,'1');localStorage.setItem('bs.ui.order',JSON.stringify(order));return order}
 const ui={order:migratedOrder(savedOrder),collapsed:{}};
-if(!localStorage.getItem('bs.ui.solar.v1')){if(!ui.order.includes('solar'))ui.order.splice(Math.max(0,ui.order.indexOf('batteries')+1),0,'solar');localStorage.setItem('bs.ui.order',JSON.stringify(ui.order));localStorage.setItem('bs.ui.solar.v1','1')}
+if(!dashboardEmbed&&!localStorage.getItem('bs.ui.solar.v1')){if(!ui.order.includes('solar'))ui.order.splice(Math.max(0,ui.order.indexOf('batteries')+1),0,'solar');localStorage.setItem('bs.ui.order',JSON.stringify(ui.order));localStorage.setItem('bs.ui.solar.v1','1')}
 const modules={};
 let lockedScrollY=0,sheetDrag=null,moduleMenuId=null,reorder=null,tapCandidate=null,refreshGesture=null;
 let scanDevices=[];
@@ -63,7 +66,7 @@ function moduleHtml(id){const module=modules[id],current=layout.getPage(id,modul
 function saveOrder(){localStorage.setItem('bs.ui.order',JSON.stringify(ui.order))}
 
 const layout=createPageLayoutEngine(cards);
-function hydrate(card){if(!card)return;const id=card.dataset.id;modules[id]?.afterRender?.(card);layout.mountCard(card)}
+function hydrate(card){if(!card)return;const id=card.dataset.id;modules[id]?.afterRender?.(card);if(dashboardEmbed)card.querySelectorAll('.page-content button,.page-content input,.page-content select,.page-content textarea').forEach(control=>{control.disabled=true;control.setAttribute('aria-disabled','true')});layout.mountCard(card)}
 function renderAll(){cards.innerHTML=ui.order.map(moduleHtml).join('');cards.querySelectorAll('.card').forEach(hydrate)}
 // In the three-column dashboard, size grid rows from each card's actual height.
 // The same cards and their saved order remain in use on the dashboard and APK.
@@ -84,7 +87,7 @@ function renderPageContent(card,id,page){
     deferredBatteryHistoryRender={id,page};return;
   }
   if(id==='batteryHistory')deferredBatteryHistoryRender=null;
-  content.innerHTML=module.page(page);module.afterRender?.(card);layout.refreshPage(card,page);
+  content.innerHTML=module.page(page);module.afterRender?.(card);if(dashboardEmbed)content.querySelectorAll('button,input,select,textarea').forEach(control=>{control.disabled=true;control.setAttribute('aria-disabled','true')});layout.refreshPage(card,page);
 }
 window.addEventListener('boatstation-battery-history-interaction-end',()=>{
   const pending=deferredBatteryHistoryRender;if(!pending)return;
@@ -276,7 +279,7 @@ document.addEventListener('pointercancel',()=>{if(!sheetDrag)return;const drag=s
 function finishReorder(){if(!reorder)return;reorder.card.classList.remove('reordering');ui.order=[...cards.querySelectorAll('.card')].map(card=>card.dataset.id);saveOrder();reorder=null}
 cards.addEventListener('pointerdown',e=>{if(document.body.classList.contains('menu-open')||e.target.closest('.resize-handle,.gps-map-shell,.gps-map'))return;const card=e.target.closest('.card');if(!card)return;const drag=e.target.closest('.drag-handle');if(drag){e.preventDefault();reorder={card,pointerId:e.pointerId};card.classList.add('reordering');try{drag.setPointerCapture(e.pointerId)}catch{};return}if(e.target.closest('button,input'))return;if(!e.target.closest('.card-head'))return;tapCandidate={id:card.dataset.id,card,x:e.clientX,y:e.clientY,t:Date.now()}},false);
 cards.addEventListener('pointermove',e=>{if(reorder){e.preventDefault();const moving=reorder.card,others=[...cards.querySelectorAll('.card')].filter(card=>card!==moving);let before=null;const expanded=document.documentElement.classList.contains('bs-dashboard-expanded'),count=document.documentElement.classList.contains('bs-dashboard-three')?3:2,bounds=cards.getBoundingClientRect(),columnOf=x=>Math.max(0,Math.min(count-1,Math.floor((x-bounds.left)/Math.max(1,bounds.width)*count))),targetColumn=columnOf(e.clientX);for(const card of others){const r=card.getBoundingClientRect(),column=columnOf(r.left+r.width/2);if(expanded?(column>targetColumn||(column===targetColumn&&e.clientY<r.top+r.height/2)):e.clientY<r.top+r.height/2){before=card;break}}if(before)cards.insertBefore(moving,before);else cards.appendChild(moving);return}if(tapCandidate&&(Math.abs(e.clientX-tapCandidate.x)>10||Math.abs(e.clientY-tapCandidate.y)>10))tapCandidate=null});
-cards.addEventListener('pointerup',e=>{if(reorder){finishReorder();return}if(!tapCandidate)return;const candidate=tapCandidate;tapCandidate=null;if(Math.abs(e.clientX-candidate.x)<8&&Math.abs(e.clientY-candidate.y)<8&&Date.now()-candidate.t<350){ui.collapsed[candidate.id]=!ui.collapsed[candidate.id];candidate.card.classList.toggle('collapsed',ui.collapsed[candidate.id]);if(!ui.collapsed[candidate.id])layout.mountCard(candidate.card)}});
+cards.addEventListener('pointerup',e=>{if(reorder){finishReorder();return}if(!tapCandidate)return;const candidate=tapCandidate;tapCandidate=null;if(Math.abs(e.clientX-candidate.x)<8&&Math.abs(e.clientY-candidate.y)<8&&Date.now()-candidate.t<350){ui.collapsed[candidate.id]=!ui.collapsed[candidate.id];candidate.card.classList.toggle('collapsed',ui.collapsed[candidate.id]);if(!ui.collapsed[candidate.id])layout.mountCard(candidate.card);if(dashboardEmbed&&!ui.collapsed[candidate.id])requestDashboardHistory(candidate.id)}});
 cards.addEventListener('pointercancel',()=>{tapCandidate=null;finishReorder()});
 cards.addEventListener('click',e=>{const more=e.target.closest('.more');if(more){e.stopPropagation();openModuleMenu(more.closest('.card').dataset.id)}});
 
@@ -300,6 +303,27 @@ registerPullRefreshListeners(nativeApp,document,{
 });
 }
 
+if(dashboardEmbed){
+  const requestDashboardHistory=id=>{if(dashboardStationId&&['batteryHistory','seastateHistory'].includes(id))window.parent.postMessage({type:'boatstation-module-history-request',stationId:dashboardStationId,moduleId:id},location.origin)};
+  const applyDashboardSnapshot=message=>{
+    const snapshot=createDashboardModuleState(message.telemetry,message.histories||{}),nextOrder=snapshot.moduleIds;
+    if(JSON.stringify(ui.order)!==JSON.stringify(nextOrder)){ui.order=nextOrder;renderAll()}
+    modules.gps.applyRemoteState(snapshot.gpsState);modules.gps.applyRemoteFix?.(snapshot.gpsFix);
+    modules.batteries.applyRemoteState(snapshot.batteryState);
+    modules.solar.applyRemoteState(snapshot.solar);
+    modules.phone.update(snapshot.phone);
+    if(message.telemetry?.boatStatus)modules.seastate.applyRemoteState(snapshot.boatStatus);else modules.seastate.clearRemoteState?.();
+    requestRender('gps');requestRender('solar');requestRender('phone');requestRender('seastate');
+    for(const id of ['batteries','batteryHistory','socCalculation','batteryStats','seastateHistory'])if(ui.order.includes(id))requestRender(id);
+    for(const id of ['batteryHistory','seastateHistory'])if(ui.order.includes(id)&&!ui.collapsed[id])requestDashboardHistory(id);
+  };
+  window.addEventListener('message',event=>{
+    if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='boatstation-dashboard-snapshot')return;
+    if(dashboardStationId&&event.data.stationId!==dashboardStationId)return;
+    dashboardStationId=String(event.data.stationId||'');applyDashboardSnapshot(event.data);
+  });
+  window.parent.postMessage({type:'boatstation-module-frame-ready',stationId:dashboardStationId},location.origin);
+}
 window.BoatStation={
   updateGPS:data=>modules.gps.update(data),
   updatePhone:data=>modules.phone.update(data),

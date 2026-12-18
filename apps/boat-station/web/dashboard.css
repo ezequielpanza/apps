@@ -35,8 +35,8 @@ body.boat-authenticated>#boatAuth{display:none}
 .boat-auth-main{width:min(760px,100%);align-self:center;padding:30px 0}.boat-auth-main>h1{font-size:clamp(25px,5vw,36px);margin:0 0 8px}.boat-auth-main>.muted{margin:0 0 24px}
 .boat-auth-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.boat-auth-card{padding:22px;border:1px solid #294553;background:#0b2532;border-radius:14px}.boat-auth-card h2{font-size:18px;margin:0 0 18px}.boat-auth-card button{width:100%;text-align:center;margin-top:4px}.boat-auth-card input{margin-bottom:16px}
 #boatAuthStatus{min-height:24px;color:#ffd9a1;font-size:13px;margin:14px 0 0}#downloadBoatStationLanding{display:block;width:max-content;min-width:220px;margin:12px auto 0;padding:12px 18px;color:#092a27;background:#84d3b4;border-color:#84d3b4;font-weight:700}
-.boat-telemetry-item{display:flex;justify-content:space-between;gap:12px;padding:14px;border:1px solid #294553;border-radius:9px;background:#102f3d;margin:10px 12px}.boat-telemetry-item span{color:#91aebc;font-size:12px}.boat-telemetry-item strong{text-align:right;font-size:13px;overflow-wrap:anywhere}#boatTelemetry{overflow:auto;min-height:0;flex:1;padding:4px 0}.sensor-sidebar-header{display:flex;align-items:center;justify-content:space-between;flex:none;padding:12px 14px;border-bottom:1px solid #294553}.sensor-sidebar-header span{font-size:12px;color:#b9d1da}.sensor-sidebar-header small{font-size:9px}
-@media(max-width:650px){#boatAuth{padding:20px 16px 32px}.boat-auth-main{align-self:start;padding-top:32px}.boat-auth-grid{grid-template-columns:1fr;gap:12px}.boat-auth-card{padding:18px}.boat-telemetry-item{margin:8px;padding:12px}}
+#boatTelemetry{overflow:hidden;min-height:0;flex:1;padding:0}#boatTelemetry .boat-station-module-frame{display:block;width:100%;height:100%;min-height:0;flex:1;border:0;background:#061522}.sensor-sidebar-header{display:flex;align-items:center;justify-content:space-between;flex:none;padding:12px 14px;border-bottom:1px solid #294553}.sensor-sidebar-header span{font-size:12px;color:#b9d1da}.sensor-sidebar-header small{font-size:9px}
+@media(max-width:650px){#boatAuth{padding:20px 16px 32px}.boat-auth-main{align-self:start;padding-top:32px}.boat-auth-grid{grid-template-columns:1fr;gap:12px}.boat-auth-card{padding:18px}}
 
 #batteryExportStatus{font-size:11px;color:#91aebc;line-height:1.4;overflow-wrap:anywhere}#batteryExportStatus[data-state=error]{color:#f1b0a8}#batteryExportStatus[data-state=ready]{color:#b8e696}
 .dashboard-account-actions{display:flex;gap:8px;margin-left:auto}.dashboard-header{justify-content:space-between}#boatInviteDialog{width:min(460px,92vw)}#boatInviteDialog select{display:block;width:100%;margin:6px 0 14px;padding:11px;background:#071b27;border:1px solid #35535f;border-radius:7px;color:#f4fafc;font:inherit}#boatInviteDialog form>button{width:100%;margin:6px 0}#boatInviteCode{font-family:ui-monospace,monospace;letter-spacing:.4px}
@@ -48,22 +48,6 @@ body.boat-authenticated>#boatAuth{display:none}
 .pwa-install[hidden]{display:none!important}#boatAuth .pwa-install{display:block;width:max-content;min-width:220px;margin:10px auto 0;padding:12px 18px;font-weight:700}
 
 .pwa-install{background:#84d3b4;color:#092a27;border-color:#84d3b4;font-weight:700}.pwa-install:hover{background:#a3e4ca}#pwaInstallNotice:not([hidden]){position:fixed;right:18px;bottom:18px;z-index:10001;max-width:min(440px,calc(100vw - 36px));padding:14px 18px;border:1px solid #4d8a7b;border-radius:12px;background:#0b2532f5;color:#e8f7f3;box-shadow:0 12px 35px #0008;font-weight:700;line-height:1.5}
-
-.boat-module{margin:10px 12px;border:1px solid #294553;border-radius:10px;background:#102f3d;overflow:hidden}
-.boat-module>summary{display:flex;align-items:center;gap:9px;padding:15px 16px;cursor:pointer;list-style:none;font-weight:750;font-size:15px;color:#e8f1f4}
-.boat-module>summary::-webkit-details-marker{display:none}
-.boat-module>summary::before{content:'▸';color:#84d3b4;transition:transform .15s ease}
-.boat-module[open]>summary::before{transform:rotate(90deg)}
-.boat-module-content{padding:0 14px 14px}
-.boat-module-subtitle{margin:0 0 10px;color:#b8d2dc;font-size:12px}
-.boat-module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px}
-.boat-module-metric{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:10px 12px;border:1px solid #294553;border-radius:8px;background:#0b2532}
-.boat-module-metric span{color:#91aebc;font-size:12px}
-.boat-module-metric strong{color:#e8f1f4;text-align:right;font-size:13px;overflow-wrap:anywhere}
-.boat-battery-panel{margin-top:10px;padding:12px;border:1px solid #294553;border-radius:9px;background:#0b2532}
-.boat-battery-panel h3{margin:0 0 10px;font-size:14px}
-.boat-module-empty{margin:0;padding:10px 12px;border-radius:8px;background:#0b2532;color:#b7cbd3;font-size:12px;line-height:1.5}
-@media(max-width:650px){.boat-module{margin:8px}.boat-module-grid{grid-template-columns:1fr}.boat-module>summary{padding:13px}}
 
 #boatAuth .boat-auth-download-actions{display:flex;align-items:stretch;justify-content:center;gap:14px;width:min(100%,560px);margin:24px auto 0}
 #boatAuth .boat-auth-download-actions #downloadBoatStationLanding,#boatAuth .boat-auth-download-actions .pwa-install{display:flex;flex:1 1 0;align-items:center;justify-content:center;width:auto;min-width:0;min-height:58px;margin:0;padding:12px 18px;text-align:center;font-weight:700}
