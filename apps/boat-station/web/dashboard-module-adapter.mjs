@@ -41,9 +41,9 @@ export function createDashboardModuleState(telemetry={},histories={}){
   const current=telemetry&&typeof telemetry==='object'?telemetry:{};
   const modules=sharedModuleIds(current);
   const battery=current.batteryState&&typeof current.batteryState==='object'?current.batteryState:{};
-  const batteryHistoryPoints=Array.isArray(histories.batteryHistory?.points)&&!histories.batteryHistory.error?mapBatteryHistory(histories.batteryHistory.points):Array.isArray(battery.history)?battery.history:[];
+  const batteryHistoryPoints=Array.isArray(histories.batteryHistory?.points)&&!histories.batteryHistory.error?mapBatteryHistory(histories.batteryHistory.points):Array.isArray(battery.history)?mapBatteryHistory(battery.history):[];
   const sea=current.boatStatus&&typeof current.boatStatus==='object'?current.boatStatus:{base:{},fine:{},sensors:{}};
-  const seaHistoryPoints=Array.isArray(histories.seastateHistory?.points)&&!histories.seastateHistory.error?mapSeaStateHistory(histories.seastateHistory.points):Array.isArray(sea.history)?sea.history:[];
+  const seaHistoryPoints=Array.isArray(histories.seastateHistory?.points)&&!histories.seastateHistory.error?mapSeaStateHistory(histories.seastateHistory.points):Array.isArray(sea.history)?mapSeaStateHistory(sea.history):[];
   return {
     moduleIds:modules,
     gpsFix:current.gps&&typeof current.gps==='object'?current.gps:null,
