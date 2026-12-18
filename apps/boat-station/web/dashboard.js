@@ -1,16 +1,19 @@
 import {number,position,fresh,vesselPosition,boatFootprint} from './dashboard-model.mjs';
 const $=id=>document.getElementById(id),backend='https://boat-station-backend.ezequielpanza.workers.dev';
 const pwaInstallButtons=[...document.querySelectorAll('.pwa-install')];
-let pendingInstallPrompt=null;
+const pwaInstallNotice=$('pwaInstallNotice');
+let pendingInstallPrompt=null,pwaNoticeTimer=0;
 const standaloneQuery=window.matchMedia('(display-mode: standalone)');
 const isStandalone=()=>standaloneQuery.matches||window.navigator.standalone===true;
-function setPwaInstallVisibility(visible){const show=!!visible&&!isStandalone()&&!!pendingInstallPrompt;for(const button of pwaInstallButtons)button.hidden=!show}
-setPwaInstallVisibility(false);
+function setPwaInstallVisibility(visible){const show=!!visible&&!isStandalone();for(const button of pwaInstallButtons)button.hidden=!show}
+function showPwaInstallInstructions(){if(!pwaInstallNotice)return;const isApple=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);pwaInstallNotice.textContent=isApple?'Para instalar, abrí Compartir en Safari y elegí “Añadir a pantalla de inicio”.':'Abrí el menú ⋮ del navegador y elegí “Instalar aplicación” o “Agregar a pantalla de inicio”.';pwaInstallNotice.hidden=false;clearTimeout(pwaNoticeTimer);pwaNoticeTimer=setTimeout(()=>{pwaInstallNotice.hidden=true},9000)}
+setPwaInstallVisibility(!isStandalone());
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();if(isStandalone())return;pendingInstallPrompt=event;setPwaInstallVisibility(true)});
-window.addEventListener('appinstalled',()=>{pendingInstallPrompt=null;setPwaInstallVisibility(false)});
-standaloneQuery.addEventListener?.('change',()=>{if(isStandalone()){pendingInstallPrompt=null;setPwaInstallVisibility(false)}else setPwaInstallVisibility(!!pendingInstallPrompt)});
+window.addEventListener('appinstalled',()=>{pendingInstallPrompt=null;setPwaInstallVisibility(false);if(pwaInstallNotice)pwaInstallNotice.hidden=true});
+standaloneQuery.addEventListener?.('change',()=>{if(isStandalone()){pendingInstallPrompt=null;setPwaInstallVisibility(false)}else setPwaInstallVisibility(true)});
 pwaInstallButtons.forEach(button=>button.addEventListener('click',async()=>{
-  if(isStandalone()||!pendingInstallPrompt){setPwaInstallVisibility(false);return}
+  if(isStandalone()){setPwaInstallVisibility(false);return}
+  if(!pendingInstallPrompt){showPwaInstallInstructions();return}
   const prompt=pendingInstallPrompt;pendingInstallPrompt=null;setPwaInstallVisibility(false);
   try{await prompt.prompt();await prompt.userChoice}
   catch(error){console.warn('No se pudo abrir el prompt de instalación PWA',error)}
