@@ -24,7 +24,7 @@ const originalSetTimeout=globalThis.setTimeout;
 globalThis.setInterval=(...args)=>{calls.timers++;return originalSetInterval(...args)};
 globalThis.setTimeout=(...args)=>{calls.timers++;return originalSetTimeout(...args)};
 
-const {STATION_MODULE_IDS,createStationModuleCatalog,renderModuleCard}=await import('../shared-module-renderer.mjs');
+const {STATION_MODULE_IDS,createStationModuleCatalog,renderModuleCard,modulesForLayout}=await import('../shared-module-renderer.mjs');
 
 test('shared catalogue contains all nine Station module views',()=>{
   assert.deepEqual(STATION_MODULE_IDS,['gps','batteries','solar','batteryHistory','socCalculation','batteryStats','phone','seastate','seastateHistory']);
@@ -58,4 +58,10 @@ test('remote historical points enter the two shared history module states',()=>{
   catalog.applyHistory('seastateHistory',boatRows);
   assert.deepEqual(catalog.modules.batteryHistory.state.history,batteryRows);
   assert.deepEqual(catalog.modules.seastateHistory.state.history,boatRows);
+});
+
+test('Dashboard shows only supported modules reported in layout.order',()=>{
+  const catalog=createStationModuleCatalog({readOnly:true});
+  assert.deepEqual(modulesForLayout(['phone','gps','unknown'],catalog.modules).map(module=>module.id),['phone','gps']);
+  assert.deepEqual(modulesForLayout(undefined,catalog.modules),[]);
 });
