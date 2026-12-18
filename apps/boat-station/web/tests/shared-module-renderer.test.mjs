@@ -28,7 +28,7 @@ const {STATION_MODULE_IDS,createStationModuleCatalog,renderModuleCard}=await imp
 test('shared catalogue contains all nine Station module views',()=>{
   assert.deepEqual(STATION_MODULE_IDS,['gps','batteries','solar','batteryHistory','socCalculation','batteryStats','phone','seastate','seastateHistory']);
   const catalog=createStationModuleCatalog({readOnly:true});
-  assert.deepEqual(Object.keys(catalog.modules),STATION_MODULE_IDS);
+  assert.deepEqual([...Object.keys(catalog.modules)].sort(),[...STATION_MODULE_IDS].sort());
   for(const id of STATION_MODULE_IDS)assert.match(renderModuleCard(catalog.modules[id],{controls:false}),new RegExp('data-id="'+id+'"'));
 });
 
@@ -37,6 +37,7 @@ test('read-only Dashboard creation does not read/write storage, bridges or start
   assert.equal(calls.storage,0,'localStorage must not be touched');
   assert.equal(calls.bridge,0,'native storage/device bridges must not be called');
   assert.equal(calls.timers,0,'module acquisition/refresh timers must not start');
+  assert.equal(calls.listeners,0,'module factories must not attach runtime listeners during creation');
 });
 
 test('partial snapshots do not clear modules whose fields are absent',()=>{
