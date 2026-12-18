@@ -82,6 +82,7 @@ function render(){
   sensorStatus.textContent=live?'Datos actuales recibidos':'Esperando datos actuales…';sensorStatus.classList.toggle('connected',live>0);renderTelemetry(rows.find(row=>row.stationId===selected));
   renderMap(rows);
 }
+const hasNumber=value=>value!==null&&value!==undefined&&value!==''&&hasNumber(value);
 const sharedModuleNames={
   gps:'Ubicación',
   batteries:'Baterías',
@@ -96,7 +97,7 @@ const sharedModuleNames={
 function metricValue(value,unit='',digits=1){
   if(value===null||value===undefined||value==='')return'—';
   if(typeof value==='boolean')return value?'Sí':'No';
-  if(typeof value==='number'||(typeof value==='string'&&value.trim()!==''&&Number.isFinite(Number(value)))){
+  if(typeof value==='number'||(typeof value==='string'&&value.trim()!==''&&hasNumber(value))){
     const n=Number(value),rendered=Number.isInteger(n)?String(n):n.toFixed(digits);
     return rendered+(unit?' '+unit:'')
   }
@@ -130,9 +131,9 @@ function renderTelemetry(row){
         addModuleMetrics(content,[
           ['Estado',fresh(record)?'En vivo':'Sin muestra reciente'],
           ['Última posición',point?point.lat.toFixed(6)+', '+point.lon.toFixed(6):null],
-          ['Velocidad',Number.isFinite(Number(gps.speedKts))?metricValue(Number(gps.speedKts),'kn',1):null],
-          ['Precisión',Number.isFinite(Number(gps.accuracy))?metricValue(Number(gps.accuracy),'m',0):null],
-          ['Altitud',Number.isFinite(Number(gps.altitude))?metricValue(Number(gps.altitude),'m',0):null],
+          ['Velocidad',hasNumber(gps.speedKts)?metricValue(Number(gps.speedKts),'kn',1):null],
+          ['Precisión',hasNumber(gps.accuracy)?metricValue(Number(gps.accuracy),'m',0):null],
+          ['Altitud',hasNumber(gps.altitude)?metricValue(Number(gps.altitude),'m',0):null],
           ['Hora GPS',gpsTime?new Date(gpsTime).toLocaleString():null],
           ['Fondeo',anchor.enabled?'Alarma activa':'Desactivada'],
           ['Radio de fondeo',anchor.enabled?metricValue(Number(anchor.radius),anchor.radiusUnit||'m',0):null]
@@ -143,15 +144,15 @@ function renderTelemetry(row){
         for(const battery of batteries){
           const panel=document.createElement('section');panel.className='boat-battery-panel';const heading=document.createElement('h3');heading.textContent=battery.name||'Batería';panel.append(heading);
           addModuleMetrics(panel,[
-            ['Voltaje',Number.isFinite(Number(battery.voltage))?metricValue(Number(battery.voltage),'V',2):null],
-            ['Corriente',Number.isFinite(Number(battery.current))?metricValue(Number(battery.current),'A',1):null],
-            ['Carga',Number.isFinite(Number(battery.soc))?metricValue(Number(battery.soc),'%',0):null],
-            ['Capacidad restante',Number.isFinite(Number(battery.remainingAh))?metricValue(Number(battery.remainingAh),'Ah',1):null],
-            ['Capacidad',Number.isFinite(Number(battery.capacityAh||battery.totalAh))?metricValue(Number(battery.capacityAh||battery.totalAh),'Ah',0):null],
-            ['Salud',Number.isFinite(Number(battery.soh))?metricValue(Number(battery.soh),'%',0):null],
-            ['Temperatura',Number.isFinite(Number(battery.temperature))?metricValue(Number(battery.temperature),'°C',1):null],
-            ['Potencia',Number.isFinite(Number(battery.power))?metricValue(Number(battery.power),'W',0):null],
-            ['Ciclos',Number.isFinite(Number(battery.cycles))?metricValue(Number(battery.cycles),'',0):null],
+            ['Voltaje',hasNumber(battery.voltage)?metricValue(Number(battery.voltage),'V',2):null],
+            ['Corriente',hasNumber(battery.current)?metricValue(Number(battery.current),'A',1):null],
+            ['Carga',hasNumber(battery.soc)?metricValue(Number(battery.soc),'%',0):null],
+            ['Capacidad restante',hasNumber(battery.remainingAh)?metricValue(Number(battery.remainingAh),'Ah',1):null],
+            ['Capacidad',hasNumber(battery.capacityAh||battery.totalAh)?metricValue(Number(battery.capacityAh||battery.totalAh),'Ah',0):null],
+            ['Salud',hasNumber(battery.soh)?metricValue(Number(battery.soh),'%',0):null],
+            ['Temperatura',hasNumber(battery.temperature)?metricValue(Number(battery.temperature),'°C',1):null],
+            ['Potencia',hasNumber(battery.power)?metricValue(Number(battery.power),'W',0):null],
+            ['Ciclos',hasNumber(battery.cycles)?metricValue(Number(battery.cycles),'',0):null],
             ['Conexión',battery.connected===false?'Desconectada':'Conectada']
           ]);content.append(panel)
         }
@@ -159,10 +160,10 @@ function renderTelemetry(row){
         const chargeStates={0:'Apagado',2:'Falla',3:'Carga inicial',4:'Absorción',5:'Flotación',6:'Almacenamiento',7:'Ecualización',11:'Otro',245:'Iniciando'};
         addModuleMetrics(content,[
           ['Estado',solar.time?chargeStates[solar.chargeState]||solar.status||'Disponible':solar.status||'Sin lectura'],
-          ['Potencia',Number.isFinite(Number(solar.power))?metricValue(Number(solar.power),'W',0):null],
-          ['Corriente',Number.isFinite(Number(solar.current))?metricValue(Number(solar.current),'A',1):null],
-          ['Voltaje de salida',Number.isFinite(Number(solar.voltage))?metricValue(Number(solar.voltage),'V',2):null],
-          ['Producción de hoy',Number.isFinite(Number(solar.yieldWh))?metricValue(Number(solar.yieldWh)/1000,'kWh',2):null],
+          ['Potencia',hasNumber(solar.power)?metricValue(Number(solar.power),'W',0):null],
+          ['Corriente',hasNumber(solar.current)?metricValue(Number(solar.current),'A',1):null],
+          ['Voltaje de salida',hasNumber(solar.voltage)?metricValue(Number(solar.voltage),'V',2):null],
+          ['Producción de hoy',hasNumber(solar.yieldWh)?metricValue(Number(solar.yieldWh)/1000,'kWh',2):null],
           ['Última lectura',solar.time?new Date(Number(solar.time)).toLocaleString():null]
         ])
       }else if(id==='batteryHistory'||id==='seastateHistory'){
@@ -173,29 +174,29 @@ function renderTelemetry(row){
         const config=batteryState.bankChargeCalculation||{};
         addModuleMetrics(content,[
           ['Método',config.mode||null],
-          ['Celdas',Number.isFinite(Number(config.cells))?String(config.cells):null],
-          ['Factor VE',Number.isFinite(Number(config.veFactor))?metricValue(Number(config.veFactor),'',3):null],
-          ['Baterías con SOC',String(batteries.filter(b=>Number.isFinite(Number(b.soc))).length)],
+          ['Celdas',hasNumber(config.cells)?String(config.cells):null],
+          ['Factor VE',hasNumber(config.veFactor)?metricValue(Number(config.veFactor),'',3):null],
+          ['Baterías con SOC',String(batteries.filter(b=>hasNumber(b.soc)).length)],
           ['Ancla SOC',batteryState.soccAnchor?'Configurada':'Sin configurar']
         ])
       }else if(id==='batteryStats'){
         const stats=batteryState.statsSummary||{};
-        const aggregate=(key,kind='sum')=>{const values=batteries.map(b=>Number(b[key])).filter(Number.isFinite);if(!values.length)return null;return kind==='avg'?values.reduce((a,b)=>a+b,0)/values.length:values.reduce((a,b)=>a+b,0)};
+        const aggregate=(key,kind='sum')=>{const values=batteries.map(b=>b[key]).filter(hasNumber).map(Number);if(!values.length)return null;return kind==='avg'?values.reduce((a,b)=>a+b,0)/values.length:values.reduce((a,b)=>a+b,0)};
         addModuleMetrics(content,[
-          ['Voltaje promedio',Number.isFinite(Number(stats.voltage))?metricValue(Number(stats.voltage),'V',2):Number.isFinite(aggregate('voltage','avg'))?metricValue(aggregate('voltage','avg'),'V',2):null],
-          ['Corriente total',Number.isFinite(Number(stats.current))?metricValue(Number(stats.current),'A',1):aggregate('current')!==null?metricValue(aggregate('current'),'A',1):null],
-          ['SOC del banco',Number.isFinite(Number(stats.soc))?metricValue(Number(stats.soc),'%',0):batteries.length&&batteries.every(b=>Number.isFinite(Number(b.soc)))?metricValue(batteries.reduce((sum,b)=>sum+Number(b.soc),0)/batteries.length,'%',0):null],
+          ['Voltaje promedio',hasNumber(stats.voltage)?metricValue(Number(stats.voltage),'V',2):Number.isFinite(aggregate('voltage','avg'))?metricValue(aggregate('voltage','avg'),'V',2):null],
+          ['Corriente total',hasNumber(stats.current)?metricValue(Number(stats.current),'A',1):aggregate('current')!==null?metricValue(aggregate('current'),'A',1):null],
+          ['SOC del banco',hasNumber(stats.soc)?metricValue(Number(stats.soc),'%',0):batteries.length&&batteries.every(b=>hasNumber(b.soc))?metricValue(batteries.reduce((sum,b)=>sum+Number(b.soc),0)/batteries.length,'%',0):null],
           ['Capacidad restante',aggregate('remainingAh')!==null?metricValue(aggregate('remainingAh'),'Ah',1):null],
           ['Potencia total',aggregate('power')!==null?metricValue(aggregate('power'),'W',0):null],
           ['Baterías incluidas',String(batteries.length)]
         ])
       }else if(id==='phone'){
         addModuleMetrics(content,[
-          ['Batería',Number.isFinite(Number(phone.battery??phone.level))?metricValue(Number(phone.battery??phone.level),'%',0):null],
+          ['Batería',hasNumber(phone.battery??phone.level)?metricValue(Number(phone.battery??phone.level),'%',0):null],
           ['Cargando',typeof phone.charging==='boolean'?metricValue(phone.charging):null],
-          ['Temperatura',Number.isFinite(Number(phone.batteryTemp??phone.temperatureC))?metricValue(Number(phone.batteryTemp??phone.temperatureC),'°C',1):null],
+          ['Temperatura',hasNumber(phone.batteryTemp??phone.temperatureC)?metricValue(Number(phone.batteryTemp??phone.temperatureC),'°C',1):null],
           ['Red',phone.network||null],
-          ['Voltaje',Number.isFinite(Number(phone.voltageV))?metricValue(Number(phone.voltageV),'V',2):null],
+          ['Voltaje',hasNumber(phone.voltageV)?metricValue(Number(phone.voltageV),'V',2):null],
           ['Dispositivo',[phone.manufacturer,phone.deviceModel||phone.model].filter(Boolean).join(' ')||null],
           ['Android',phone.android||null]
         ])
@@ -203,13 +204,13 @@ function renderTelemetry(row){
         const attitude=t.attitude||{};
         addModuleMetrics(content,[
           ['Estado',fresh(record)?'En vivo':'Sin muestra reciente'],
-          ['Rumbo',Number.isFinite(Number(t.compass))?metricValue(Number(t.compass),'°',0):Number.isFinite(Number(sensors.heading))?metricValue(Number(sensors.heading),'°',0):null],
-          ['Escora',Number.isFinite(Number(attitude.roll??sensors.roll))?metricValue(Number(attitude.roll??sensors.roll),'°',1):null],
-          ['Cabeceo',Number.isFinite(Number(attitude.pitch??sensors.pitch))?metricValue(Number(attitude.pitch??sensors.pitch),'°',1):null],
-          ['Movimiento',Number.isFinite(Number(t.motion??sensors.motion))?metricValue(Number(t.motion??sensors.motion),'',2):null],
-          ['Promedio móvil',Number.isFinite(Number(sensors.average))?metricValue(Number(sensors.average),'m',2):null],
-          ['Pico',Number.isFinite(Number(sensors.peak))?metricValue(Number(sensors.peak),'m',2):null],
-          ['Altura de ola',Number.isFinite(Number(sensors.wave))?metricValue(Number(sensors.wave),'m',2):null]
+          ['Rumbo',hasNumber(t.compass)?metricValue(Number(t.compass),'°',0):hasNumber(sensors.heading)?metricValue(Number(sensors.heading),'°',0):null],
+          ['Escora',hasNumber(attitude.roll??sensors.roll)?metricValue(Number(attitude.roll??sensors.roll),'°',1):null],
+          ['Cabeceo',hasNumber(attitude.pitch??sensors.pitch)?metricValue(Number(attitude.pitch??sensors.pitch),'°',1):null],
+          ['Movimiento',hasNumber(t.motion??sensors.motion)?metricValue(Number(t.motion??sensors.motion),'',2):null],
+          ['Promedio móvil',hasNumber(sensors.average)?metricValue(Number(sensors.average),'m',2):null],
+          ['Pico',hasNumber(sensors.peak)?metricValue(Number(sensors.peak),'m',2):null],
+          ['Altura de ola',hasNumber(sensors.wave)?metricValue(Number(sensors.wave),'m',2):null]
         ])
       }
     })
