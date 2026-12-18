@@ -4,9 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>BoatStation Dashboard</title>
+<script>
+(function(){
+  if(new URLSearchParams(location.search).get('dashboardEmbed')!=='1')return;
+  const memory=new Map(),storage={get length(){return memory.size},key:index=>[...memory.keys()][index]??null,getItem:key=>memory.get(String(key))??null,setItem:(key,value)=>memory.set(String(key),String(value)),removeItem:key=>memory.delete(String(key)),clear:()=>memory.clear()};
+  try{Object.defineProperty(window,'localStorage',{configurable:true,value:storage})}catch{}
+})();
+</script>
 <script src="./runtime-mode.js"></script>
 <script>
-(function(){const runtime=window.BoatStationRuntime,p=new URLSearchParams(location.search);if(p.get('view')!=='sensors'&&!runtime?.isServer()&&!runtime?.isNative())location.replace('./dashboard.html')})();
+(function(){const runtime=window.BoatStationRuntime,p=new URLSearchParams(location.search);if(p.get('dashboardEmbed')==='1')return;if(p.get('view')!=='sensors'&&!runtime?.isServer()&&!runtime?.isNative())location.replace('./dashboard.html')})();
 </script>
 <meta name="theme-color" content="#061522">
 <link rel="manifest" href="./manifest.webmanifest" id="appManifest">
@@ -21,6 +28,15 @@
 <script>
 (function(){if(window.__bsNativeQueue)return;window.__bsNativeQueue=[];const methods=['updateGPS','updatePhone','updateCompass','updateAttitude','updateMotion','onBleScanResult','onBatteryConnection','onBatteryData'];const stub={};methods.forEach(name=>stub[name]=value=>window.__bsNativeQueue.push([name,value]));window.BoatStation=stub})();
 </script>
+<style>
+html.bs-dashboard-module-embed,html.bs-dashboard-module-embed body{height:100%;min-height:100%;overflow:hidden}
+html.bs-dashboard-module-embed .app{height:100%;min-height:100%;display:flex;flex-direction:column}
+html.bs-dashboard-module-embed .topbar{position:relative;flex:none}
+html.bs-dashboard-module-embed #cards{overflow:auto;min-height:0;flex:1;padding-bottom:12px}
+html.bs-dashboard-module-embed #menuBtn,html.bs-dashboard-module-embed #addBtn,html.bs-dashboard-module-embed .more,html.bs-dashboard-module-embed .drag-handle,html.bs-dashboard-module-embed .resize-handle{display:none!important}
+html.bs-dashboard-module-embed .card{touch-action:pan-y}
+html.bs-dashboard-module-embed .page-content button:disabled,html.bs-dashboard-module-embed .page-content input:disabled,html.bs-dashboard-module-embed .page-content select:disabled{opacity:.45}
+</style>
 </head>
 <body>
 <div class="app"><div class="topbar"><button id="menuBtn" class="iconbtn">☰</button><div class="brand"><span class="brand-heading">BOAT <b>STATION</b><small id="brandVersion" class="brand-version" aria-label="Versión"></small><i id="stationCloudStatus" class="station-cloud-status red" hidden role="img" aria-label="Sin conexión con la nube" title="Sin conexión con la nube"></i></span><small id="stationBoatName" class="station-boat-name" hidden></small></div><button id="addBtn" class="iconbtn">＋</button></div><main id="cards" class="content"></main></div>
@@ -33,7 +49,13 @@
 (async function(){
   const params=new URLSearchParams(location.search),isLocal=window.BoatStationRuntime?.isServer()??(params.get('mode')==='station'||!!window.CoreBridge||!!window.BoatStationCore||!!window.NativeBridge);if(isLocal||window.BoatStationRuntime?.isNative())document.title='Boat Station';if(isLocal){document.documentElement.classList.add('bs-station-mode');document.getElementById('stationCloudStatus')?.removeAttribute('hidden')}const menu=document.getElementById('menuSheet');
   const brandVersion=document.getElementById('brandVersion');const showBrandVersion=value=>{const version=String(value||'').trim();if(brandVersion&&/^\d+\.\d+\.\d+$/.test(version))brandVersion.textContent=' '+version};showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.());if(brandVersion&&!brandVersion.textContent)fetch('./APK_VERSION?v='+Date.now(),{cache:'no-store'}).then(response=>response.ok?response.text():'').then(showBrandVersion).catch(()=>{});window.addEventListener('boatstation-core-ready',()=>showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.()));
+  const dashboardEmbed=params.get('dashboardEmbed')==='1';
+  if(dashboardEmbed)document.documentElement.classList.add('bs-dashboard-module-embed');
   try{await import('./app.js')}catch(err){console.error('Boat Station UI failed to start',err);return}
+  if(dashboardEmbed){
+    try{await import('./module-layout-settings.js')}catch(err){console.warn('Boat Station module layout unavailable',err)}
+    return;
+  }
   try{await import('./stability-runtime.js')}catch(err){console.warn('Boat Station stability runtime unavailable',err)}
   try{await import('./page-interactions.js')}catch(err){console.warn('Boat Station page interactions unavailable',err)}
   try{await import('./module-layout-settings.js')}catch(err){console.warn('Boat Station module layout settings unavailable',err)}
