@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 const base=new URL('../',import.meta.url);
-const [html,js,css]=await Promise.all([
+const [html,js,css,gps]=await Promise.all([
   readFile(new URL('dashboard.html',base),'utf8'),
   readFile(new URL('dashboard.js',base),'utf8'),
-  readFile(new URL('dashboard.css',base),'utf8')
+  readFile(new URL('dashboard.css',base),'utf8'),
+  readFile(new URL('modules/gps-stable.js',base),'utf8')
 ]);
 
 test('Dashboard has no standalone fleet map or map-specific fetch/rendering',()=>{
@@ -15,12 +16,18 @@ test('Dashboard has no standalone fleet map or map-specific fetch/rendering',()=
   assert.doesNotMatch(css,/map-panel|map-tools|#map(?:\{|Notice)|basemap-switch|sensor-resize/i);
 });
 
-test('Ubicación keeps Leaflet while Boat/Stations and shared modules remain',()=>{
-  assert.match(html,/leaflet\.js/,'Leaflet runtime remains available to Ubicación');
+test('Ubicación keeps its Leaflet map within the shared card',()=>{
+  const leafletScript=html.indexOf('<script src="./leaflet.js">'),dashboardScript=html.indexOf('<script type="module" src="./dashboard.js">');
+  assert.ok(leafletScript>=0&&leafletScript<dashboardScript,'Leaflet loads before the Dashboard module');
+  assert.match(js,/leafletStyles\.href=new URL\('\.\/leaflet\.css',import\.meta\.url\)/,'Leaflet styles load into the shared renderer shadow root');
+  assert.match(gps,/const L=window\.L/);
+  assert.match(gps,/L\.map\(element/);
+});
+
+test('Stations and the shared module renderer remain on the Dashboard',()=>{
   assert.match(html,/id="boatList"/);
   assert.match(html,/id="boatTelemetry"/);
   assert.match(html,/id="selectedStationName"/);
-  assert.match(js,/new URL\('\.\/leaflet\.css',import\.meta\.url\)/,'Leaflet styles are loaded into the shared renderer shadow root');
   assert.ok(js.includes("fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/state'"));
   assert.match(js,/createStationModuleCatalog\(\{readOnly:true/);
   assert.match(js,/renderModuleCard\(module,\{controls:false\}\)/);
