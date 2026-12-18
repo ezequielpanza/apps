@@ -355,7 +355,7 @@ export function createGpsModule(requestRender){
     if(ready){state.anchorControlMessage='';refreshLive()}
   });
   initializeHistory();
-  return{id:'gps',name:'Ubicación',pages:1,summary,page,afterRender,update,state,setUnits,getUnits,getUnitOptions,setCoordFormat,getCoordFormat,getCoordFormatOptions,getFrequencyOptions,getHistorySettings,setAlwaysRecord,setHistoryHours,setFrequencySeconds,setHistoryColor,setBoatColor,getAnchorSettings,setAnchorEnabled,setAnchorRadius,setAnchorRadiusUnit,setAnchorPoint,beginAnchorSelection,applyRemoteFix,getVesselSettings,setVesselSettings,mapTypeLabel,setMapType,setBowLineEnabled,setBowLineNm};
+  return{id:'gps',name:'Ubicación',pages:1,summary,page,afterRender,update,state,setUnits,getUnits,getUnitOptions,setCoordFormat,getCoordFormat,getCoordFormatOptions,getFrequencyOptions,getHistorySettings,setAlwaysRecord,setHistoryHours,setFrequencySeconds,setHistoryColor,setBoatColor,getAnchorSettings,setAnchorEnabled,setAnchorRadius,setAnchorRadiusUnit,setAnchorPoint,beginAnchorSelection,applyRemoteState,applyRemoteFix,getVesselSettings,setVesselSettings,mapTypeLabel,setMapType,setBowLineEnabled,setBowLineNm};
 }
 
 
