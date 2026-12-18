@@ -43,12 +43,16 @@ export class StationState {
       await this.state.storage.put('associatedBoatName', boatName);
       await this.state.storage.put('boatAssociationExplicit', true);
       const current = await this.state.storage.get('state');
-      if (current && this.env.BOATS) {
+      if (this.env.BOATS) {
+        const currentSnapshot = current?.snapshot && typeof current.snapshot === 'object' ? current.snapshot : {};
+        const currentTelemetry = currentSnapshot.telemetry && typeof currentSnapshot.telemetry === 'object' ? currentSnapshot.telemetry : currentSnapshot;
+        const stationName = String(currentTelemetry.stationName || current?.boatName || body?.stationName || 'Station').trim().slice(0, 80);
+        const snapshot = {...currentSnapshot, telemetry: {...currentTelemetry, stationName}};
         try {
           const id = this.env.BOATS.idFromName(boatId);
           await this.env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/live', {
             method: 'POST', headers: {'content-type': 'application/json'},
-            body: JSON.stringify({boatId, stationId, updatedAt: current.updatedAt, boatName: current.boatName, version: current.version, snapshot: current.snapshot})
+            body: JSON.stringify({boatId, stationId, updatedAt: current?.updatedAt || Date.now(), boatName: current?.boatName || stationName, version: current?.version || null, snapshot})
           }));
         } catch { /* The next station snapshot will retry the additive live mirror. */ }
       }
@@ -404,7 +408,7 @@ export class BoatSnapshots {
         }
         const stationObjectId = this.env.STATIONS.idFromName(stationId);
         const response = await this.env.STATIONS.get(stationObjectId).fetch(new Request('https://station.internal/api/station/' + encodeURIComponent(stationId) + '/boat-association/invite', {
-          method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({boatId, boatName: String(invite.boatName || ''), stationToken})
+          method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({boatId, boatName: String(invite.boatName || ''), stationName: String(body?.stationName || 'Station'), stationToken})
         }));
         if (!response.ok) {
           invite.redeeming = false; await this.state.storage.put(key, invite);
