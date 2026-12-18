@@ -13,6 +13,10 @@ test('Dashboard embeds the APK shell and shares the nine module views',async()=>
   assert.ok(index.includes("if(dashboardEmbed){")&&index.includes("return;"));
   assert.ok(!index.includes('<script src="./remote_landing.js"></script>'));
   assert.ok(!index.includes('<script src="./native-tools-adapter.js"></script>'));
+  assert.ok(index.indexOf("if(dashboardEmbed){")<index.indexOf("await import('./stability-runtime.js')"));
+  assert.ok(index.includes("if(!dashboardEmbed){try{await import('./remote_landing.js')"));
+  assert.ok(app.includes("if(event.source!==window.parent||event.origin!==location.origin"));
+  assert.ok(app.includes("control.disabled=true;control.setAttribute('aria-disabled','true')"));
   assert.ok(app.includes("from './modules/gps.js'")&&app.includes("from './modules/batteries-clean.js'"));
   assert.ok(app.includes("from './modules/solar.js'")&&app.includes("from './modules/phone.js'")&&app.includes("from './modules/seastate.js'"));
   assert.ok(dashboard.includes("new URL('./index.html'"));
@@ -33,9 +37,9 @@ test('remote Station modules and per-module history map into the APK factories',
     batteryHistory:{points:[
       {time:200,sourceKey:'station',fields:{soc:60,current:-3,voltage:13.1}},
       {time:100,sourceKey:'station',fields:{soc:61,current:-2,voltage:13.2}},
-      {time:'invalid',fields:{soc:0}}
+      {time:'invalid',fields:{soc:0}},{time:null,fields:{soc:99}}
     ]},
-    seastateHistory:{points:[{time:200,intensity:0.5},{time:100,fields:{intensity:0.3}},{time:0,intensity:'bad'}]}
+    seastateHistory:{points:[{time:200,intensity:0.5},{time:100,fields:{intensity:0.3}},{time:0,intensity:'bad'},{time:null,intensity:0}]}
   });
   assert.deepEqual(state.moduleIds,SHARED_MODULE_IDS);
   assert.equal(state.gpsFix.lat,18.01);
