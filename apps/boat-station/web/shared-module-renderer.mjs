@@ -33,7 +33,7 @@ export function createStationModuleCatalog({requestRender=()=>{},readOnly=false}
     requestRender(id);
   };
   const modules={};
-  modules.gps=createGpsModule(requestRender);
+  modules.gps=createGpsModule(requestRender,{readOnly});
   modules.solar=createSolarModule(requestRender,{readOnly});
   const battery=createBatteriesModule(requestGroup,()=>{}, {readOnly});
   modules.batteries={...battery,pages:1,page:()=>battery.page(0)};
@@ -41,19 +41,24 @@ export function createStationModuleCatalog({requestRender=()=>{},readOnly=false}
   modules.socCalculation={id:'socCalculation',name:STATION_MODULE_NAMES.socCalculation,pages:1,summary:()=> 'Curva del banco · Ve → SOCe',page:()=>battery.socCalculationPage?.()||'<div class="soc-calculation-empty-state">Configuración de SOC del banco no disponible. Recargá Boat Station.</div>',afterRender:root=>battery.afterRender(root),state:battery.state};
   modules.batteryStats={id:'batteryStats',name:STATION_MODULE_NAMES.batteryStats,pages:1,summary:()=>battery.summary(),page:()=>battery.page(2),afterRender:root=>battery.afterRender(root),state:battery.state};
   modules.phone=createPhoneModule(requestRender);
-  const sea=createSeaStateModule(requestGroup);
+  const sea=createSeaStateModule(requestGroup,{readOnly});
   modules.seastate={...sea,pages:1,page:()=>sea.page(0)};
   modules.seastateHistory={id:'seastateHistory',name:STATION_MODULE_NAMES.seastateHistory,pages:1,summary:()=>sea.summary(),page:()=>sea.page(1),afterRender:root=>sea.afterRender(root),state:sea.state};
   return {
     modules,
     ids:STATION_MODULE_IDS,
     applySnapshot(snapshot={}){
-      modules.gps.applyRemoteState?.(snapshot.gpsState);
-      modules.gps.applyRemoteFix?.(snapshot.gps);
-      modules.solar.applyRemoteState?.(snapshot.solar);
-      battery.applyRemoteState?.(snapshot.batteryState);
-      modules.phone.update?.(snapshot.phone||{});
-      sea.applyRemoteState?.(snapshot.boatStatus);
+      if(Object.prototype.hasOwnProperty.call(snapshot,'gpsState'))modules.gps.applyRemoteState?.(snapshot.gpsState);
+      if(Object.prototype.hasOwnProperty.call(snapshot,'gps'))modules.gps.applyRemoteFix?.(snapshot.gps);
+      if(Object.prototype.hasOwnProperty.call(snapshot,'solar'))modules.solar.applyRemoteState?.(snapshot.solar);
+      if(Object.prototype.hasOwnProperty.call(snapshot,'batteryState'))battery.applyRemoteState?.(snapshot.batteryState);
+      if(Object.prototype.hasOwnProperty.call(snapshot,'phone'))modules.phone.update?.(snapshot.phone||{});
+      if(Object.prototype.hasOwnProperty.call(snapshot,'boatStatus'))sea.applyRemoteState?.(snapshot.boatStatus);
+    },
+    applyHistory(id,points){
+      if(!Array.isArray(points))return;
+      if(id==='batteryHistory'){battery.state.history=points;requestGroup('batteries');return}
+      if(id==='seastateHistory'){sea.state.history=points;requestGroup('seastate')}
     }
   };
 }
