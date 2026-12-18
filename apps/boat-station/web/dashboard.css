@@ -46,3 +46,5 @@ body.boat-authenticated>#boatAuth{display:none}
 #stationLinkedNotice:not([hidden]){position:fixed;right:18px;bottom:18px;z-index:10000;max-width:min(440px,calc(100vw - 36px));padding:14px 18px;border:1px solid #4d8a7b;border-radius:12px;background:#0b2532f5;color:#e8f7f3;box-shadow:0 12px 35px #0008;font-weight:700;line-height:1.5}
 
 .pwa-install[hidden]{display:none!important}#boatAuth .pwa-install{display:block;width:max-content;min-width:220px;margin:10px auto 0;padding:12px 18px;font-weight:700}
+
+.pwa-install{background:#84d3b4;color:#092a27;border-color:#84d3b4;font-weight:700}.pwa-install:hover{background:#a3e4ca}#pwaInstallNotice:not([hidden]){position:fixed;right:18px;bottom:18px;z-index:10001;max-width:min(440px,calc(100vw - 36px));padding:14px 18px;border:1px solid #4d8a7b;border-radius:12px;background:#0b2532f5;color:#e8f7f3;box-shadow:0 12px 35px #0008;font-weight:700;line-height:1.5}
