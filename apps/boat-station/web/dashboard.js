@@ -122,7 +122,7 @@ function renderTelemetry(row){
   let frame=boatTelemetry.querySelector('#sensorFrame');
   if(!frame||frame.dataset.stationId!==row.stationId){
     frame=document.createElement('iframe');frame.id='sensorFrame';frame.className='boat-station-module-frame';frame.title='Módulos compartidos por '+(t.stationName||row.name||'la Station');frame.loading='eager';frame.referrerPolicy='strict-origin';frame.dataset.stationId=row.stationId;
-    const url=new URL('./index.html',location.href);url.searchParams.set('view','sensors');url.searchParams.set('mode','client');url.searchParams.set('dashboardEmbed','1');url.searchParams.set('stationId',row.stationId);url.searchParams.set('modules',ids.join(','));
+    const url=new URL('./index.html',location.href);url.searchParams.set('view','sensors');url.searchParams.set('mode','client');url.searchParams.set('dashboardEmbed','1');url.searchParams.set('modules',ids.join(','));
     frame.src=url.href;boatTelemetry.replaceChildren(frame);
     frame.addEventListener('load',()=>{const current=stations().find(item=>item.stationId===selected);if(current?.stationId===frame.dataset.stationId)sendModuleFrameSnapshot(frame,current)});
   }
