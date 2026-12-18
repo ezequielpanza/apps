@@ -6,6 +6,7 @@
   <title>BoatStation Dashboard</title>
   <meta name="theme-color" content="#071b27">
   <link rel="icon" href="./icon.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./leaflet.css">
   <link rel="stylesheet" href="./dashboard.css">
@@ -38,9 +39,10 @@
       </div>
       <p id="boatAuthStatus" role="status" aria-live="polite"></p>
       <a id="downloadBoatStationLanding" class="download" href="https://boat-station.pages.dev/BoatStation.apk">Descargar APK</a>
+      <button class="pwa-install" type="button" hidden>Instalar Dashboard</button>
     </div>
   </section>
-  <div class="dashboard-header"><button class="brand-toggle" id="toggleFleet" type="button" aria-expanded="true" aria-label="Cerrar barra de Mi flota"><img src="./icon.png" alt=""><span class="brand-label">BOATSTATION <span>DASHBOARD</span> <small id="dashboardVersion" style="font-size:.55em;color:#a7bfcc;white-space:nowrap">v—</small></span></button><div class="dashboard-account-actions"><button id="boatInviteOpen" type="button">Vincular dispositivo</button><button id="boatLogout" type="button">Desconectarse</button></div></div>
+  <div class="dashboard-header"><button class="brand-toggle" id="toggleFleet" type="button" aria-expanded="true" aria-label="Cerrar barra de Mi flota"><img src="./icon.png" alt=""><span class="brand-label">BOATSTATION <span>DASHBOARD</span> <small id="dashboardVersion" style="font-size:.55em;color:#a7bfcc;white-space:nowrap">v—</small></span></button><div class="dashboard-account-actions"><button class="pwa-install" type="button" hidden>Instalar app</button><button id="boatInviteOpen" type="button">Vincular dispositivo</button><button id="boatLogout" type="button">Desconectarse</button></div></div>
   <main>
     <aside class="fleet">
       <div class="sidebar-controls">
