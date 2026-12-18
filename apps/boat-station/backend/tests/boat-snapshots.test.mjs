@@ -96,3 +96,22 @@ test('station Boat association and name survive restart and publish its existing
   const afterRestart=await restarted.fetch(new Request('https://station.internal/api/station/'+stationId+'/boat-association',{headers:{authorization:'Bearer '+stationToken}}));
   assert.equal((await afterRestart.json()).boatName,'Chez');
 });
+
+test('a newly paired Station appears in its Boat before the first telemetry sample',async()=>{
+  const stationStorage=new SqlStorage(),boatStorage=new SqlStorage(),boat=new BoatSnapshots({storage:boatStorage},{}),stationId='bs-QRSTUVWXYZ234567',stationToken='pc-QRSTUVWXYZ234567',boatId='chez-boat';
+  const env={BOATS:{idFromName:id=>id,get:()=>({fetch:req=>boat.fetch(req)})}},station=new StationState({storage:stationStorage},env);
+  await stationStorage.put('token',stationToken);
+  const linked=await station.fetch(new Request('https://station.internal/api/station/'+stationId+'/boat-association/invite',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({boatId,boatName:'Chez',stationName:'A50',stationToken})}));
+  assert.equal(linked.status,200);
+  const live=await boatStorage.get('live:'+stationId);
+  assert.equal(live.boatName,'A50');
+  assert.equal(live.snapshot.telemetry.stationName,'A50');
+  assert.equal(live.snapshot.telemetry.time,undefined,'a link placeholder is not represented as a fresh reading');
+  const dashboardToken='d'.repeat(64);
+  await boat.fetch(new Request('https://boat-snapshots.internal/sessions/create',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:dashboardToken,expiresAt:Date.now()+60000,role:'dashboard',boatName:'Chez'})}));
+  const state=await boat.fetch(new Request('https://boat-snapshots.internal/state',{headers:{authorization:'Bearer '+dashboardToken}}));
+  const rows=(await state.json()).stations;
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].stationId,stationId);
+  assert.equal(rows[0].name,'A50');
+});
