@@ -2,10 +2,10 @@ export const SHARED_MODULE_IDS=Object.freeze(['gps','batteries','solar','battery
 export const SHARED_MODULE_VIEWS=Object.freeze({
   gps:{factory:'gps',page:0},
   batteries:{factory:'batteries',page:0},
+  solar:{factory:'solar',page:0},
   batteryHistory:{factory:'batteries',page:1},
   socCalculation:{factory:'batteries',page:'socCalculation'},
   batteryStats:{factory:'batteries',page:2},
-  solar:{factory:'solar',page:0},
   phone:{factory:'phone',page:0},
   seastate:{factory:'seastate',page:0},
   seastateHistory:{factory:'seastate',page:1}
