@@ -8,7 +8,7 @@
 (function(){
   if(new URLSearchParams(location.search).get('dashboardEmbed')!=='1')return;
   const memory=new Map(),storage={get length(){return memory.size},key:index=>[...memory.keys()][index]??null,getItem:key=>memory.get(String(key))??null,setItem:(key,value)=>memory.set(String(key),String(value)),removeItem:key=>memory.delete(String(key)),clear:()=>memory.clear()};
-  try{Object.defineProperty(window,'localStorage',{configurable:true,value:storage})}catch{}
+  try{Object.defineProperty(window,'localStorage',{configurable:true,value:storage});window.__bsDashboardStorageReady=true}catch{window.__bsDashboardStorageReady=false}
 })();
 </script>
 <script src="./runtime-mode.js"></script>
@@ -50,7 +50,7 @@ html.bs-dashboard-module-embed .page-content button:disabled,html.bs-dashboard-m
   const params=new URLSearchParams(location.search),isLocal=window.BoatStationRuntime?.isServer()??(params.get('mode')==='station'||!!window.CoreBridge||!!window.BoatStationCore||!!window.NativeBridge);if(isLocal||window.BoatStationRuntime?.isNative())document.title='Boat Station';if(isLocal){document.documentElement.classList.add('bs-station-mode');document.getElementById('stationCloudStatus')?.removeAttribute('hidden')}const menu=document.getElementById('menuSheet');
   const brandVersion=document.getElementById('brandVersion');const showBrandVersion=value=>{const version=String(value||'').trim();if(brandVersion&&/^\d+\.\d+\.\d+$/.test(version))brandVersion.textContent=' '+version};showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.());if(brandVersion&&!brandVersion.textContent)fetch('./APK_VERSION?v='+Date.now(),{cache:'no-store'}).then(response=>response.ok?response.text():'').then(showBrandVersion).catch(()=>{});window.addEventListener('boatstation-core-ready',()=>showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.()));
   const dashboardEmbed=params.get('dashboardEmbed')==='1';
-  if(dashboardEmbed)document.documentElement.classList.add('bs-dashboard-module-embed');
+  if(dashboardEmbed){if(!window.__bsDashboardStorageReady){console.error('Dashboard module embed could not isolate local storage');return}document.documentElement.classList.add('bs-dashboard-module-embed')}
   try{await import('./app.js')}catch(err){console.error('Boat Station UI failed to start',err);return}
   if(dashboardEmbed){
     try{await import('./module-layout-settings.js')}catch(err){console.warn('Boat Station module layout unavailable',err)}
