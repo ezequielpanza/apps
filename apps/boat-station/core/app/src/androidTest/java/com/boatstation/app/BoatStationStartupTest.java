@@ -145,10 +145,17 @@ public final class BoatStationStartupTest {
             String observed="no JavaScript callback";
             JSONObject state=null;
             while(System.currentTimeMillis()<deadline){
+                String raw=null;
                 try {
-                    String raw=evaluate(instrumentation,webView,
-                            "JSON.stringify({url:location.href,title:document.title,readyState:document.readyState,menuButton:!!document.querySelector('#menuBtn'),menuSheet:!!document.querySelector('#menuSheet'),status:document.getElementById('startupStatus')?.textContent||'',modules:typeof window.BoatStation})",
+                    raw=evaluate(instrumentation,webView,
+                            "JSON.stringify({url:location.href,title:document.title,readyState:document.readyState,menuButton:!!document.querySelector('#menuBtn'),menuSheet:!!document.querySelector('#menuSheet'),modules:typeof window.BoatStation})",
                             1_000);
+                } catch(AssertionError timeout) {
+                    observed="JavaScript readiness callback timeout: "+timeout.getMessage();
+                } catch(Exception error) {
+                    observed="JavaScript readiness inspection error: "+error;
+                }
+                if(raw!=null){
                     state=new JSONObject(String.valueOf(new JSONTokener(raw).nextValue()));
                     observed=state.toString();
                     if(state.optBoolean("menuButton")&&state.optBoolean("menuSheet")){
@@ -160,10 +167,6 @@ public final class BoatStationStartupTest {
                         assertTrue("Updated modules did not render at least five cards: "+state,state.optBoolean("ready"));
                         return;
                     }
-                } catch(AssertionError timeout) {
-                    observed="JavaScript callback timeout: "+timeout.getMessage();
-                } catch(Exception error) {
-                    observed="JavaScript inspection error: "+error;
                 }
                 Thread.sleep(500);
             }
