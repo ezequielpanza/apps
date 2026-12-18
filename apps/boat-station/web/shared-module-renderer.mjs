@@ -12,6 +12,10 @@ export const STATION_MODULE_NAMES=Object.freeze({
   seastate:'Boat Status',seastateHistory:'Histórico de Boat Status'
 });
 
+export function modulesForLayout(order,modules){
+  if(!Array.isArray(order))return [];
+  return order.map(id=>modules[id]).filter(Boolean);
+}
 function pager(count,current){return `<div class="pager">${Array.from({length:count},(_,i)=>`<span class="${i===current?'on':''}">●</span>`).join('')}</div>`}
 function dragHandle(){return '<button class="drag-handle" type="button" aria-label="Mover módulo"><i></i><i></i><i></i><i></i><i></i><i></i></button>'}
 function resizeHandle(){return '<button class="resize-handle" type="button" aria-label="Cambiar tamaño del contenido"><i></i><i></i><i></i></button>'}
