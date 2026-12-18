@@ -128,7 +128,7 @@ function loadModuleHistory(stationId,id){
   const since=Date.now()-24*60*60*1000,until=Date.now(),params=new URLSearchParams({module:id,stationId,since:String(since),until:String(until),limit:'500'});
   fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/module-history?'+params,{headers:{Authorization:'Bearer '+boatSession.token},cache:'no-store'})
     .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'No se pudo cargar el historial.');return data})
-    .then(data=>{const entry={points:Array.isArray(data.points)?data.points:[],count:Number(data.count)||0,since,until};moduleHistoryCache.set(key,entry);if(remoteModuleStationId===stationId)remoteModuleCatalog?.applyHistory(id,entry.points)})
+    .then(data=>{const entry={points:Array.isArray(data.points)?data.points:[],count:Number(data.count)||0,since,until};moduleHistoryCache.set(key,entry);if(remoteModuleStationId===stationId){remoteAppliedHistory.add(key);remoteModuleCatalog?.applyHistory(id,entry.points)}})
     .catch(error=>moduleHistoryCache.set(key,{error:error.message||'No se pudo cargar el historial.',points:[]}))
     .finally(()=>{moduleHistoryLoading.delete(key);render()})
 }
@@ -153,7 +153,7 @@ function renderModuleHistory(content,stationId,id){
   table.append(tbody);content.append(table)
 }
 
-let remoteModuleCatalog=null,remoteModuleStationId=null,remoteModuleShadow=null,remoteModuleCards=null,remoteRenderQueued=false,sharedHistoryObserver=null,remoteModuleRenderSignature='';
+let remoteModuleCatalog=null,remoteModuleStationId=null,remoteModuleShadow=null,remoteModuleCards=null,remoteRenderQueued=false,sharedHistoryObserver=null,remoteModuleRenderSignature='',remoteAppliedHistory=new Set();
 function remoteDashboardMount(){
   if(remoteModuleShadow)return remoteModuleShadow;
   remoteModuleShadow=boatTelemetry.shadowRoot||boatTelemetry.attachShadow({mode:'open'});
@@ -187,8 +187,12 @@ function renderSharedStationModules(){
     const summary=card.querySelector('.summary');if(summary)summary.textContent=module.summary();
     const content=card.querySelector('.page-content');if(content)content.innerHTML=module.page(0);
     module.afterRender?.(card);
-    if((id==='batteryHistory'||id==='seastateHistory')&&sharedHistoryObserver&&!moduleHistoryCache.has(moduleHistoryKey(remoteModuleStationId,id)))sharedHistoryObserver.observe(card);
-    const cached=moduleHistoryCache.get(moduleHistoryKey(remoteModuleStationId,id));if(cached&&!cached.error)remoteModuleCatalog.applyHistory(id,cached.points)
+    if(id==='batteryHistory'||id==='seastateHistory'){
+      const key=moduleHistoryKey(remoteModuleStationId,id),cached=moduleHistoryCache.get(key);
+      if(cached&&!cached.error&&!remoteAppliedHistory.has(key)){remoteAppliedHistory.add(key);remoteModuleCatalog.applyHistory(id,cached.points)}
+      else if(!cached&&sharedHistoryObserver)sharedHistoryObserver.observe(card);
+      else if(!cached)loadModuleHistory(remoteModuleStationId,id)
+    }
   }
 }
 function renderTelemetry(row){
