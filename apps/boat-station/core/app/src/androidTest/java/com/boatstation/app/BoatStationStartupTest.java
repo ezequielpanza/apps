@@ -153,11 +153,11 @@ public final class BoatStationStartupTest {
                     observed=state.toString();
                     if(state.optBoolean("menuButton")&&state.optBoolean("menuSheet")){
                         String clicked=evaluate(instrumentation,webView,
-                                "(function(){var b=document.querySelector('#menuBtn'),s=document.querySelector('#menuSheet');b.click();return JSON.stringify({opened:s.classList.contains('open'),ready:(document.getElementById('startupStatus')?.textContent||'').includes('lista')})})()",
+                                "(function(){var b=document.querySelector('#menuBtn'),s=document.querySelector('#menuSheet');b.click();var cards=document.querySelectorAll('#cards > .card').length;return JSON.stringify({opened:s.classList.contains('open'),ready:cards>=5,cards:cards})})()",
                                 5_000);
                         state=new JSONObject(String.valueOf(new JSONTokener(clicked).nextValue()));
                         assertTrue("Updated menu did not open: "+state,state.optBoolean("opened"));
-                        assertTrue("Updated modules did not reach ready state: "+state,state.optBoolean("ready"));
+                        assertTrue("Updated modules did not render at least five cards: "+state,state.optBoolean("ready"));
                         return;
                     }
                 } catch(AssertionError timeout) {
