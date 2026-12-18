@@ -1,3 +1,4 @@
+import {shouldEnablePullRefresh,isDownwardVerticalSwipe,registerPullRefreshListeners} from './station-240-behavior.mjs';
 import {validateCurve,profiles} from './charge-calculation.mjs';
 import {createSolarModule} from './modules/solar.js';
 import {createGpsModule} from './modules/gps.js';
@@ -279,7 +280,9 @@ cards.addEventListener('pointerup',e=>{if(reorder){finishReorder();return}if(!ta
 cards.addEventListener('pointercancel',()=>{tapCandidate=null;finishReorder()});
 cards.addEventListener('click',e=>{const more=e.target.closest('.more');if(more){e.stopPropagation();openModuleMenu(more.closest('.card').dataset.id)}});
 
-const deck=document.createElement('div');deck.className='module-deck';cards.parentNode.insertBefore(deck,cards);deck.appendChild(cards);const refreshTab=document.createElement('div');refreshTab.className='hidden-refresh-module';refreshTab.textContent='Actualizar';deck.insertBefore(refreshTab,cards);
+const deck=document.createElement('div');deck.className='module-deck';cards.parentNode.insertBefore(deck,cards);deck.appendChild(cards);const nativeApp=window.BoatStationRuntime?.isNative?.()??(!!window.CoreBridge||!!window.BoatStationCore||!!window.NativeBridge);
+if(shouldEnablePullRefresh(nativeApp)){
+const refreshTab=document.createElement('div');refreshTab.className='hidden-refresh-module';refreshTab.textContent='Actualizar';deck.insertBefore(refreshTab,cards);
 const REFRESH_DISTANCE=72,REFRESH_REVEAL=50,DIRECTION_LOCK=12;
 function touchById(list,id){for(const touch of list)if(touch.identifier===id)return touch;return null}
 function atTop(){const root=document.scrollingElement||document.documentElement;return root.scrollTop<=1}
@@ -287,12 +290,15 @@ function canStartRefresh(target){if(document.body.classList.contains('menu-open'
 function revealRefresh(distance){const progress=Math.min(1,distance/REFRESH_DISTANCE),armed=distance>=REFRESH_DISTANCE;deck.style.setProperty('--deck-pull',`${progress*REFRESH_REVEAL}px`);refreshTab.classList.toggle('armed',armed);deck.classList.add('pulling');return armed}
 function hideRefresh(){deck.classList.remove('pulling','refreshing');deck.style.removeProperty('--deck-pull');refreshTab.classList.remove('armed');refreshTab.textContent='Actualizar'}
 function beginRefreshGesture(touch,target){if(canStartRefresh(target))refreshGesture={id:touch.identifier,startX:touch.clientX,startY:touch.clientY,armed:false,mode:'pending'}}
-function moveRefreshGesture(touch,event){if(!refreshGesture||touch.identifier!==refreshGesture.id)return;const dx=touch.clientX-refreshGesture.startX,dy=touch.clientY-refreshGesture.startY;if(refreshGesture.mode==='pending'){if(Math.abs(dx)<DIRECTION_LOCK&&Math.abs(dy)<DIRECTION_LOCK)return;if(Math.abs(dx)>=Math.abs(dy)*1.15||dy<=0){refreshGesture.mode='cancelled';return}refreshGesture.mode='refresh'}if(refreshGesture.mode!=='refresh')return;if(!atTop()){refreshGesture=null;hideRefresh();return}refreshGesture.armed=revealRefresh(Math.max(0,dy));event.preventDefault()}
+function moveRefreshGesture(touch,event){if(!refreshGesture||touch.identifier!==refreshGesture.id)return;const dx=touch.clientX-refreshGesture.startX,dy=touch.clientY-refreshGesture.startY;if(refreshGesture.mode==='pending'){const vertical=isDownwardVerticalSwipe(dx,dy,DIRECTION_LOCK);if(vertical===null)return;if(!vertical){refreshGesture.mode='cancelled';return}refreshGesture.mode='refresh'}if(refreshGesture.mode!=='refresh')return;if(!atTop()){refreshGesture=null;hideRefresh();return}refreshGesture.armed=revealRefresh(Math.max(0,dy));event.preventDefault()}
 function endRefreshGesture(touch){if(!refreshGesture||touch.identifier!==refreshGesture.id)return;const armed=refreshGesture.mode==='refresh'&&refreshGesture.armed;refreshGesture=null;if(!armed){hideRefresh();return}deck.classList.add('refreshing');deck.style.setProperty('--deck-pull',`${REFRESH_REVEAL}px`);refreshTab.textContent='Actualizando…';setTimeout(()=>{const url=new URL(window.location.href);url.searchParams.set('_refresh',Date.now().toString());window.location.replace(url.toString())},120)}
-document.addEventListener('touchstart',e=>{if(e.touches.length===1)beginRefreshGesture(e.touches[0],e.target)},{capture:true,passive:true});
-document.addEventListener('touchmove',e=>{if(!refreshGesture)return;const touch=touchById(e.touches,refreshGesture.id);if(touch)moveRefreshGesture(touch,e)},{capture:true,passive:false});
-document.addEventListener('touchend',e=>{if(!refreshGesture)return;const touch=touchById(e.changedTouches,refreshGesture.id);if(touch)endRefreshGesture(touch)},{capture:true,passive:true});
-document.addEventListener('touchcancel',()=>{refreshGesture=null;hideRefresh()},{capture:true,passive:true});
+registerPullRefreshListeners(nativeApp,document,{
+  start:e=>{if(e.touches.length===1)beginRefreshGesture(e.touches[0],e.target)},
+  move:e=>{if(!refreshGesture)return;const touch=touchById(e.touches,refreshGesture.id);if(touch)moveRefreshGesture(touch,e)},
+  end:e=>{if(!refreshGesture)return;const touch=touchById(e.changedTouches,refreshGesture.id);if(touch)endRefreshGesture(touch)},
+  cancel:()=>{refreshGesture=null;hideRefresh()}
+});
+}
 
 window.BoatStation={
   updateGPS:data=>modules.gps.update(data),

@@ -98,3 +98,6 @@ html.bs-dashboard-expanded.bs-dashboard-three #cards>.card{display:block;align-s
 
 html.bs-dashboard-expanded.bs-dashboard-one #cards{display:block;column-count:1;column-gap:11px}html.bs-dashboard-expanded.bs-dashboard-one #cards>.card{display:inline-block;width:100%;min-width:0;margin:0 0 11px;vertical-align:top;break-inside:avoid;page-break-inside:avoid}
 .brand-version{font-size:.58em;letter-spacing:0;color:var(--muted);font-weight:550;white-space:nowrap;vertical-align:middle}
+
+/* Station-only connection and Boat identity in the APK top bar. */
+.bs-station-mode .brand{display:flex;flex-direction:column;align-items:flex-start;gap:1px}.bs-station-mode .brand-heading{display:flex;align-items:center;gap:6px;min-height:22px} .bs-station-mode #stationCloudStatus[hidden],.bs-station-mode #stationBoatName[hidden]{display:none!important}.bs-station-mode .station-cloud-status{display:inline-block;width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#ef5350;box-shadow:0 0 0 2px #ffffff1a}.bs-station-mode .station-cloud-status.green{background:#43d17c}.bs-station-mode .station-cloud-status.yellow{background:#ffd34d}.bs-station-mode .station-cloud-status.red{background:#ef5350}.bs-station-mode .station-boat-name{display:block;color:var(--muted);font-size:10px;line-height:1.1;letter-spacing:.02em;font-weight:650}
