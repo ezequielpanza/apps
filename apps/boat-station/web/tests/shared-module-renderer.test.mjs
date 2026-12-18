@@ -62,6 +62,6 @@ test('remote historical points enter the two shared history module states',()=>{
 
 test('Dashboard shows only supported modules reported in layout.order',()=>{
   const catalog=createStationModuleCatalog({readOnly:true});
-  assert.deepEqual(modulesForLayout(['phone','gps','unknown'],catalog.modules).map(module=>module.id),['phone','gps']);
+  assert.deepEqual(modulesForLayout(['phone','gps','phone','unknown'],catalog.modules).map(module=>module.id),['phone','gps']);
   assert.deepEqual(modulesForLayout(undefined,catalog.modules),[]);
 });
