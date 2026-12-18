@@ -19,7 +19,7 @@ test('Stations and the shared module renderer remain on the Dashboard',()=>{
   assert.match(html,/id="boatList"/);
   assert.match(html,/id="boatTelemetry"/);
   assert.match(html,/id="selectedStationName"/);
-  assert.match(js,/\/api\/boat\/\+encodeURIComponent\(boatSession\.boatId\)\+'\/state'/);
+  assert.ok(js.includes("fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/state'"));
   assert.match(js,/createStationModuleCatalog\(\{readOnly:true/);
   assert.match(js,/renderModuleCard\(module,\{controls:false\}\)/);
   assert.match(js,/modulesForLayout\(ids,remoteModuleCatalog\.modules\)/);
