@@ -122,7 +122,7 @@ function createSharedModule(id,stationId,title,render){
 }
 function historyNote(content,message){const note=document.createElement('p');note.className='boat-module-empty';note.textContent=message;content.append(note)}
 function loadModuleHistory(stationId,id){
-  const key=moduleHistoryKey(stationId,id);if(moduleHistoryLoading.has(key)||moduleHistoryCache.has(key)||!boatSession)return;
+  const key=moduleHistoryKey(stationId,id),cached=moduleHistoryCache.get(key);if(moduleHistoryLoading.has(key)||(cached&&!cached.error)||!boatSession)return;moduleHistoryCache.delete(key);
   moduleHistoryLoading.add(key);
   const since=Date.now()-24*60*60*1000,until=Date.now(),params=new URLSearchParams({module:id,stationId,since:String(since),until:String(until),limit:'500'});
   fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/module-history?'+params,{headers:{Authorization:'Bearer '+boatSession.token},cache:'no-store'})
