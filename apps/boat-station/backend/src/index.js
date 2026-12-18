@@ -495,6 +495,7 @@ export class BoatSnapshots {
       const until = Number(url.searchParams.get('until') || now);
       const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit')) || 500));
       if (!Number.isSafeInteger(since) || !Number.isSafeInteger(until) || since <= 0 || until < since || until - since > 24 * 60 * 60 * 1000) return json({error: 'invalid module history range (maximum 24 hours)'}, 400);
+      this.ensureSchema();
       const recordTypes = module === 'batteryHistory' ? "record_type IN ('full','battery_history')" : "record_type = 'full'";
       const rows = this.state.storage.sql.exec("SELECT time_ms, record_type, source_key, payload FROM snapshots WHERE time_ms >= ? AND time_ms <= ? AND station_id = ? AND " + recordTypes + " ORDER BY time_ms DESC LIMIT ?", since, until, stationId, limit).toArray();
       const points = [];
