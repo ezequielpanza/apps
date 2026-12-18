@@ -7,6 +7,7 @@ globalThis.localStorage={
   setItem(){calls.storage++},
   removeItem(){calls.storage++}
 };
+globalThis.requestAnimationFrame=callback=>0;
 globalThis.document={
   addEventListener(){calls.listeners++},
   querySelector(){return null},
@@ -33,7 +34,9 @@ test('shared catalogue contains all nine Station module views',()=>{
 });
 
 test('read-only Dashboard creation does not read/write storage, bridges or start timers',()=>{
-  createStationModuleCatalog({readOnly:true});
+  const catalog=createStationModuleCatalog({readOnly:true});
+  const root={isConnected:false,closest:()=>null,querySelector:()=>null,querySelectorAll:()=>[]};
+  for(const id of STATION_MODULE_IDS)catalog.modules[id].afterRender?.(root);
   assert.equal(calls.storage,0,'localStorage must not be touched');
   assert.equal(calls.bridge,0,'native storage/device bridges must not be called');
   assert.equal(calls.timers,0,'module acquisition/refresh timers must not start');
@@ -46,4 +49,13 @@ test('partial snapshots do not clear modules whose fields are absent',()=>{
   const before=catalog.modules.phone.state.data;
   catalog.applySnapshot({solar:{time:1,power:44}});
   assert.equal(catalog.modules.phone.state.data,before);
+});
+
+test('remote historical points enter the two shared history module states',()=>{
+  const catalog=createStationModuleCatalog({readOnly:true});
+  const batteryRows=[{time:1000,currents:[]}],boatRows=[{time:1000,intensity:0.2}];
+  catalog.applyHistory('batteryHistory',batteryRows);
+  catalog.applyHistory('seastateHistory',boatRows);
+  assert.deepEqual(catalog.modules.batteryHistory.state.history,batteryRows);
+  assert.deepEqual(catalog.modules.seastateHistory.state.history,boatRows);
 });
