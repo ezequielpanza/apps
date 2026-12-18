@@ -350,7 +350,7 @@ export function createGpsModule(requestRender,{readOnly=false}={}){
   function executeRemoteCommand(command,payload){if(command==='gps.anchor.command'){const result=performAnchorControl(payload?.action,payload?.direction);state.anchorCommandResult={id:String(payload?.id||''),...result};requestRender('gps')}else if(command==='gps.new')startNewRoute();else if(command==='gps.resume')resumeRoute();else if(command==='gps.stop')stopRoute();else if(command==='gps.clear')clearRoute();else if(command==='gps.import')applyImportedRoute(payload);else if(command==='gps.history.settings'){const s=payload||{};if(s.retentionHours!==undefined)setHistoryHours(s.retentionHours);if(s.frequencySeconds!==undefined)setFrequencySeconds(s.frequencySeconds);if(s.historyColor)setHistoryColor(s.historyColor);if(s.boatColor)setBoatColor(s.boatColor)}else if(command==='gps.anchor.settings')applyAnchorSettings(payload||{},{preserveOnAlarmFailure:true});else if(command==='gps.vessel.settings')setVesselSettings(payload||{})}
   if(!readOnly)window.BoatStationGpsState={exportRemoteState,applyRemoteState,applyRemoteFix,executeRemoteCommand};
   if(!readOnly)window.addEventListener('boatstation-gpx-imported',e=>{const raw=e.detail?.gpx;if(raw){const data=parseGpx(raw,'Ruta importada');if(data)applyImportedRoute(data)}});
-  document.addEventListener('visibilitychange',()=>{
+  if(!readOnly)document.addEventListener('visibilitychange',()=>{
     if(document.hidden||state.remoteAuthoritative||!state.anchor.enabled)return;
     const ready=configureNativeAnchor();
     if(ready){state.anchorControlMessage='';refreshLive()}
