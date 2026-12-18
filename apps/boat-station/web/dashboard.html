@@ -8,6 +8,7 @@
   <link rel="icon" href="./icon.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./leaflet.css">
   <link rel="stylesheet" href="./dashboard.css">
   <link rel="stylesheet" href="./module-tokens.css">
   <link rel="stylesheet" href="./dashboard-vessel.css">
@@ -65,6 +66,7 @@
   </main>
   <dialog id="boatInviteDialog"><form id="boatInviteForm"><div class="section-head"><h2 id="boatInviteTitle">Vincular dispositivo al Boat</h2><button id="boatInviteClose" type="button" aria-label="Cerrar">×</button></div><p>El código es temporal, de un solo uso, y da acceso solo al rol seleccionado.</p><label for="boatInviteRole">Tipo de dispositivo</label><select id="boatInviteRole" name="role"><option value="station">Station · transmite datos</option><option value="client">Client · solo lectura</option></select><button id="boatInviteCreate" class="primary" type="submit">Generar código de invitación</button><div id="boatInviteQr" aria-label="QR de invitación" hidden></div><label for="boatInviteCode" style="margin-top:16px">Código de un solo uso</label><input id="boatInviteCode" readonly autocomplete="off" placeholder="Se muestra después de generarlo"><button id="boatInviteCopy" type="button">Copiar código</button><p id="boatInviteStatus" role="status" aria-live="polite"></p></form></dialog>
   <script src="./vendor/qrcode-generator-2.0.4.js"></script>
+  <script src="./leaflet.js"></script>
   <script type="module" src="./dashboard.js"></script>
 </body>
 </html>
