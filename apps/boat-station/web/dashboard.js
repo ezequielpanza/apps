@@ -82,7 +82,139 @@ function render(){
   sensorStatus.textContent=live?'Datos actuales recibidos':'Esperando datos actuales…';sensorStatus.classList.toggle('connected',live>0);renderTelemetry(rows.find(row=>row.stationId===selected));
   renderMap(rows);
 }
-function renderTelemetry(row){boatTelemetry.replaceChildren();if(!row){selectedStationName.textContent='';const note=document.createElement('p');note.className='muted';note.textContent='No hay estaciones asociadas al Boat todavía.';boatTelemetry.append(note);return}const record=records.get(row.stationId),t=record?.telemetry||{};selectedStationName.textContent=row.name||'Estación';const point=position(t.gps),batteries=Array.isArray(t.batteryState?.batteries)?t.batteryState.batteries:[],items=[['Estado',fresh(record)?'En vivo':'Sin muestra reciente'],['Última muestra',Number.isFinite(Number(t.time))?new Date(Number(t.time)).toLocaleString():'—'],['Posición GPS',point?point.lat.toFixed(5)+', '+point.lon.toFixed(5):'Sin posición'],['Rumbo',Number.isFinite(Number(t.compass))?Math.round(Number(t.compass))+'°':'—'],['Movimiento',Number.isFinite(Number(t.motion))?String(t.motion):'—'],['Baterías incluidas',batteries.length?String(batteries.length):'—']];for(const [label,value] of items){const item=document.createElement('div'),name=document.createElement('span'),content=document.createElement('strong');item.className='boat-telemetry-item';name.textContent=label;content.textContent=value;item.append(name,content);boatTelemetry.append(item)}}
+const sharedModuleNames={
+  gps:'Ubicación',
+  batteries:'Baterías',
+  solar:'Energía Solar',
+  batteryHistory:'Histórico de Carga',
+  socCalculation:'Cálculo SOC',
+  batteryStats:'Campos de estadística',
+  phone:'Estado del Teléfono',
+  seastate:'Boat Status',
+  seastateHistory:'Histórico de Boat Status'
+};
+function metricValue(value,unit='',digits=1){
+  if(value===null||value===undefined||value==='')return'—';
+  if(typeof value==='boolean')return value?'Sí':'No';
+  if(typeof value==='number'||(typeof value==='string'&&value.trim()!==''&&Number.isFinite(Number(value)))){
+    const n=Number(value),rendered=Number.isInteger(n)?String(n):n.toFixed(digits);
+    return rendered+(unit?' '+unit:'')
+  }
+  return String(value)
+}
+function addModuleMetrics(content,items){
+  const available=items.filter(([,value])=>value!==null&&value!==undefined&&value!=='');
+  if(!available.length){const note=document.createElement('p');note.className='boat-module-empty';note.textContent='Sin datos actuales compartidos.';content.append(note);return}
+  const grid=document.createElement('div');grid.className='boat-module-grid';
+  for(const [label,value] of available){const item=document.createElement('div'),name=document.createElement('span'),reading=document.createElement('strong');item.className='boat-module-metric';name.textContent=label;reading.textContent=String(value);item.append(name,reading);grid.append(item)}
+  content.append(grid)
+}
+function createSharedModule(title,render){
+  const details=document.createElement('details');details.className='boat-module';details.open=true;
+  const heading=document.createElement('summary');heading.textContent=title;
+  const content=document.createElement('div');content.className='boat-module-content';
+  details.append(heading,content);render(content);boatTelemetry.append(details)
+}
+function noHistoryNote(content){const note=document.createElement('p');note.className='boat-module-empty';note.textContent='El envío automático incluye datos actuales; el histórico no se transmite con cada muestra.';content.append(note)}
+function renderTelemetry(row){
+  boatTelemetry.replaceChildren();
+  if(!row){selectedStationName.textContent='';const note=document.createElement('p');note.className='muted';note.textContent='No hay estaciones asociadas al Boat todavía.';boatTelemetry.append(note);return}
+  const record=records.get(row.stationId),t=record?.telemetry||{},point=position(t.gps),gps=t.gps||{},batteries=Array.isArray(t.batteryState?.batteries)?t.batteryState.batteries:[],solar=t.solar||{},phone=t.phone||{},boat=t.boatStatus||{},sensors=boat.sensors||{},batteryState=t.batteryState||{};
+  selectedStationName.textContent=t.stationName||row.name||'Estación';
+  const ids=Array.isArray(t.layout?.order)?t.layout.order:Object.keys(sharedModuleNames);
+  for(const id of ids){
+    const title=sharedModuleNames[id];if(!title)continue;
+    createSharedModule(title,content=>{
+      if(id==='gps'){
+        const anchor=t.gpsState?.anchor||{},gpsTime=Number(gps.time||gps.timestamp||0);
+        addModuleMetrics(content,[
+          ['Estado',fresh(record)?'En vivo':'Sin muestra reciente'],
+          ['Última posición',point?point.lat.toFixed(6)+', '+point.lon.toFixed(6):null],
+          ['Velocidad',Number.isFinite(Number(gps.speedKts))?metricValue(Number(gps.speedKts),'kn',1):null],
+          ['Precisión',Number.isFinite(Number(gps.accuracy))?metricValue(Number(gps.accuracy),'m',0):null],
+          ['Altitud',Number.isFinite(Number(gps.altitude))?metricValue(Number(gps.altitude),'m',0):null],
+          ['Hora GPS',gpsTime?new Date(gpsTime).toLocaleString():null],
+          ['Fondeo',anchor.enabled?'Alarma activa':'Desactivada'],
+          ['Radio de fondeo',anchor.enabled?metricValue(Number(anchor.radius),anchor.radiusUnit||'m',0):null]
+        ])
+      }else if(id==='batteries'){
+        const summary=document.createElement('p');summary.className='boat-module-subtitle';summary.textContent=(batteryState.bankName||'Banco de baterías')+' · '+batteries.length+' batería(s)';content.append(summary);
+        if(!batteries.length){const note=document.createElement('p');note.className='boat-module-empty';note.textContent='Sin lecturas actuales de baterías.';content.append(note)}
+        for(const battery of batteries){
+          const panel=document.createElement('section');panel.className='boat-battery-panel';const heading=document.createElement('h3');heading.textContent=battery.name||'Batería';panel.append(heading);
+          addModuleMetrics(panel,[
+            ['Voltaje',Number.isFinite(Number(battery.voltage))?metricValue(Number(battery.voltage),'V',2):null],
+            ['Corriente',Number.isFinite(Number(battery.current))?metricValue(Number(battery.current),'A',1):null],
+            ['Carga',Number.isFinite(Number(battery.soc))?metricValue(Number(battery.soc),'%',0):null],
+            ['Capacidad restante',Number.isFinite(Number(battery.remainingAh))?metricValue(Number(battery.remainingAh),'Ah',1):null],
+            ['Capacidad',Number.isFinite(Number(battery.capacityAh||battery.totalAh))?metricValue(Number(battery.capacityAh||battery.totalAh),'Ah',0):null],
+            ['Salud',Number.isFinite(Number(battery.soh))?metricValue(Number(battery.soh),'%',0):null],
+            ['Temperatura',Number.isFinite(Number(battery.temperature))?metricValue(Number(battery.temperature),'°C',1):null],
+            ['Potencia',Number.isFinite(Number(battery.power))?metricValue(Number(battery.power),'W',0):null],
+            ['Ciclos',Number.isFinite(Number(battery.cycles))?metricValue(Number(battery.cycles),'',0):null],
+            ['Conexión',battery.connected===false?'Desconectada':'Conectada']
+          ]);content.append(panel)
+        }
+      }else if(id==='solar'){
+        const chargeStates={0:'Apagado',2:'Falla',3:'Carga inicial',4:'Absorción',5:'Flotación',6:'Almacenamiento',7:'Ecualización',11:'Otro',245:'Iniciando'};
+        addModuleMetrics(content,[
+          ['Estado',solar.time?chargeStates[solar.chargeState]||solar.status||'Disponible':solar.status||'Sin lectura'],
+          ['Potencia',Number.isFinite(Number(solar.power))?metricValue(Number(solar.power),'W',0):null],
+          ['Corriente',Number.isFinite(Number(solar.current))?metricValue(Number(solar.current),'A',1):null],
+          ['Voltaje de salida',Number.isFinite(Number(solar.voltage))?metricValue(Number(solar.voltage),'V',2):null],
+          ['Producción de hoy',Number.isFinite(Number(solar.yieldWh))?metricValue(Number(solar.yieldWh)/1000,'kWh',2):null],
+          ['Última lectura',solar.time?new Date(Number(solar.time)).toLocaleString():null]
+        ])
+      }else if(id==='batteryHistory'||id==='seastateHistory'){
+        const history=id==='batteryHistory'?batteryState.history:boat.history;
+        if(Array.isArray(history)&&history.length)addModuleMetrics(content,[['Muestras históricas',String(history.length)],['Última muestra',new Date(Number(history.at(-1)?.time)||0).toLocaleString()]]);
+        else noHistoryNote(content)
+      }else if(id==='socCalculation'){
+        const config=batteryState.bankChargeCalculation||{};
+        addModuleMetrics(content,[
+          ['Método',config.mode||null],
+          ['Celdas',Number.isFinite(Number(config.cells))?String(config.cells):null],
+          ['Factor VE',Number.isFinite(Number(config.veFactor))?metricValue(Number(config.veFactor),'',3):null],
+          ['Baterías con SOC',String(batteries.filter(b=>Number.isFinite(Number(b.soc))).length)],
+          ['Ancla SOC',batteryState.soccAnchor?'Configurada':'Sin configurar']
+        ])
+      }else if(id==='batteryStats'){
+        const stats=batteryState.statsSummary||{};
+        const aggregate=(key,kind='sum')=>{const values=batteries.map(b=>Number(b[key])).filter(Number.isFinite);if(!values.length)return null;return kind==='avg'?values.reduce((a,b)=>a+b,0)/values.length:values.reduce((a,b)=>a+b,0)};
+        addModuleMetrics(content,[
+          ['Voltaje promedio',Number.isFinite(Number(stats.voltage))?metricValue(Number(stats.voltage),'V',2):Number.isFinite(aggregate('voltage','avg'))?metricValue(aggregate('voltage','avg'),'V',2):null],
+          ['Corriente total',Number.isFinite(Number(stats.current))?metricValue(Number(stats.current),'A',1):aggregate('current')!==null?metricValue(aggregate('current'),'A',1):null],
+          ['SOC del banco',Number.isFinite(Number(stats.soc))?metricValue(Number(stats.soc),'%',0):batteries.length&&batteries.every(b=>Number.isFinite(Number(b.soc)))?metricValue(batteries.reduce((sum,b)=>sum+Number(b.soc),0)/batteries.length,'%',0):null],
+          ['Capacidad restante',aggregate('remainingAh')!==null?metricValue(aggregate('remainingAh'),'Ah',1):null],
+          ['Potencia total',aggregate('power')!==null?metricValue(aggregate('power'),'W',0):null],
+          ['Baterías incluidas',String(batteries.length)]
+        ])
+      }else if(id==='phone'){
+        addModuleMetrics(content,[
+          ['Batería',Number.isFinite(Number(phone.battery??phone.level))?metricValue(Number(phone.battery??phone.level),'%',0):null],
+          ['Cargando',typeof phone.charging==='boolean'?metricValue(phone.charging):null],
+          ['Temperatura',Number.isFinite(Number(phone.batteryTemp??phone.temperatureC))?metricValue(Number(phone.batteryTemp??phone.temperatureC),'°C',1):null],
+          ['Red',phone.network||null],
+          ['Voltaje',Number.isFinite(Number(phone.voltageV))?metricValue(Number(phone.voltageV),'V',2):null],
+          ['Dispositivo',[phone.manufacturer,phone.deviceModel||phone.model].filter(Boolean).join(' ')||null],
+          ['Android',phone.android||null]
+        ])
+      }else if(id==='seastate'){
+        const attitude=t.attitude||{};
+        addModuleMetrics(content,[
+          ['Estado',fresh(record)?'En vivo':'Sin muestra reciente'],
+          ['Rumbo',Number.isFinite(Number(t.compass))?metricValue(Number(t.compass),'°',0):Number.isFinite(Number(sensors.heading))?metricValue(Number(sensors.heading),'°',0):null],
+          ['Escora',Number.isFinite(Number(attitude.roll??sensors.roll))?metricValue(Number(attitude.roll??sensors.roll),'°',1):null],
+          ['Cabeceo',Number.isFinite(Number(attitude.pitch??sensors.pitch))?metricValue(Number(attitude.pitch??sensors.pitch),'°',1):null],
+          ['Movimiento',Number.isFinite(Number(t.motion??sensors.motion))?metricValue(Number(t.motion??sensors.motion),'',2):null],
+          ['Promedio móvil',Number.isFinite(Number(sensors.average))?metricValue(Number(sensors.average),'m',2):null],
+          ['Pico',Number.isFinite(Number(sensors.peak))?metricValue(Number(sensors.peak),'m',2):null],
+          ['Altura de ola',Number.isFinite(Number(sensors.wave))?metricValue(Number(sensors.wave),'m',2):null]
+        ])
+      }
+    })
+  }
+}
 function getVesselConfig(id){const row=stations().find(s=>s.stationId===id),telemetry=records.get(id)?.telemetry,remote=telemetry?.gpsState?.vessel,name=telemetry?.stationName||row?.name||'';if(remote&&typeof remote==='object')return{type:remote.type==='cat'?'cat':'mono',length:number(remote.length),beam:number(remote.beam),phoneForward:number(remote.phoneForward)||0,phoneStarboard:number(remote.phoneStarboard)||0,magneticCorrection:number(remote.magneticCorrection)||0};return /\bchez\b/i.test(name)?{type:'mono',length:12.5,beam:4.2,phoneForward:0,phoneStarboard:0,magneticCorrection:0}:{type:'mono'} }
 function hullSvg(config,color){const cat=config.type==='cat',ratio=number(config.length)>0&&number(config.beam)>0?number(config.beam)/number(config.length):.36,beam=Math.max(14,Math.min(30,ratio*52)),left=(52-beam)/2,right=52-left;const shape=cat?'<path d="'+(26-beam*.42)+' 10 L'+(26-beam*.42)+' 44 L'+(26-beam*.42-5)+' 40 Z"/><path d="'+(26+beam*.42)+' 10 L'+(26+beam*.42)+' 44 L'+(26+beam*.42+5)+' 40 Z"/><path d="M'+(26-beam*.42-3)+' 17 H'+(26+beam*.42+3)+' M'+(26-beam*.42-3)+' 30 H'+(26+beam*.42+3)+'" fill="none" stroke="white" stroke-width="2"/>':'<path d="M26 3 Q'+right+' 10 '+right+' 18 L'+right+' 35 Q26 51 '+left+' 35 L'+left+' 18 Q'+left+' 10 26 3 Z"/>';return '<svg viewBox="0 0 52 54" aria-hidden="true"><g fill="'+color+'" stroke="white" stroke-width="1.8" stroke-linejoin="round">'+shape+'</g><path d="M26 9v15m-3-3 3 3 3-3" fill="none" stroke="#052335" stroke-width="1.5"/></svg>'}
 function boatMagneticHeading(telemetry){const raw=number(telemetry?.boatStatus?.sensors?.heading);if(raw===null)return number(telemetry?.compass);const offset=number(telemetry?.boatStatus?.base?.headingOffset)||0,fine=number(telemetry?.boatStatus?.fine?.heading)||0;return ((raw+offset+fine)%360+360)%360}
