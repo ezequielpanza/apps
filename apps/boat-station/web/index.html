@@ -12,18 +12,18 @@
 <link rel="manifest" href="./manifest.webmanifest" id="appManifest">
 <link rel="icon" href="./icon.png">
 <link rel="stylesheet" href="./leaflet.css">
-<link rel="stylesheet" href="./styles.css?v=1.2.229">
+<link rel="stylesheet" href="./styles.css?v=1.2.240">
 <link rel="stylesheet" href="./battery-overview.css?v=1.2.164">
 <link rel="stylesheet" href="./stations.css">
 <link rel="stylesheet" href="./remote-client-ui.css">
 <link rel="stylesheet" href="./page-interactions.css">
-<link rel="stylesheet" href="./adaptive-pages.css?v=1.2.229">
+<link rel="stylesheet" href="./adaptive-pages.css?v=1.2.240">
 <script>
 (function(){if(window.__bsNativeQueue)return;window.__bsNativeQueue=[];const methods=['updateGPS','updatePhone','updateCompass','updateAttitude','updateMotion','onBleScanResult','onBatteryConnection','onBatteryData'];const stub={};methods.forEach(name=>stub[name]=value=>window.__bsNativeQueue.push([name,value]));window.BoatStation=stub})();
 </script>
 </head>
 <body>
-<div class="app"><div class="topbar"><button id="menuBtn" class="iconbtn">☰</button><div class="brand">BOAT <b>STATION</b><small id="brandVersion" class="brand-version" aria-label="Versión"></small></div><button id="addBtn" class="iconbtn">＋</button></div><main id="cards" class="content"></main></div>
+<div class="app"><div class="topbar"><button id="menuBtn" class="iconbtn">☰</button><div class="brand"><span class="brand-heading">BOAT <b>STATION</b><small id="brandVersion" class="brand-version" aria-label="Versión"></small><i id="stationCloudStatus" class="station-cloud-status red" hidden role="img" aria-label="Sin conexión con la nube" title="Sin conexión con la nube"></i></span><small id="stationBoatName" class="station-boat-name" hidden></small></div><button id="addBtn" class="iconbtn">＋</button></div><main id="cards" class="content"></main></div>
 <div id="menuSheet" class="sheet"><div class="sheet-inner"><div class="handle"></div><h3>Boat Station</h3></div></div>
 <div id="addSheet" class="sheet"><div class="sheet-inner"><div class="handle"></div><h3>Agregar módulo</h3></div></div>
 <script src="./leaflet.js"></script>
@@ -31,7 +31,7 @@
 <script src="./native-tools-adapter.js"></script>
 <script>
 (async function(){
-  const params=new URLSearchParams(location.search),isLocal=window.BoatStationRuntime?.isServer()??(params.get('mode')==='station'||!!window.CoreBridge||!!window.BoatStationCore||!!window.NativeBridge);if(isLocal||window.BoatStationRuntime?.isNative())document.title='Boat Station';const menu=document.getElementById('menuSheet');
+  const params=new URLSearchParams(location.search),isLocal=window.BoatStationRuntime?.isServer()??(params.get('mode')==='station'||!!window.CoreBridge||!!window.BoatStationCore||!!window.NativeBridge);if(isLocal||window.BoatStationRuntime?.isNative())document.title='Boat Station';if(isLocal){document.documentElement.classList.add('bs-station-mode');document.getElementById('stationCloudStatus')?.removeAttribute('hidden')}const menu=document.getElementById('menuSheet');
   const brandVersion=document.getElementById('brandVersion');const showBrandVersion=value=>{const version=String(value||'').trim();if(brandVersion&&/^\d+\.\d+\.\d+$/.test(version))brandVersion.textContent=' '+version};showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.());if(brandVersion&&!brandVersion.textContent)fetch('./APK_VERSION?v='+Date.now(),{cache:'no-store'}).then(response=>response.ok?response.text():'').then(showBrandVersion).catch(()=>{});window.addEventListener('boatstation-core-ready',()=>showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.()));
   try{await import('./app.js')}catch(err){console.error('Boat Station UI failed to start',err);return}
   try{await import('./stability-runtime.js')}catch(err){console.warn('Boat Station stability runtime unavailable',err)}
