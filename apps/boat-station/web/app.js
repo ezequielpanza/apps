@@ -18,7 +18,7 @@ const requestedModules=dashboardEmbed?params.get('modules')?.split(',').filter(i
 const readJson=(key,fallback)=>{try{const value=JSON.parse(localStorage.getItem(key)||'null');return value??fallback}catch{return fallback}};
 const savedOrder=dashboardEmbed?requestedModules:readJson('bs.ui.order',readJson('bs.clean.order',null));
 function migratedOrder(value){if(dashboardEmbed)return[...new Set(Array.isArray(value)?value.filter(id=>ALL_MODULE_IDS.includes(id)):ALL_MODULE_IDS)];if(!Array.isArray(value))return[...ALL_MODULE_IDS];const order=value.filter(id=>ALL_MODULE_IDS.includes(id)),migrationKey='bs.ui.independentModules.v2';if(localStorage.getItem(migrationKey)==='1')return order;const insertAfter=(after,ids)=>{let at=order.indexOf(after);if(at<0)return;for(const id of ids)if(!order.includes(id))order.splice(++at,0,id)};insertAfter('batteries',['batteryHistory','batteryStats']);insertAfter('batteryHistory',['socCalculation']);insertAfter('seastate',['seastateHistory']);localStorage.setItem(migrationKey,'1');localStorage.setItem('bs.ui.order',JSON.stringify(order));return order}
-const ui={order:migratedOrder(savedOrder),collapsed:dashboardEmbed?{batteryHistory:true,seastateHistory:true}:{}};
+const ui={order:migratedOrder(savedOrder),collapsed:{}};
 if(!dashboardEmbed&&!localStorage.getItem('bs.ui.solar.v1')){if(!ui.order.includes('solar'))ui.order.splice(Math.max(0,ui.order.indexOf('batteries')+1),0,'solar');localStorage.setItem('bs.ui.order',JSON.stringify(ui.order));localStorage.setItem('bs.ui.solar.v1','1')}
 const modules={};
 let lockedScrollY=0,sheetDrag=null,moduleMenuId=null,reorder=null,tapCandidate=null,refreshGesture=null;
