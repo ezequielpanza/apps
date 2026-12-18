@@ -148,6 +148,8 @@ function remoteDashboardMount(){
   remoteModuleShadow.replaceChildren();
   const styles=document.createElement('link');styles.rel='stylesheet';styles.href=new URL('./styles.css',import.meta.url).href;
   remoteModuleShadow.append(styles);
+  const leafletStyles=document.createElement('link');leafletStyles.rel='stylesheet';leafletStyles.href=new URL('./leaflet.css',import.meta.url).href;
+  remoteModuleShadow.append(leafletStyles);
   const hostStyle=document.createElement('style');hostStyle.textContent=':host{display:block}.shared-dashboard-module-view{min-height:100%;padding:12px}.shared-dashboard-module-view .card{pointer-events:auto}.shared-dashboard-module-view .drag-handle,.shared-dashboard-module-view .resize-handle,.shared-dashboard-module-view .more{display:none}.shared-dashboard-module-view button,.shared-dashboard-module-view input,.shared-dashboard-module-view select{pointer-events:none}.shared-dashboard-module-view .module-history-status button{pointer-events:auto}.shared-dashboard-module-view .module-history-status{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-5px 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--muted)}.shared-dashboard-module-view .module-history-status button{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card2);color:var(--text);cursor:pointer}';
   remoteModuleShadow.append(hostStyle);
   const main=document.createElement('main');main.className='content shared-dashboard-module-view';main.id='cards';
