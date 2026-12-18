@@ -4,8 +4,9 @@ document.querySelectorAll('[data-password-toggle]').forEach(button=>{const input
 const apkDownloads=[$('downloadBoatStation'),$('downloadBoatStationLanding')].filter(Boolean);for(const link of apkDownloads){link.href='https://boat-station.pages.dev/BoatStation.apk';link.removeAttribute('download')}if(apkDownloads.length)fetch('https://boat-station.pages.dev/apk-release.json?dashboard='+Date.now(),{cache:'no-store'}).then(response=>response.ok?response.json():null).then(release=>{const version=String(release?.version||'').trim(),url=String(release?.downloadUrl||'').trim();if(!release?.available||!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(version))return;try{const target=new URL(url,'https://boat-station.pages.dev');if(target.origin!=='https://boat-station.pages.dev'||target.pathname!=='/BoatStation-'+version+'.apk')return;for(const link of apkDownloads){link.href=target.href;link.download='BoatStation-'+version+'.apk'}}catch{}}).catch(()=>{});
 const dashboardVersion=$('dashboardVersion');if(dashboardVersion)fetch('./PWA_VERSION?dashboard='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{if(v.trim())dashboardVersion.textContent='v'+v.trim()}).catch(()=>{});
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}};
-let boatSession=readSession();let boatStations=[];function readSession(){try{const session=JSON.parse(sessionStorage.getItem('bs.boat.session')||'null');return session&&typeof session.boatId==='string'&&typeof session.token==='string'?session:null}catch{return null}}
+let boatSession=readSession();let boatStations=[],stationRosterInitialized=false,stationNoticeTimer=0;function readSession(){try{const session=JSON.parse(sessionStorage.getItem('bs.boat.session')||'null');return session&&typeof session.boatId==='string'&&typeof session.token==='string'?session:null}catch{return null}}
 const stations=()=>boatStations;
+function announceLinkedStation(row){const stationName=String(row?.telemetry?.stationName||row?.name||'Station'),message='Nueva estación vinculada a '+(boatSession?.boatName||'Boat')+': '+stationName+'.',notice=$('stationLinkedNotice');if(notice){clearTimeout(stationNoticeTimer);notice.textContent=message;notice.hidden=false;stationNoticeTimer=setTimeout(()=>{notice.hidden=true},15000)}if(boatInviteDialog?.open){const status=$('boatInviteStatus');if(status)status.textContent=message}}
 const save=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
 const records=new Map();let selected=sessionStorage.getItem('bs.boat.activeStation')||'',timer=0,running=false,pending=false,map=null,layer=null,baseLayer=null,baseMode=localStorage.getItem('bs.dashboard.basemap')||'street',fitPending=true;
 const boatTelemetry=$('boatTelemetry'),selectedStationName=$('selectedStationName');
@@ -100,7 +101,7 @@ async function fetchBoatState(){
     const response=await fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/state',{headers:{Authorization:'Bearer '+boatSession.token},cache:'no-store',signal:controller.signal});
     if(response.status===401){disconnectBoat('La sesión venció. Volvé a conectarte.');return}
     if(!response.ok)throw new Error('Error del servidor ('+response.status+')');
-    const data=await response.json();boatStations=Array.isArray(data.stations)?data.stations.filter(row=>row&&typeof row.stationId==='string'):[];records.clear();
+    const data=await response.json(),nextStations=Array.isArray(data.stations)?data.stations.filter(row=>row&&typeof row.stationId==='string'):[],previousIds=new Set(boatStations.map(row=>row.stationId));if(stationRosterInitialized)for(const row of nextStations)if(!previousIds.has(row.stationId))announceLinkedStation(row);boatStations=nextStations;stationRosterInitialized=true;records.clear();
     for(const row of boatStations)records.set(row.stationId,{updatedAt:row.updatedAt,telemetry:row.telemetry||{},error:null});
   }finally{clearTimeout(timeout)}
 }
@@ -117,7 +118,7 @@ async function submitBoatForm(event,action){
   }catch(error){status.textContent=error.message||'No se pudo conectar.'}
   finally{button.disabled=false}
 }
-function disconnectBoat(message=''){clearTimeout(timer);boatSession=null;boatStations=[];records.clear();sessionStorage.removeItem('bs.boat.session');sessionStorage.removeItem('bs.boat.activeStation');document.body.classList.remove('boat-authenticated');$('boatAuthStatus').textContent=message;render()}
+function disconnectBoat(message=''){clearTimeout(timer);clearTimeout(stationNoticeTimer);const notice=$('stationLinkedNotice');if(notice)notice.hidden=true;stationRosterInitialized=false;boatSession=null;boatStations=[];records.clear();sessionStorage.removeItem('bs.boat.session');sessionStorage.removeItem('bs.boat.activeStation');document.body.classList.remove('boat-authenticated');$('boatAuthStatus').textContent=message;render()}
 $('createBoatForm').addEventListener('submit',event=>submitBoatForm(event,'create'));
 $('connectBoatForm').addEventListener('submit',event=>submitBoatForm(event,'connect'));
 $('boatLogout').addEventListener('click',async()=>{const session=boatSession;if(session){try{await fetch(backend+'/api/boat/'+encodeURIComponent(session.boatId)+'/logout',{method:'POST',headers:{Authorization:'Bearer '+session.token},cache:'no-store'})}catch{}}disconnectBoat()});
