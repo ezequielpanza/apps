@@ -483,6 +483,40 @@ export class BoatSnapshots {
       }
       return this.writeRows(batch, {completeness: 'partial'});
     }
+    if (request.method === 'GET' && url.pathname === '/client-module-history') {
+      const session = await this.sessionFor(request);
+      if (!session || !['dashboard', 'client'].includes(session.role)) return json({error: 'unauthorized'}, 401);
+      const module = url.searchParams.get('module') || '';
+      const stationId = url.searchParams.get('stationId') || '';
+      if (!['batteryHistory', 'seastateHistory'].includes(module)) return json({error: 'unsupported module'}, 400);
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(stationId)) return json({error: 'invalid stationId'}, 400);
+      const now = Date.now();
+      const since = Number(url.searchParams.get('since') || now - 24 * 60 * 60 * 1000);
+      const until = Number(url.searchParams.get('until') || now);
+      const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit')) || 500));
+      if (!Number.isSafeInteger(since) || !Number.isSafeInteger(until) || since <= 0 || until < since || until - since > 24 * 60 * 60 * 1000) return json({error: 'invalid module history range (maximum 24 hours)'}, 400);
+      const recordTypes = module === 'batteryHistory' ? "record_type IN ('full','battery_history')" : "record_type = 'full'";
+      const rows = this.state.storage.sql.exec("SELECT time_ms, record_type, source_key, payload FROM snapshots WHERE time_ms >= ? AND time_ms <= ? AND station_id = ? AND " + recordTypes + " ORDER BY time_ms DESC LIMIT ?", since, until, stationId, limit).toArray();
+      const points = [];
+      for (const row of rows) {
+        const payload = JSON.parse(row.payload || '{}');
+        if (row.record_type === 'battery_history') {
+          points.push({time: Number(payload.time) || row.time_ms, sourceKey: row.source_key || '', fields: payload.fields && typeof payload.fields === 'object' ? payload.fields : {}});
+          continue;
+        }
+        const telemetry = payload.telemetry || payload.snapshot?.telemetry || payload.snapshot || payload;
+        const history = module === 'batteryHistory' ? telemetry.batteryState?.history : telemetry.boatStatus?.history;
+        if (!Array.isArray(history)) continue;
+        for (const sample of history) {
+          const time = Number(sample?.time);
+          if (!Number.isFinite(time) || time < since || time > until) continue;
+          if (module === 'batteryHistory') points.push({time, fields: sample});
+          else points.push({time, intensity: Number(sample?.intensity)});
+        }
+      }
+      points.sort((a, b) => b.time - a.time);
+      return json({module, stationId, since, until, limit, points: points.slice(0, limit), count: Math.min(points.length, limit)});
+    }
     if (request.method === 'GET' && url.pathname === '/snapshots') {
       this.ensureSchema();
       const now = Date.now();
@@ -800,6 +834,15 @@ export default {
       }
       delete data.clientPresence;
       return json(data);
+    }
+    const boatModuleHistoryMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/module-history$/);
+    if (boatModuleHistoryMatch) {
+      if (request.method !== 'GET') return json({error: 'method not allowed'}, 405);
+      let boatId = '';
+      try { boatId = decodeURIComponent(boatModuleHistoryMatch[1]); } catch { return json({error: 'invalid boatId'}, 400); }
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(boatId) || !env.BOATS) return json({error: 'invalid boatId'}, 400);
+      const id = env.BOATS.idFromName(boatId);
+      return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/client-module-history' + url.search, {method: 'GET', headers: {Authorization: request.headers.get('authorization') || ''}}));
     }
     const boatReadMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/snapshots$/);
     if (boatReadMatch) {
