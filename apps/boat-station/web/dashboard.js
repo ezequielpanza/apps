@@ -1,4 +1,4 @@
-import {number,position,fresh,vesselPosition,boatFootprint} from './dashboard-model.mjs';
+import {fresh} from './dashboard-model.mjs';
 import {STATION_MODULE_IDS,createStationModuleCatalog,renderModuleCard,modulesForLayout} from './shared-module-renderer.mjs';
 const $=id=>document.getElementById(id),backend='https://boat-station-backend.ezequielpanza.workers.dev';
 const pwaInstallButtons=[...document.querySelectorAll('.pwa-install')];
@@ -28,9 +28,8 @@ let boatSession=readSession();let boatStations=[],stationRosterInitialized=false
 const stations=()=>boatStations;
 function announceLinkedStation(row){const stationName=String(row?.telemetry?.stationName||row?.name||'Station'),message='Nueva estación vinculada a '+(boatSession?.boatName||'Boat')+': '+stationName+'.',notice=$('stationLinkedNotice');if(notice){clearTimeout(stationNoticeTimer);notice.textContent=message;notice.hidden=false;stationNoticeTimer=setTimeout(()=>{notice.hidden=true},15000)}if(boatInviteDialog?.open){const status=$('boatInviteStatus');if(status)status.textContent=message}}
 const save=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
-const records=new Map();let selected=sessionStorage.getItem('bs.boat.activeStation')||'',timer=0,running=false,pending=false,map=null,layer=null,baseLayer=null,baseMode=localStorage.getItem('bs.dashboard.basemap')||'street',fitPending=true;
+const records=new Map();let selected=sessionStorage.getItem('bs.boat.activeStation')||'',timer=0,running=false,pending=false;
 const boatTelemetry=$('boatTelemetry'),selectedStationName=$('selectedStationName');
-const sensorResize=$('sensorResize');
 const wakeButton=$('keepScreenOn'),wakeStatus=$('screenWakeStatus'),wakeKey='bs.dashboard.keepScreenOn';
 let wakeEnabled=localStorage.getItem(wakeKey)==='true',wakeLock=null,wakeRequest=null,wakeGeneration=0;
 function renderWakeStatus(message){wakeButton.setAttribute('aria-pressed',String(wakeEnabled));wakeStatus.textContent=message;wakeStatus.classList.toggle('connected',!!wakeLock)}
@@ -55,21 +54,11 @@ wakeButton.addEventListener('click',()=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&wakeEnabled){wakeGeneration++;const lock=wakeLock;wakeLock=null;if(lock)lock.release().catch(()=>{});renderWakeStatus('En pausa hasta volver al Dashboard.')}else if(wakeEnabled)acquireWakeLock()});
 renderWakeStatus(wakeEnabled?'Activando…':'Desactivado.');if(wakeEnabled)acquireWakeLock();
-const maximizeSensorsOne=$('maximizeSensorsOne'),maximizeSensors=$('maximizeSensors'),maximizeSensorsThree=$('maximizeSensorsThree'),showMap=$('showMap'),sensorStatus=$('sensorStatus'),dashboardMain=document.querySelector('main');let sensorColumns=2,statusObserver=null,bootstrapObserver=null;
-const toggleFleet=$('toggleFleet');let sidebarClosed=localStorage.getItem('bs.dashboard.sidebarClosed')==='true';function setSidebarClosed(value){sidebarClosed=!!value;dashboardMain.classList.toggle('sidebar-closed',sidebarClosed);toggleFleet.setAttribute('aria-expanded',String(!sidebarClosed));toggleFleet.setAttribute('aria-label',sidebarClosed?'Abrir barra de Mi flota':'Cerrar barra de Mi flota');localStorage.setItem('bs.dashboard.sidebarClosed',String(sidebarClosed));requestAnimationFrame(()=>map?.invalidateSize({pan:false}))}toggleFleet.addEventListener('click',()=>setSidebarClosed(!sidebarClosed));setSidebarClosed(sidebarClosed);
+const maximizeSensorsOne=$('maximizeSensorsOne'),maximizeSensors=$('maximizeSensors'),maximizeSensorsThree=$('maximizeSensorsThree'),sensorStatus=$('sensorStatus'),dashboardMain=document.querySelector('main');let sensorColumns=2,statusObserver=null,bootstrapObserver=null;
+const toggleFleet=$('toggleFleet');let sidebarClosed=localStorage.getItem('bs.dashboard.sidebarClosed')==='true';function setSidebarClosed(value){sidebarClosed=!!value;dashboardMain.classList.toggle('sidebar-closed',sidebarClosed);toggleFleet.setAttribute('aria-expanded',String(!sidebarClosed));toggleFleet.setAttribute('aria-label',sidebarClosed?'Abrir barra de Mi flota':'Cerrar barra de Mi flota');localStorage.setItem('bs.dashboard.sidebarClosed',String(sidebarClosed))}toggleFleet.addEventListener('click',()=>setSidebarClosed(!sidebarClosed));setSidebarClosed(sidebarClosed);
 function applySensorLayout(){boatTelemetry.classList.toggle('boat-telemetry-maximized',sensorColumns>0);boatTelemetry.classList.toggle('boat-telemetry-one',sensorColumns===1);boatTelemetry.classList.toggle('boat-telemetry-three',sensorColumns===3)}
-function setSensorColumns(columns){sensorColumns=columns;dashboardMain.classList.toggle('sensors-maximized',columns>0);maximizeSensorsOne.setAttribute('aria-pressed',String(columns===1));maximizeSensors.setAttribute('aria-pressed',String(columns===2));maximizeSensorsThree.setAttribute('aria-pressed',String(columns===3));showMap.hidden=columns===0;applySensorLayout();requestAnimationFrame(()=>map?.invalidateSize({pan:false}))}
-maximizeSensorsOne.addEventListener('click',()=>setSensorColumns(1));maximizeSensors.addEventListener('click',()=>setSensorColumns(2));maximizeSensorsThree.addEventListener('click',()=>setSensorColumns(3));setSensorColumns(2);showMap.addEventListener('click',()=>setSensorColumns(0));
-function applySensorWidth(value){const tabletLandscape=window.matchMedia('(min-width: 768px) and (max-width: 1100px) and (orientation: landscape)').matches,available=Math.max(220,window.innerWidth-(tabletLandscape?190:250)-(tabletLandscape?220:260)-8),width=Math.max(220,Math.min(560,available,Number(value)||300));document.documentElement.style.setProperty('--sensor-width',width+'px');localStorage.setItem('bs.dashboard.sensorWidth',String(width));sensorResize.setAttribute('aria-valuenow',String(width));requestAnimationFrame(()=>map?.invalidateSize({pan:false}))}
-applySensorWidth(localStorage.getItem('bs.dashboard.sensorWidth')||300);
-let resizePointer=null;
-sensorResize.addEventListener('pointerdown',event=>{if(getComputedStyle(sensorResize).display==='none')return;resizePointer=event.pointerId;sensorResize.setPointerCapture(event.pointerId);sensorResize.classList.add('dragging');event.preventDefault()});
-sensorResize.addEventListener('pointermove',event=>{if(resizePointer===event.pointerId)applySensorWidth(window.innerWidth-event.clientX)});
-function stopResize(event){if(resizePointer===event.pointerId){resizePointer=null;sensorResize.classList.remove('dragging')}}
-sensorResize.addEventListener('pointerup',stopResize);sensorResize.addEventListener('pointercancel',stopResize);
-sensorResize.addEventListener('keydown',event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();const current=Number(localStorage.getItem('bs.dashboard.sensorWidth'))||300;applySensorWidth(current+(event.key==='ArrowLeft'?20:-20))}});
-window.addEventListener('resize',()=>{if(getComputedStyle(sensorResize).display!=='none')applySensorWidth(localStorage.getItem('bs.dashboard.sensorWidth')||300)});
-if(window.L){map=L.map('map').setView([20,-69],5);const baseLayers={street:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}),satellite:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'})};function setBasemap(mode){baseMode=mode==='satellite'?'satellite':'street';if(baseLayer)map.removeLayer(baseLayer);baseLayer=baseLayers[baseMode].addTo(map);$('basemapStreet').setAttribute('aria-pressed',String(baseMode==='street'));$('basemapSatellite').setAttribute('aria-pressed',String(baseMode==='satellite'));localStorage.setItem('bs.dashboard.basemap',baseMode)}setBasemap(baseMode);$('basemapStreet').onclick=()=>setBasemap('street');$('basemapSatellite').onclick=()=>setBasemap('satellite');layer=L.layerGroup().addTo(map);const resizeMap=()=>requestAnimationFrame(()=>map?.invalidateSize({pan:false}));if(window.ResizeObserver){const mapResizeObserver=new ResizeObserver(resizeMap);mapResizeObserver.observe(document.querySelector('.map-panel'))}window.addEventListener('resize',resizeMap);window.addEventListener('orientationchange',resizeMap);resizeMap()}else{$('map').textContent='No se pudo cargar el mapa. Los sensores siguen disponibles.'}
+function setSensorColumns(columns){sensorColumns=columns;dashboardMain.classList.toggle('sensors-maximized',columns>0);maximizeSensorsOne.setAttribute('aria-pressed',String(columns===1));maximizeSensors.setAttribute('aria-pressed',String(columns===2));maximizeSensorsThree.setAttribute('aria-pressed',String(columns===3));applySensorLayout()}
+maximizeSensorsOne.addEventListener('click',()=>setSensorColumns(1));maximizeSensors.addEventListener('click',()=>setSensorColumns(2));maximizeSensorsThree.addEventListener('click',()=>setSensorColumns(3));setSensorColumns(2);
 function choose(id){selected=id;sessionStorage.setItem('bs.boat.activeStation',id);render()}
 function render(){
   const previous=selected,rows=stations();
@@ -81,7 +70,6 @@ function render(){
   if(!rows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='Esperando datos actuales de las estaciones asociadas a este Boat.';$('boatList').append(empty)}
   $('connection').textContent=live+' / '+rows.length+' con datos recientes';
   sensorStatus.textContent=live?'Datos actuales recibidos':'Esperando datos actuales…';sensorStatus.classList.toggle('connected',live>0);renderTelemetry(rows.find(row=>row.stationId===selected));
-  renderMap(rows);
 }
 const hasNumber=value=>(typeof value==='number'&&Number.isFinite(value))||(typeof value==='string'&&value.trim()!==''&&Number.isFinite(Number(value)));
 const sharedModuleNames={
@@ -220,36 +208,6 @@ function renderTelemetry(row){
   remoteModuleCatalog.applySnapshot(t);
   renderSharedStationModules()
 }
-function getVesselConfig(id){const row=stations().find(s=>s.stationId===id),telemetry=records.get(id)?.telemetry,remote=telemetry?.gpsState?.vessel,name=telemetry?.stationName||row?.name||'';if(remote&&typeof remote==='object')return{type:remote.type==='cat'?'cat':'mono',length:number(remote.length),beam:number(remote.beam),phoneForward:number(remote.phoneForward)||0,phoneStarboard:number(remote.phoneStarboard)||0,magneticCorrection:number(remote.magneticCorrection)||0};return /\bchez\b/i.test(name)?{type:'mono',length:12.5,beam:4.2,phoneForward:0,phoneStarboard:0,magneticCorrection:0}:{type:'mono'} }
-function hullSvg(config,color){const cat=config.type==='cat',ratio=number(config.length)>0&&number(config.beam)>0?number(config.beam)/number(config.length):.36,beam=Math.max(14,Math.min(30,ratio*52)),left=(52-beam)/2,right=52-left;const shape=cat?'<path d="'+(26-beam*.42)+' 10 L'+(26-beam*.42)+' 44 L'+(26-beam*.42-5)+' 40 Z"/><path d="'+(26+beam*.42)+' 10 L'+(26+beam*.42)+' 44 L'+(26+beam*.42+5)+' 40 Z"/><path d="M'+(26-beam*.42-3)+' 17 H'+(26+beam*.42+3)+' M'+(26-beam*.42-3)+' 30 H'+(26+beam*.42+3)+'" fill="none" stroke="white" stroke-width="2"/>':'<path d="M26 3 Q'+right+' 10 '+right+' 18 L'+right+' 35 Q26 51 '+left+' 35 L'+left+' 18 Q'+left+' 10 26 3 Z"/>';return '<svg viewBox="0 0 52 54" aria-hidden="true"><g fill="'+color+'" stroke="white" stroke-width="1.8" stroke-linejoin="round">'+shape+'</g><path d="M26 9v15m-3-3 3 3 3-3" fill="none" stroke="#052335" stroke-width="1.5"/></svg>'}
-function boatMagneticHeading(telemetry){const raw=number(telemetry?.boatStatus?.sensors?.heading);if(raw===null)return number(telemetry?.compass);const offset=number(telemetry?.boatStatus?.base?.headingOffset)||0,fine=number(telemetry?.boatStatus?.fine?.heading)||0;return ((raw+offset+fine)%360+360)%360}
-function renderMap(rows){
-  if(!map)return;
-  layer.clearLayers();
-  const points=[];
-  let boatCount=0;
-  for(const row of rows){
-    const record=records.get(row.stationId),t=record?.telemetry,config=getVesselConfig(row.stationId),gpsPosition=position(t?.gps),online=fresh(record);
-    if(gpsPosition){
-      boatCount++;
-      const vessel=vesselPosition(t.gps,boatMagneticHeading(t),config),center=vessel||gpsPosition,color=row.stationId===selected?'#35d6ba':'#62a4c5',outline=boatFootprint(center,vessel?.heading,config);
-      for(const hull of outline){
-        const shape=L.polygon(hull,{color,weight:1.5,opacity:online?.95:.55,fillColor:color,fillOpacity:online?.26:.12,lineJoin:'round'});
-        shape.on('click',()=>choose(row.stationId)).addTo(layer)
-      }
-      if(!outline.length)L.circleMarker([center.lat,center.lon],{radius:4,color,fillOpacity:.8}).on('click',()=>choose(row.stationId)).addTo(layer);
-      else L.circleMarker([center.lat,center.lon],{radius:3,color:'#f2fffc',weight:1,fillColor:color,fillOpacity:1}).on('click',()=>choose(row.stationId)).addTo(layer);
-      points.push([center.lat,center.lon]);
-      if($('routes').checked){
-        const route=Array.isArray(t?.gpsState?.route)?t.gpsState.route.map(position).filter(Boolean).map(p=>[p.lat,p.lon]):[];
-        if(route.length>1)L.polyline(route,{color:row.stationId===selected?'#339f9c':'#657e99',weight:3,opacity:.8}).addTo(layer)
-      }
-    }
-  }
-  $('mapNotice').hidden=points.length>0;
-  $('mapNotice').textContent=rows.length?'Sin posiciones GPS recibidas.':'Todavía no hay Stations asociadas a este Boat.';
-  if(fitPending&&points.length){map.fitBounds(L.latLngBounds(points),{padding:[70,80],maxZoom:boatCount===1&&points.length===1?19:16});fitPending=false}
-}
 async function fetchBoatState(){
   if(!boatSession)return;
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
@@ -261,8 +219,7 @@ async function fetchBoatState(){
     for(const row of boatStations)records.set(row.stationId,{updatedAt:row.updatedAt,telemetry:row.telemetry||{},error:null});
   }finally{clearTimeout(timeout)}
 }
-async function cycle(){if(document.hidden||!boatSession)return;if(running){pending=true;return}clearTimeout(timer);running=true;$('refresh').disabled=true;try{await fetchBoatState();render();if(map)requestAnimationFrame(()=>map.invalidateSize({pan:false}))}catch(error){sensorStatus.textContent=error.name==='AbortError'?'Sin respuesta':'No se pudo actualizar el Boat: '+error.message;sensorStatus.classList.remove('connected')}finally{running=false;$('refresh').disabled=false;if(!document.hidden&&boatSession)timer=setTimeout(cycle,pending?0:5000);pending=false}}
-$('fit').onclick=()=>{fitPending=true;render()};$('routes').onchange=render;
+async function cycle(){if(document.hidden||!boatSession)return;if(running){pending=true;return}clearTimeout(timer);running=true;$('refresh').disabled=true;try{await fetchBoatState();render()}catch(error){sensorStatus.textContent=error.name==='AbortError'?'Sin respuesta':'No se pudo actualizar el Boat: '+error.message;sensorStatus.classList.remove('connected')}finally{running=false;$('refresh').disabled=false;if(!document.hidden&&boatSession)timer=setTimeout(cycle,pending?0:5000);pending=false}}
 async function submitBoatForm(event,action){
   event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type=submit]'),status=$('boatAuthStatus'),name=String(form.elements.name.value||'').trim(),password=String(form.elements.password.value||'');
   button.disabled=true;status.textContent=action==='create'?'Creando el Boat…':'Conectando…';
@@ -283,7 +240,7 @@ const boatInviteTitle=$('boatInviteTitle');$('boatInviteOpen').addEventListener(
 $('boatInviteClose').addEventListener('click',()=>boatInviteDialog.close());
 $('boatInviteForm').addEventListener('submit',async event=>{event.preventDefault();if(!boatSession)return;const button=$('boatInviteCreate'),status=$('boatInviteStatus'),role=$('boatInviteRole').value,qrHost=$('boatInviteQr');button.disabled=true;status.textContent='Generando invitación…';boatInviteCode.value='';qrHost.replaceChildren();qrHost.hidden=true;try{const response=await fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/invites',{method:'POST',headers:{Authorization:'Bearer '+boatSession.token,'content-type':'application/json'},body:JSON.stringify({role}),cache:'no-store'}),data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'No se pudo generar el código.');boatInviteCode.value=data.code;if(typeof qrcode!=='function')throw new Error('No está disponible el generador QR local. El código se puede copiar.');const qr=qrcode(0,'M');qr.addData(JSON.stringify({type:'boat-invite',code:data.code,role}),'Byte');qr.make();const image=document.createElement('img');image.alt='QR de invitación para '+(role==='station'?'Station':'Client');image.src=qr.createDataURL(6,8);qrHost.append(image);qrHost.hidden=false;status.textContent='Código de '+(role==='station'?'Station':'Client')+' válido hasta '+new Date(data.expiresAt).toLocaleTimeString()+'. Se usa una sola vez.'}catch(error){status.textContent=(error.message||'No se pudo generar el código.')+(boatInviteCode.value?' El código manual sigue disponible.':'')}finally{button.disabled=false}});
 $('boatInviteCopy').addEventListener('click',async()=>{if(!boatInviteCode.value)return;try{await navigator.clipboard.writeText(boatInviteCode.value);$('boatInviteStatus').textContent='Código copiado. Compartilo solo con el dispositivo correcto.'}catch{$('boatInviteStatus').textContent='No se pudo copiar; seleccioná y copiá el código.';boatInviteCode.select()}});
-document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden)cycle()});window.addEventListener('online',cycle);render();if(boatSession){document.body.classList.add('boat-authenticated');requestAnimationFrame(()=>map?.invalidateSize({pan:false}));cycle()}else{document.body.classList.remove('boat-authenticated')}
+document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden)cycle()});window.addEventListener('online',cycle);render();if(boatSession){document.body.classList.add('boat-authenticated');cycle()}else{document.body.classList.remove('boat-authenticated')}
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 
 
