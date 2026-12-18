@@ -279,7 +279,7 @@ document.addEventListener('pointercancel',()=>{if(!sheetDrag)return;const drag=s
 function finishReorder(){if(!reorder)return;reorder.card.classList.remove('reordering');ui.order=[...cards.querySelectorAll('.card')].map(card=>card.dataset.id);saveOrder();reorder=null}
 cards.addEventListener('pointerdown',e=>{if(document.body.classList.contains('menu-open')||e.target.closest('.resize-handle,.gps-map-shell,.gps-map'))return;const card=e.target.closest('.card');if(!card)return;const drag=e.target.closest('.drag-handle');if(drag){e.preventDefault();reorder={card,pointerId:e.pointerId};card.classList.add('reordering');try{drag.setPointerCapture(e.pointerId)}catch{};return}if(e.target.closest('button,input'))return;if(!e.target.closest('.card-head'))return;tapCandidate={id:card.dataset.id,card,x:e.clientX,y:e.clientY,t:Date.now()}},false);
 cards.addEventListener('pointermove',e=>{if(reorder){e.preventDefault();const moving=reorder.card,others=[...cards.querySelectorAll('.card')].filter(card=>card!==moving);let before=null;const expanded=document.documentElement.classList.contains('bs-dashboard-expanded'),count=document.documentElement.classList.contains('bs-dashboard-three')?3:2,bounds=cards.getBoundingClientRect(),columnOf=x=>Math.max(0,Math.min(count-1,Math.floor((x-bounds.left)/Math.max(1,bounds.width)*count))),targetColumn=columnOf(e.clientX);for(const card of others){const r=card.getBoundingClientRect(),column=columnOf(r.left+r.width/2);if(expanded?(column>targetColumn||(column===targetColumn&&e.clientY<r.top+r.height/2)):e.clientY<r.top+r.height/2){before=card;break}}if(before)cards.insertBefore(moving,before);else cards.appendChild(moving);return}if(tapCandidate&&(Math.abs(e.clientX-tapCandidate.x)>10||Math.abs(e.clientY-tapCandidate.y)>10))tapCandidate=null});
-cards.addEventListener('pointerup',e=>{if(reorder){finishReorder();return}if(!tapCandidate)return;const candidate=tapCandidate;tapCandidate=null;if(Math.abs(e.clientX-candidate.x)<8&&Math.abs(e.clientY-candidate.y)<8&&Date.now()-candidate.t<350){ui.collapsed[candidate.id]=!ui.collapsed[candidate.id];candidate.card.classList.toggle('collapsed',ui.collapsed[candidate.id]);if(!ui.collapsed[candidate.id])layout.mountCard(candidate.card);if(dashboardEmbed&&!ui.collapsed[candidate.id]&&['batteryHistory','seastateHistory'].includes(candidate.id))window.parent.postMessage({type:'boatstation-module-history-request',stationId:dashboardStationId,moduleId:candidate.id},location.origin)}});
+cards.addEventListener('pointerup',e=>{if(reorder){finishReorder();return}if(!tapCandidate)return;const candidate=tapCandidate;tapCandidate=null;if(Math.abs(e.clientX-candidate.x)<8&&Math.abs(e.clientY-candidate.y)<8&&Date.now()-candidate.t<350){ui.collapsed[candidate.id]=!ui.collapsed[candidate.id];candidate.card.classList.toggle('collapsed',ui.collapsed[candidate.id]);if(!ui.collapsed[candidate.id])layout.mountCard(candidate.card);if(dashboardEmbed&&!ui.collapsed[candidate.id])requestDashboardHistory(candidate.id)}});
 cards.addEventListener('pointercancel',()=>{tapCandidate=null;finishReorder()});
 cards.addEventListener('click',e=>{const more=e.target.closest('.more');if(more){e.stopPropagation();openModuleMenu(more.closest('.card').dataset.id)}});
 
@@ -304,6 +304,7 @@ registerPullRefreshListeners(nativeApp,document,{
 }
 
 if(dashboardEmbed){
+  const requestDashboardHistory=id=>{if(dashboardStationId&&['batteryHistory','seastateHistory'].includes(id))window.parent.postMessage({type:'boatstation-module-history-request',stationId:dashboardStationId,moduleId:id},location.origin)};
   const applyDashboardSnapshot=message=>{
     const snapshot=createDashboardModuleState(message.telemetry,message.histories||{}),nextOrder=snapshot.moduleIds;
     if(JSON.stringify(ui.order)!==JSON.stringify(nextOrder)){ui.order=nextOrder;renderAll()}
@@ -314,6 +315,7 @@ if(dashboardEmbed){
     if(message.telemetry?.boatStatus)modules.seastate.applyRemoteState(snapshot.boatStatus);else modules.seastate.clearRemoteState?.();
     requestRender('gps');requestRender('solar');requestRender('phone');requestRender('seastate');
     for(const id of ['batteries','batteryHistory','socCalculation','batteryStats','seastateHistory'])if(ui.order.includes(id))requestRender(id);
+    for(const id of ['batteryHistory','seastateHistory'])if(ui.order.includes(id)&&!ui.collapsed[id])requestDashboardHistory(id);
   };
   window.addEventListener('message',event=>{
     if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='boatstation-dashboard-snapshot')return;
