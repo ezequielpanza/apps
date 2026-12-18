@@ -43,13 +43,12 @@ html.bs-dashboard-module-embed .page-content button:disabled,html.bs-dashboard-m
 <div id="menuSheet" class="sheet"><div class="sheet-inner"><div class="handle"></div><h3>Boat Station</h3></div></div>
 <div id="addSheet" class="sheet"><div class="sheet-inner"><div class="handle"></div><h3>Agregar módulo</h3></div></div>
 <script src="./leaflet.js"></script>
-<script src="./remote_landing.js"></script>
-<script src="./native-tools-adapter.js"></script>
 <script>
 (async function(){
   const params=new URLSearchParams(location.search),isLocal=window.BoatStationRuntime?.isServer()??(params.get('mode')==='station'||!!window.CoreBridge||!!window.BoatStationCore||!!window.NativeBridge);if(isLocal||window.BoatStationRuntime?.isNative())document.title='Boat Station';if(isLocal){document.documentElement.classList.add('bs-station-mode');document.getElementById('stationCloudStatus')?.removeAttribute('hidden')}const menu=document.getElementById('menuSheet');
   const brandVersion=document.getElementById('brandVersion');const showBrandVersion=value=>{const version=String(value||'').trim();if(brandVersion&&/^\d+\.\d+\.\d+$/.test(version))brandVersion.textContent=' '+version};showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.());if(brandVersion&&!brandVersion.textContent)fetch('./APK_VERSION?v='+Date.now(),{cache:'no-store'}).then(response=>response.ok?response.text():'').then(showBrandVersion).catch(()=>{});window.addEventListener('boatstation-core-ready',()=>showBrandVersion(window.BoatStationTools?.appVersion?.()||window.CoreBridge?.getApkVersion?.()));
   const dashboardEmbed=params.get('dashboardEmbed')==='1';
+  if(!dashboardEmbed){try{await import('./remote_landing.js')}catch(err){console.warn('Boat Station remote landing unavailable',err)}try{await import('./native-tools-adapter.js')}catch(err){console.warn('Boat Station native tools adapter unavailable',err)}}
   if(dashboardEmbed){if(!window.__bsDashboardStorageReady){console.error('Dashboard module embed could not isolate local storage');return}document.documentElement.classList.add('bs-dashboard-module-embed')}
   try{await import('./app.js')}catch(err){console.error('Boat Station UI failed to start',err);return}
   if(dashboardEmbed){
