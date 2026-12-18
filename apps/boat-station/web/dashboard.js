@@ -130,7 +130,7 @@ function loadModuleHistory(stationId,id){
     .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'No se pudo cargar el historial.');return data})
     .then(data=>{const entry={points:Array.isArray(data.points)?data.points:[],count:Number(data.count)||0,since,until};moduleHistoryCache.set(key,entry);if(remoteModuleStationId===stationId){remoteAppliedHistory.add(key);remoteModuleCatalog?.applyHistory(id,entry.points)}})
     .catch(error=>moduleHistoryCache.set(key,{error:error.message||'No se pudo cargar el historial.',points:[]}))
-    .finally(()=>{moduleHistoryLoading.delete(key);render()})
+    .finally(()=>{moduleHistoryLoading.delete(key);render();if(remoteModuleStationId===stationId)renderSharedStationModules()})
 }
 function renderModuleHistory(content,stationId,id){
   const key=moduleHistoryKey(stationId,id),cached=moduleHistoryCache.get(key);
@@ -169,6 +169,15 @@ function queueSharedModuleRender(id){
   if(remoteRenderQueued)return;remoteRenderQueued=true;
   requestAnimationFrame(()=>{remoteRenderQueued=false;renderSharedStationModules()})
 }
+function renderSharedHistoryStatus(card,id,key,cached){
+  const prior=card.nextElementSibling?.classList.contains('module-history-status')?card.nextElementSibling:null;
+  if(!moduleHistoryLoading.has(key)&&!cached?.error){prior?.remove();return}
+  const status=document.createElement('div');status.className='module-history-status';status.setAttribute('role','status');
+  const message=document.createElement('span');message.textContent=moduleHistoryLoading.has(key)?'Cargando histórico…':'No se pudo cargar el histórico: '+cached.error;
+  status.append(message);
+  if(cached?.error){const retry=document.createElement('button');retry.type='button';retry.textContent='Reintentar';retry.addEventListener('click',()=>{moduleHistoryCache.delete(key);loadModuleHistory(remoteModuleStationId,id);renderSharedStationModules()});status.append(retry)}
+  if(prior)prior.replaceWith(status);else card.after(status)
+}
 function renderSharedStationModules(){
   if(!remoteModuleCatalog||!remoteModuleCards)return;
   const t=records.get(remoteModuleStationId)?.telemetry||{},ids=Array.isArray(t.layout?.order)?t.layout.order:[];
@@ -191,7 +200,8 @@ function renderSharedStationModules(){
       const key=moduleHistoryKey(remoteModuleStationId,id),cached=moduleHistoryCache.get(key);
       if(cached&&!cached.error&&!remoteAppliedHistory.has(key)){remoteAppliedHistory.add(key);remoteModuleCatalog.applyHistory(id,cached.points)}
       else if(!cached&&sharedHistoryObserver)sharedHistoryObserver.observe(card);
-      else if(!cached)loadModuleHistory(remoteModuleStationId,id)
+      else if(!cached)loadModuleHistory(remoteModuleStationId,id);
+      renderSharedHistoryStatus(card,id,key,cached)
     }
   }
 }
