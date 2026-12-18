@@ -19,8 +19,8 @@ export function sharedModuleIds(telemetry){
 export function mapBatteryHistory(points){
   if(!Array.isArray(points))return [];
   return points.flatMap(point=>{
-    const time=Number(point?.time),fields=historyFields(point);
-    if(!Number.isFinite(time))return [];
+    if(!finite(point?.time))return [];
+    const time=Number(point.time),fields=historyFields(point);
     const out={time,sourceKey:String(point.sourceKey||point.source||'Cloud')};
     for(const key of ['soc','current','currentLast','voltage','chargeAh','dischargeAh','storedAh']){
       const value=fields[key];if(finite(value))out[key]=Number(value)
@@ -32,8 +32,9 @@ export function mapBatteryHistory(points){
 export function mapSeaStateHistory(points){
   if(!Array.isArray(points))return [];
   return points.flatMap(point=>{
-    const time=Number(point?.time),fields=historyFields(point),intensity=Number(point?.intensity??fields.intensity);
-    return Number.isFinite(time)&&Number.isFinite(intensity)?[{time,intensity}]:[]
+    const fields=historyFields(point),rawIntensity=point?.intensity??fields.intensity;
+    if(!finite(point?.time)||!finite(rawIntensity))return [];
+    return [{time:Number(point.time),intensity:Number(rawIntensity)}]
   }).sort((a,b)=>a.time-b.time)
 }
 export function createDashboardModuleState(telemetry={},histories={}){
