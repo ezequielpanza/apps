@@ -1,5 +1,5 @@
 import {number,position,fresh,vesselPosition,boatFootprint} from './dashboard-model.mjs';
-import {STATION_MODULE_IDS,createStationModuleCatalog,renderModuleCard} from './shared-module-renderer.mjs';
+import {STATION_MODULE_IDS,createStationModuleCatalog,renderModuleCard,modulesForLayout} from './shared-module-renderer.mjs';
 const $=id=>document.getElementById(id),backend='https://boat-station-backend.ezequielpanza.workers.dev';
 const pwaInstallButtons=[...document.querySelectorAll('.pwa-install')];
 const pwaInstallNotice=$('pwaInstallNotice');
@@ -172,10 +172,10 @@ function queueSharedModuleRender(id){
 function renderSharedStationModules(){
   if(!remoteModuleCatalog||!remoteModuleCards)return;
   const t=records.get(remoteModuleStationId)?.telemetry||{},ids=Array.isArray(t.layout?.order)?t.layout.order:[];
-  const allowed=ids.filter(id=>remoteModuleCatalog.modules[id]),signature=JSON.stringify([remoteModuleStationId,allowed]);
+  const allowed=modulesForLayout(ids,remoteModuleCatalog.modules),visibleIds=allowed.map(module=>module.id),signature=JSON.stringify([remoteModuleStationId,visibleIds]);
   if(remoteModuleRenderSignature!==signature){
     remoteModuleRenderSignature=signature;
-    remoteModuleCards.innerHTML=allowed.map(id=>renderModuleCard(remoteModuleCatalog.modules[id],{controls:false})).join('');
+    remoteModuleCards.innerHTML=allowed.map(module=>renderModuleCard(module,{controls:false})).join('');
     sharedHistoryObserver?.disconnect();
     sharedHistoryObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
       for(const entry of entries){if(!entry.isIntersecting)continue;const card=entry.target,id=card.dataset.id;sharedHistoryObserver.unobserve(card);if(id==='batteryHistory'||id==='seastateHistory')loadModuleHistory(remoteModuleStationId,id)}
