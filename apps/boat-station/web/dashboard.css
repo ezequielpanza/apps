@@ -64,3 +64,7 @@ body.boat-authenticated>#boatAuth{display:none}
 .boat-battery-panel h3{margin:0 0 10px;font-size:14px}
 .boat-module-empty{margin:0;padding:10px 12px;border-radius:8px;background:#0b2532;color:#b7cbd3;font-size:12px;line-height:1.5}
 @media(max-width:650px){.boat-module{margin:8px}.boat-module-grid{grid-template-columns:1fr}.boat-module>summary{padding:13px}}
+
+#boatAuth .boat-auth-download-actions{display:flex;align-items:stretch;justify-content:center;gap:14px;width:min(100%,560px);margin:24px auto 0}
+#boatAuth .boat-auth-download-actions #downloadBoatStationLanding,#boatAuth .boat-auth-download-actions .pwa-install{display:flex;flex:1 1 0;align-items:center;justify-content:center;width:auto;min-width:0;min-height:58px;margin:0;padding:12px 18px;text-align:center;font-weight:700}
+@media(max-width:650px){#boatAuth .boat-auth-download-actions{display:grid;grid-template-columns:1fr;gap:10px;width:100%;margin-top:18px}}

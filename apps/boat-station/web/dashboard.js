@@ -2,23 +2,23 @@ import {number,position,fresh,vesselPosition,boatFootprint} from './dashboard-mo
 const $=id=>document.getElementById(id),backend='https://boat-station-backend.ezequielpanza.workers.dev';
 const pwaInstallButtons=[...document.querySelectorAll('.pwa-install')];
 const pwaInstallNotice=$('pwaInstallNotice');
-let pendingInstallPrompt=null,pwaNoticeTimer=0;
-const isStandalone=()=>window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
-function showPwaInstallNotice(message){if(!pwaInstallNotice)return;pwaInstallNotice.textContent=message;pwaInstallNotice.hidden=false;clearTimeout(pwaNoticeTimer);pwaNoticeTimer=setTimeout(()=>{pwaInstallNotice.hidden=true},9000)}
-window.addEventListener('beforeinstallprompt',event=>{if(isStandalone())return;event.preventDefault();pendingInstallPrompt=event});
-window.addEventListener('appinstalled',()=>{pendingInstallPrompt=null;showPwaInstallNotice('BoatStation Dashboard quedó instalada.')});
+let pendingInstallPrompt=null,pwaNoticeTimer=0,appInstalled=false;
+const standaloneQuery=window.matchMedia('(display-mode: standalone)');
+const isStandalone=()=>standaloneQuery.matches||window.navigator.standalone===true;
+const isInstalled=()=>appInstalled||isStandalone();
+function setPwaInstallVisibility(visible){const show=!!visible&&!isInstalled();for(const button of pwaInstallButtons)button.hidden=!show}
+function showPwaInstallInstructions(){if(!pwaInstallNotice)return;const isApple=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);pwaInstallNotice.textContent=isApple?'Para instalar, abrí Compartir en Safari y elegí “Añadir a pantalla de inicio”.':'Abrí el menú ⋮ del navegador y elegí “Instalar aplicación” o “Agregar a pantalla de inicio”.';pwaInstallNotice.hidden=false;clearTimeout(pwaNoticeTimer);pwaNoticeTimer=setTimeout(()=>{pwaInstallNotice.hidden=true},9000)}
+setPwaInstallVisibility(!isInstalled());
+window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();if(isInstalled())return;pendingInstallPrompt=event;setPwaInstallVisibility(true)});
+window.addEventListener('appinstalled',()=>{appInstalled=true;pendingInstallPrompt=null;setPwaInstallVisibility(false);if(pwaInstallNotice)pwaInstallNotice.hidden=true});
+standaloneQuery.addEventListener?.('change',()=>{if(isInstalled()){pendingInstallPrompt=null;setPwaInstallVisibility(false)}else setPwaInstallVisibility(true)});
 pwaInstallButtons.forEach(button=>button.addEventListener('click',async()=>{
-  if(isStandalone()){showPwaInstallNotice('BoatStation Dashboard ya está instalada.');return}
-  if(!pendingInstallPrompt){
-    const isApple=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-    showPwaInstallNotice(isApple?'En Safari, tocá Compartir y elegí “Añadir a pantalla de inicio”.':'Abrí el menú del navegador ⋮ y elegí “Instalar aplicación” o “Agregar a pantalla principal”.');
-    return
-  }
+  if(isInstalled()){setPwaInstallVisibility(false);return}
+  if(!pendingInstallPrompt){showPwaInstallInstructions();return}
   const prompt=pendingInstallPrompt;pendingInstallPrompt=null;
-  try{await prompt.prompt();const choice=await prompt.userChoice;if(choice?.outcome==='accepted')showPwaInstallNotice('BoatStation Dashboard quedó instalada.')}
-  catch(error){showPwaInstallNotice('No se pudo abrir la instalación. Usá el menú del navegador.');console.warn('No se pudo abrir la instalación PWA',error)}
+  try{await prompt.prompt();const choice=await prompt.userChoice;if(choice?.outcome==='dismissed')setPwaInstallVisibility(true)}
+  catch(error){setPwaInstallVisibility(true);console.warn('No se pudo abrir el prompt de instalación PWA',error)}
 }));
-
 document.querySelectorAll('[data-password-toggle]').forEach(button=>{const input=$(button.dataset.passwordToggle);if(!input)return;button.addEventListener('click',()=>{const visible=input.type==='password';input.type=visible?'text':'password';button.setAttribute('aria-pressed',String(visible));const label=visible?'Ocultar contraseña':'Mostrar contraseña';button.setAttribute('aria-label',label);button.title=label})});
 const apkDownloads=[$('downloadBoatStation'),$('downloadBoatStationLanding')].filter(Boolean);for(const link of apkDownloads){link.href='https://boat-station.pages.dev/BoatStation.apk';link.removeAttribute('download')}if(apkDownloads.length)fetch('https://boat-station.pages.dev/apk-release.json?dashboard='+Date.now(),{cache:'no-store'}).then(response=>response.ok?response.json():null).then(release=>{const version=String(release?.version||'').trim(),url=String(release?.downloadUrl||'').trim();if(!release?.available||!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(version))return;try{const target=new URL(url,'https://boat-station.pages.dev');if(target.origin!=='https://boat-station.pages.dev'||target.pathname!=='/BoatStation-'+version+'.apk')return;for(const link of apkDownloads){link.href=target.href;link.download='BoatStation-'+version+'.apk'}}catch{}}).catch(()=>{});
 const dashboardVersion=$('dashboardVersion');if(dashboardVersion)fetch('./PWA_VERSION?dashboard='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{if(v.trim())dashboardVersion.textContent='v'+v.trim()}).catch(()=>{});
