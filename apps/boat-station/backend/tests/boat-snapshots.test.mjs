@@ -67,10 +67,10 @@ test('Boat invites bind one existing station or issue a read-only client session
   await stationStorage.put('token','pc-ABCDEFGHIJKLMNOP');
   const snapshots=new BoatSnapshots({storage:new SqlStorage()},env);
   const request=(path,body,authorization='')=>snapshots.fetch(new Request('https://boat-snapshots.internal'+path,{method:'POST',headers:{'content-type':'application/json',...(authorization?{authorization}:{})},body:JSON.stringify(body)}));
-  assert.equal((await request('/sessions/create',{token:dashboardToken,expiresAt:Date.now()+60000,role:'dashboard'})).status,200);
+  assert.equal((await request('/sessions/create',{token:dashboardToken,expiresAt:Date.now()+60000,role:'dashboard',boatName:'Chez'})).status,200);
   const stationInvite=await (await request('/invites/create',{boatId:'chez-boat',role:'station'},'Bearer '+dashboardToken)).json();
   const stationResult=await (await request('/invites/redeem',{code:stationInvite.code,role:'station',stationId:'bs-ABCDEFGHIJKLMNOP',stationToken:'pc-ABCDEFGHIJKLMNOP',stationName:'S24'})).json();
-  assert.equal(stationResult.boatId,'chez-boat');assert.equal(await stationStorage.get('boatId'),'chez-boat');
+  assert.equal(stationResult.boatId,'chez-boat');assert.equal(stationResult.boatName,'Chez');assert.equal(await stationStorage.get('boatId'),'chez-boat');assert.equal(await stationStorage.get('associatedBoatName'),'Chez');
   const clientInvite=await (await request('/invites/create',{boatId:'chez-boat',role:'client'},'Bearer '+dashboardToken)).json();
   const clientResult=await (await request('/invites/redeem',{code:clientInvite.code,role:'client',clientId:'web-client-12345678',clientName:'Dashboard'})).json();
   assert.equal(clientResult.role,'client');assert.ok(clientResult.clientToken);
@@ -79,4 +79,39 @@ test('Boat invites bind one existing station or issue a read-only client session
   const wrongRoleInvite=await (await request('/invites/create',{boatId:'chez-boat',role:'station'},'Bearer '+dashboardToken)).json();
   const wrongRole=await request('/invites/redeem',{code:wrongRoleInvite.code,role:'client',clientId:'web-client-00000000'});
   assert.equal(wrongRole.status,410,'role-scoped station invitations cannot be redeemed as clients');
+});
+
+test('station Boat association and name survive restart and publish its existing state immediately',async()=>{
+  const stationStorage=new SqlStorage(),boatStorage=new SqlStorage(),boat=new BoatSnapshots({storage:boatStorage},{}),stationId='bs-ABCDEFGHIJKLMNOP',stationToken='pc-ABCDEFGHIJKLMNOP';
+  const env={BOATS:{idFromName:id=>id,get:()=>({fetch:req=>boat.fetch(req)})}},station=new StationState({storage:stationStorage},env);
+  await stationStorage.put('token',stationToken);
+  await stationStorage.put('state',{updatedAt:Date.now(),boatName:'SM-S928U',snapshot:{telemetry:{time:123,batteryState:{soc:77}}}});
+  const linked=await station.fetch(new Request('https://station.internal/api/station/'+stationId+'/boat-association/invite',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({boatId:'chez-boat',boatName:'Chez',stationToken})}));
+  assert.equal(linked.status,200);
+  const response=await station.fetch(new Request('https://station.internal/api/station/'+stationId+'/boat-association',{headers:{authorization:'Bearer '+stationToken}}));
+  assert.deepEqual(await response.json(),{ok:true,stationId,linked:true,boatId:'chez-boat',boatName:'Chez'});
+  const mirrored=await boatStorage.get('live:'+stationId);
+  assert.equal(mirrored.snapshot.telemetry.batteryState.soc,77,'the last state is visible in the target Boat immediately');
+  const restarted=new StationState({storage:stationStorage},env);
+  const afterRestart=await restarted.fetch(new Request('https://station.internal/api/station/'+stationId+'/boat-association',{headers:{authorization:'Bearer '+stationToken}}));
+  assert.equal((await afterRestart.json()).boatName,'Chez');
+});
+
+test('a newly paired Station appears in its Boat before the first telemetry sample',async()=>{
+  const stationStorage=new SqlStorage(),boatStorage=new SqlStorage(),boat=new BoatSnapshots({storage:boatStorage},{}),stationId='bs-QRSTUVWXYZ234567',stationToken='pc-QRSTUVWXYZ234567',boatId='chez-boat';
+  const env={BOATS:{idFromName:id=>id,get:()=>({fetch:req=>boat.fetch(req)})}},station=new StationState({storage:stationStorage},env);
+  await stationStorage.put('token',stationToken);
+  const linked=await station.fetch(new Request('https://station.internal/api/station/'+stationId+'/boat-association/invite',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({boatId,boatName:'Chez',stationName:'A50',stationToken})}));
+  assert.equal(linked.status,200);
+  const live=await boatStorage.get('live:'+stationId);
+  assert.equal(live.boatName,'A50');
+  assert.equal(live.snapshot.telemetry.stationName,'A50');
+  assert.equal(live.snapshot.telemetry.time,undefined,'a link placeholder is not represented as a fresh reading');
+  const dashboardToken='d'.repeat(64);
+  await boat.fetch(new Request('https://boat-snapshots.internal/sessions/create',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:dashboardToken,expiresAt:Date.now()+60000,role:'dashboard',boatName:'Chez'})}));
+  const state=await boat.fetch(new Request('https://boat-snapshots.internal/state',{headers:{authorization:'Bearer '+dashboardToken}}));
+  const rows=(await state.json()).stations;
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].stationId,stationId);
+  assert.equal(rows[0].name,'A50');
 });

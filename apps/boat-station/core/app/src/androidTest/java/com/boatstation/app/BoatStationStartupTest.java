@@ -3,6 +3,7 @@ package com.boatstation.app;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -141,29 +142,32 @@ public final class BoatStationStartupTest {
                 }
             }));
 
-            long deadline=System.currentTimeMillis()+60_000;
-            String observed="no JavaScript callback";
+            long deadline=SystemClock.elapsedRealtime()+60_000;
+            String observed="page scripts are still initializing";
             JSONObject state=null;
-            while(System.currentTimeMillis()<deadline){
+            while(SystemClock.elapsedRealtime()<deadline){
+                String raw=null;
                 try {
-                    String raw=evaluate(instrumentation,webView,
-                            "JSON.stringify({url:location.href,title:document.title,readyState:document.readyState,menuButton:!!document.querySelector('#menuBtn'),menuSheet:!!document.querySelector('#menuSheet'),status:document.getElementById('startupStatus')?.textContent||'',modules:typeof window.BoatStation})",
+                    raw=evaluate(instrumentation,webView,
+                            "(function(){var cards=Array.from(document.querySelectorAll('#cards > .card')).map(card=>card.dataset.id);var button=document.querySelector('#menuBtn');return JSON.stringify({url:location.href,title:document.title,readyState:document.readyState,menuButton:!!button,menuSheet:!!document.querySelector('#menuSheet'),menuHandler:typeof button?.onclick==='function',boatStation:typeof window.BoatStation==='object',cards:cards,ready:typeof window.BoatStation==='object'&&typeof button?.onclick==='function'&&cards.includes('gps')&&cards.includes('batteries')})})()",
                             1_000);
+                } catch(AssertionError timeout) {
+                    observed="JavaScript readiness callback timeout: "+timeout.getMessage();
+                } catch(Exception error) {
+                    observed="JavaScript readiness inspection error: "+error;
+                }
+                if(raw!=null){
                     state=new JSONObject(String.valueOf(new JSONTokener(raw).nextValue()));
                     observed=state.toString();
-                    if(state.optBoolean("menuButton")&&state.optBoolean("menuSheet")){
+                    if(state.optBoolean("menuButton")&&state.optBoolean("menuSheet")&&state.optBoolean("ready")){
                         String clicked=evaluate(instrumentation,webView,
-                                "(function(){var b=document.querySelector('#menuBtn'),s=document.querySelector('#menuSheet');b.click();return JSON.stringify({opened:s.classList.contains('open'),ready:(document.getElementById('startupStatus')?.textContent||'').includes('lista')})})()",
+                                "(function(){var b=document.querySelector('#menuBtn'),s=document.querySelector('#menuSheet');b.click();return JSON.stringify({opened:s.classList.contains('open'),cards:document.querySelectorAll('#cards > .card').length})})()",
                                 5_000);
                         state=new JSONObject(String.valueOf(new JSONTokener(clicked).nextValue()));
-                        assertTrue("Updated menu did not open: "+state,state.optBoolean("opened"));
-                        assertTrue("Updated modules did not reach ready state: "+state,state.optBoolean("ready"));
+                        assertTrue("Updated menu did not open after handler was ready: "+state,state.optBoolean("opened"));
+                        assertTrue("Updated modules did not remain rendered: "+state,state.optInt("cards",0)>=2);
                         return;
                     }
-                } catch(AssertionError timeout) {
-                    observed="JavaScript callback timeout: "+timeout.getMessage();
-                } catch(Exception error) {
-                    observed="JavaScript inspection error: "+error;
                 }
                 Thread.sleep(500);
             }

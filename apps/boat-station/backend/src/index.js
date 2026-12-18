@@ -21,6 +21,14 @@ export class StationState {
       await this.state.storage.put('clients', clients);
       return json({ok: true});
     }
+    if (request.method === 'GET' && url.pathname.endsWith('/boat-association')) {
+      const stationId = routeStationId(url.pathname), token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || url.searchParams.get('token') || '';
+      const storedToken = await this.state.storage.get('token');
+      if (!stationId || !storedToken || token !== storedToken) return json({error: 'unauthorized'}, 401);
+      const storedBoatId = await this.state.storage.get('boatId'), explicit = await this.state.storage.get('boatAssociationExplicit') === true;
+      const linked = explicit || !!storedBoatId && storedBoatId !== stationId;
+      return json({ok: true, stationId, linked, boatId: linked ? storedBoatId : null, boatName: linked ? String(await this.state.storage.get('associatedBoatName') || '') : ''});
+    }
     if (request.method === 'POST' && url.pathname.endsWith('/boat-association/invite')) {
       const body = await request.json().catch(() => null);
       const stationId = routeStationId(url.pathname), boatId = String(body?.boatId || '').trim(), token = String(body?.stationToken || '').trim();
@@ -31,7 +39,24 @@ export class StationState {
       // An explicitly redeemed, one-time Boat invitation may move this station
       // to another Boat; existing rows in its previous Boat remain untouched.
       await this.state.storage.put('boatId', boatId);
-      return json({ok: true, boatId, stationId});
+      const boatName = String(body?.boatName || '').trim().slice(0, 80);
+      await this.state.storage.put('associatedBoatName', boatName);
+      await this.state.storage.put('boatAssociationExplicit', true);
+      const current = await this.state.storage.get('state');
+      if (this.env.BOATS) {
+        const currentSnapshot = current?.snapshot && typeof current.snapshot === 'object' ? current.snapshot : {};
+        const currentTelemetry = currentSnapshot.telemetry && typeof currentSnapshot.telemetry === 'object' ? currentSnapshot.telemetry : currentSnapshot;
+        const stationName = String(currentTelemetry.stationName || current?.boatName || body?.stationName || 'Station').trim().slice(0, 80);
+        const snapshot = {...currentSnapshot, telemetry: {...currentTelemetry, stationName}};
+        try {
+          const id = this.env.BOATS.idFromName(boatId);
+          await this.env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/live', {
+            method: 'POST', headers: {'content-type': 'application/json'},
+            body: JSON.stringify({boatId, stationId, updatedAt: current?.updatedAt || Date.now(), boatName: current?.boatName || stationName, version: current?.version || null, snapshot})
+          }));
+        } catch { /* The next station snapshot will retry the additive live mirror. */ }
+      }
+      return json({ok: true, boatId, boatName, stationId});
     }
     if (request.method === 'POST' && url.pathname.endsWith('/boat-association')) {
       const associationToken = this.env.BOAT_ASSOCIATION_TOKEN;
@@ -43,7 +68,10 @@ export class StationState {
       const boatId = String(body?.boatId || '').trim();
       if (!stationId || !/^[A-Za-z0-9_-]{1,120}$/.test(boatId)) return json({error: 'invalid boatId'}, 400);
       await this.state.storage.put('boatId', boatId);
-      return json({ok: true, stationId, boatId});
+      await this.state.storage.put('boatAssociationExplicit', true);
+      const boatName = String(body?.boatName || '').trim().slice(0, 80);
+      if (boatName) await this.state.storage.put('associatedBoatName', boatName);
+      return json({ok: true, stationId, boatId, boatName: String(await this.state.storage.get('associatedBoatName') || '')});
     }
     const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || url.searchParams.get('token') || '';
     let storedToken = await this.state.storage.get('token');
@@ -339,7 +367,7 @@ export class BoatSnapshots {
       const role = String(body?.role || '');
       if (!/^[a-f0-9]{64}$/.test(token) || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now() || !['dashboard', 'client'].includes(role)) return json({error: 'invalid session'}, 400);
       const tokenHash = await sha256Hex(token);
-      await this.state.storage.put('session:' + tokenHash, {role, clientId: String(body?.clientId || ''), expiresAt});
+      await this.state.storage.put('session:' + tokenHash, {role, clientId: String(body?.clientId || ''), clientName: String(body?.clientName || ''), boatName: String(body?.boatName || ''), expiresAt});
       return json({ok: true});
     }
     if (request.method === 'POST' && url.pathname === '/sessions/revoke') {
@@ -357,8 +385,9 @@ export class BoatSnapshots {
       const body = await request.json().catch(() => null), role = String(body?.role || ''), boatId = String(body?.boatId || '');
       if (!['station', 'client'].includes(role) || !/^[A-Za-z0-9_-]{1,120}$/.test(boatId)) return json({error: 'role or boatId is invalid'}, 400);
       const secret = randomHex(24), inviteHash = await sha256Hex(secret), expiresAt = Date.now() + 10 * 60 * 1000;
-      await this.state.storage.put('invite:' + inviteHash, {role, expiresAt, createdAt: Date.now(), usedAt: 0, redeeming: false});
-      return json({ok: true, code: 'BSI1.' + boatId + '.' + secret, role, expiresAt});
+      const boatName = String(session.boatName || '').trim().slice(0, 80);
+      await this.state.storage.put('invite:' + inviteHash, {role, boatName, expiresAt, createdAt: Date.now(), usedAt: 0, redeeming: false});
+      return json({ok: true, code: 'BSI1.' + boatId + '.' + secret, role, boatName, expiresAt});
     }
     if (request.method === 'POST' && url.pathname === '/invites/redeem') {
       const body = await request.json().catch(() => null);
@@ -379,14 +408,14 @@ export class BoatSnapshots {
         }
         const stationObjectId = this.env.STATIONS.idFromName(stationId);
         const response = await this.env.STATIONS.get(stationObjectId).fetch(new Request('https://station.internal/api/station/' + encodeURIComponent(stationId) + '/boat-association/invite', {
-          method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({boatId, stationToken})
+          method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({boatId, boatName: String(invite.boatName || ''), stationName: String(body?.stationName || 'Station'), stationToken})
         }));
         if (!response.ok) {
           invite.redeeming = false; await this.state.storage.put(key, invite);
           return json({error: 'No se pudo asociar la estación existente. La invitación sigue disponible.'}, response.status);
         }
         invite.usedAt = Date.now(); invite.stationId = stationId; invite.redeeming = false; await this.state.storage.put(key, invite);
-        return json({ok: true, role, boatId, stationId});
+        return json({ok: true, role, boatId, boatName: String(invite.boatName || ''), stationId});
       }
       const clientId = String(body?.clientId || ''), clientName = String(body?.clientName || 'Boat Station Client').slice(0, 80);
       if (!/^[A-Za-z0-9_.:-]{8,120}$/.test(clientId)) {
@@ -396,7 +425,7 @@ export class BoatSnapshots {
       const clientToken = randomHex(32), expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000, tokenHash = await sha256Hex(clientToken);
       await this.state.storage.put('session:' + tokenHash, {role: 'client', clientId, clientName, expiresAt});
       invite.usedAt = Date.now(); invite.clientId = clientId; invite.redeeming = false; await this.state.storage.put(key, invite);
-      return json({ok: true, role, boatId, clientId, clientToken, expiresAt});
+      return json({ok: true, role, boatId, boatName: String(invite.boatName || ''), clientId, clientToken, expiresAt});
     }
     if (request.method === 'POST' && url.pathname === '/live') {
       const body = await request.json().catch(() => null);
@@ -712,7 +741,7 @@ export default {
       const clientId = 'dashboard-' + randomHex(8);
       const boatObjectId = env.BOATS.idFromName(account.boatId);
       const sessionResponse = await env.BOATS.get(boatObjectId).fetch(new Request('https://boat-snapshots.internal/sessions/create', {
-        method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({token: sessionToken, expiresAt, role: 'dashboard', clientId, clientName: account.boatName + ' Dashboard'})
+        method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({token: sessionToken, expiresAt, role: 'dashboard', clientId, clientName: account.boatName + ' Dashboard', boatName: account.boatName})
       }));
       if (!sessionResponse.ok) return json({error: 'No se pudo iniciar la sesión del Boat.'}, 503);
       return json({ok: true, boatId: account.boatId, boatName: account.boatName, sessionToken, expiresAt});
