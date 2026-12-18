@@ -7,6 +7,7 @@ import {createPhoneModule} from './modules/phone.js';
 import {createSeaStateModule} from './modules/seastate.js';
 import {createPageLayoutEngine} from './page-layout.js';
 import {createNotificationsMenu} from './notifications.js';
+import {renderModuleCard} from './shared-module-renderer.mjs';
 
 const cards=document.getElementById('cards');
 const menu=document.getElementById('menuSheet');
@@ -55,11 +56,7 @@ modules.seastateHistory={id:'seastateHistory',name:'Histórico de Boat Status',p
 
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pendingRenders.size){if(renderTimer){clearTimeout(renderTimer);renderTimer=0}flushRenders()}});
 
-function pager(count,current){return `<div class="pager">${Array.from({length:count},(_,i)=>`<span class="${i===current?'on':''}">●</span>`).join('')}</div>`}
-function dragHandle(){return '<button class="drag-handle" type="button" aria-label="Mover módulo"><i></i><i></i><i></i><i></i><i></i><i></i></button>'}
-function resizeHandle(){return '<button class="resize-handle" type="button" aria-label="Cambiar tamaño del contenido"><i></i><i></i><i></i></button>'}
-function pageHtml(module,index,current){return `<div class="page" data-page="${index}"><div class="page-content">${module.page(index)}</div>${module.pages>1?pager(module.pages,current):""}</div>`}
-function moduleHtml(id){const module=modules[id],current=layout.getPage(id,module.pages);const pages=Array.from({length:module.pages},(_,i)=>pageHtml(module,i,current)).join('');return `<section class="card${ui.collapsed[id]?' collapsed':''}" data-id="${id}"><header class="card-head">${dragHandle()}<span class="dot"></span><span class="title">${module.name}</span><span class="summary">${module.summary()}</span><button class="more" type="button">⋮</button></header><div class="card-body"><div class="viewport"><div class="track">${pages}</div></div></div>${resizeHandle()}</section>`}
+function moduleHtml(id){const module=modules[id];return renderModuleCard(module,{collapsed:!!ui.collapsed[id],currentPage:layout.getPage(id,module.pages)})}
 function saveOrder(){localStorage.setItem('bs.ui.order',JSON.stringify(ui.order))}
 
 const layout=createPageLayoutEngine(cards);
