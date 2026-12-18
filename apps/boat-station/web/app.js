@@ -13,7 +13,7 @@ const cards=document.getElementById('cards');
 const menu=document.getElementById('menuSheet');
 const add=document.getElementById('addSheet');
 const ALL_MODULE_IDS=SHARED_MODULE_IDS;
-const params=new URLSearchParams(location.search),dashboardEmbed=params.get('dashboardEmbed')==='1',dashboardStationId=params.get('stationId')||'';
+const params=new URLSearchParams(location.search),dashboardEmbed=params.get('dashboardEmbed')==='1';let dashboardStationId='';
 const requestedModules=dashboardEmbed?params.get('modules')?.split(',').filter(id=>ALL_MODULE_IDS.includes(id)):null;
 const readJson=(key,fallback)=>{try{const value=JSON.parse(localStorage.getItem(key)||'null');return value??fallback}catch{return fallback}};
 const savedOrder=dashboardEmbed?requestedModules:readJson('bs.ui.order',readJson('bs.clean.order',null));
@@ -317,8 +317,8 @@ if(dashboardEmbed){
   };
   window.addEventListener('message',event=>{
     if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='boatstation-dashboard-snapshot')return;
-    if(event.data.stationId!==dashboardStationId)return;
-    applyDashboardSnapshot(event.data);
+    if(dashboardStationId&&event.data.stationId!==dashboardStationId)return;
+    dashboardStationId=String(event.data.stationId||'');applyDashboardSnapshot(event.data);
   });
   window.parent.postMessage({type:'boatstation-module-frame-ready',stationId:dashboardStationId},location.origin);
 }
