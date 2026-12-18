@@ -171,11 +171,11 @@ function queueSharedModuleRender(id){
 }
 function renderSharedStationModules(){
   if(!remoteModuleCatalog||!remoteModuleCards)return;
-  const t=records.get(remoteModuleStationId)?.telemetry||{},ids=Array.isArray(t.layout?.order)?t.layout.order:STATION_MODULE_IDS;
+  const t=records.get(remoteModuleStationId)?.telemetry||{},ids=Array.isArray(t.layout?.order)?t.layout.order:[];
   const allowed=ids.filter(id=>remoteModuleCatalog.modules[id]);
   remoteModuleCards.innerHTML=allowed.map(id=>renderModuleCard(remoteModuleCatalog.modules[id],{controls:false})).join('');
   for(const card of remoteModuleCards.querySelectorAll('.card')){
-    const module=remoteModuleCatalog.modules[card.dataset.id];module?.afterRender?.(card)
+    const module=remoteModuleCatalog.modules[card.dataset.id];card.setAttribute('inert','');module?.afterRender?.(card)
   }
 }
 function renderTelemetry(row){
