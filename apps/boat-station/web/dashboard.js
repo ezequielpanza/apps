@@ -127,13 +127,13 @@ function renderModuleHistory(content,stationId,id){
 
 let remoteModuleShadow=null,remoteModuleCards=null,remoteRenderQueued=false,sharedHistoryObserver=null,remoteModuleCatalogs=new Map(),remoteStationGroups=new Map(),remoteModuleItems=new Map(),remoteAppliedHistory=new Set(),dashboardPointerAction=null;
 function dashboardLayoutKey(){return'bs.dashboard.moduleLayout.'+(boatSession?.boatId||'default')}
-function readDashboardLayout(){try{const value=JSON.parse(localStorage.getItem(dashboardLayoutKey())||'{}');return{order:Array.isArray(value.order)?value.order:[],sizes:value.sizes&&typeof value.sizes==='object'?value.sizes:{}}}catch{return{order:[],sizes:{}}}}
+function readDashboardLayout(){try{const value=JSON.parse(localStorage.getItem(dashboardLayoutKey())||'{}');return{order:Array.isArray(value.order)?value.order:[],sizes:value.sizes&&typeof value.sizes==='object'?value.sizes:{},collapsed:value.collapsed&&typeof value.collapsed==='object'?value.collapsed:{}}}catch{return{order:[],sizes:{}}}}
 function saveDashboardLayout(){const layout=readDashboardLayout();layout.order=[...remoteModuleCards.querySelectorAll(':scope > .dashboard-module-item')].map(item=>item.dataset.moduleKey);try{localStorage.setItem(dashboardLayoutKey(),JSON.stringify(layout))}catch{}}
 function dashboardModuleKey(stationId,moduleId){return stationId+'::'+moduleId}
 function applyDashboardModuleSize(item){
   const layout=readDashboardLayout(),size=layout.sizes[item.dataset.moduleKey]||{},span=Number(size.span)||item.dataset.defaultSpan||12;
   item.style.setProperty('--dashboard-card-span',String(span));
-  const height=Number(size.height);if(height>0)for(const page of item.querySelectorAll('.page'))page.style.setProperty('--page-content-height',height+'px')
+  const height=Number(size.height);if(height>0)for(const page of item.querySelectorAll('.page'))page.style.setProperty('--page-content-height',height+'px');const page=item.querySelector('.page'),viewport=item.querySelector('.viewport');if(page&&viewport)requestAnimationFrame(()=>{if(page.isConnected)viewport.style.height=Math.ceil(page.getBoundingClientRect().height)+'px'})
 }
 function dashboardDefaultSpan(){const width=remoteModuleCards?.clientWidth||window.innerWidth;return width<720?12:width<1080?6:4}
 function applyDashboardModuleOrder(){
@@ -155,9 +155,8 @@ function remoteDashboardMount(){
   if(remoteModuleShadow)return remoteModuleShadow;
   remoteModuleShadow=boatTelemetry.shadowRoot||boatTelemetry.attachShadow({mode:'open'});
   remoteModuleShadow.replaceChildren();
-  const styles=document.createElement('link');styles.rel='stylesheet';styles.href=new URL('./styles.css',import.meta.url).href;remoteModuleShadow.append(styles);
-  const leafletStyles=document.createElement('link');leafletStyles.rel='stylesheet';leafletStyles.href=new URL('./leaflet.css',import.meta.url).href;remoteModuleShadow.append(leafletStyles);
-  const hostStyle=document.createElement('style');hostStyle.textContent=':host{display:block;--bg:#061522;--card:#0b2335;--card2:#0e2b40;--text:#f4f8fb;--muted:#94a7b6;--line:#17394f;--accent:#1ed7e5;--ok:#8bd332;--bad:#ff6e6e;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}.shared-dashboard-module-view{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:start;gap:12px;min-height:100%;padding:12px}.dashboard-module-item{grid-column:span var(--dashboard-card-span,12);min-width:0}.dashboard-module-item .page{height:var(--page-content-height,auto)}.shared-dashboard-module-view .card.dashboard-dragging{opacity:.72;outline:2px dashed var(--accent);z-index:6}.shared-dashboard-module-view .card.resizing{outline:1px solid var(--accent)}.shared-dashboard-module-view>.muted{grid-column:1/-1}.shared-dashboard-module-view .card{pointer-events:auto;min-width:0;margin:0}.shared-dashboard-module-view .drag-handle,.shared-dashboard-module-view .resize-handle{display:grid!important;pointer-events:auto;touch-action:none;cursor:grab}.shared-dashboard-module-view .resize-handle{cursor:nwse-resize}.shared-dashboard-module-view .more{display:none!important}.shared-dashboard-module-view button,.shared-dashboard-module-view input,.shared-dashboard-module-view select{pointer-events:none}.shared-dashboard-module-view .drag-handle,.shared-dashboard-module-view .resize-handle,.shared-dashboard-module-view .module-history-status button{pointer-events:auto}.shared-dashboard-module-view .module-history-status{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--muted)}.shared-dashboard-module-view .module-history-status button{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card2);color:var(--text);cursor:pointer}@media(max-width:650px){.dashboard-module-item{grid-column:span 12!important}}@media(min-width:651px) and (max-width:1000px){.dashboard-module-item{grid-column:span max(6,var(--dashboard-card-span,12))}}';
+  for(const href of ['./leaflet.css','./styles.css','./battery-overview.css','./stations.css','./remote-client-ui.css','./page-interactions.css','./adaptive-pages.css']){const link=document.createElement('link');link.rel='stylesheet';link.href=new URL(href,import.meta.url).href;remoteModuleShadow.append(link)}
+  const hostStyle=document.createElement('style');hostStyle.textContent=':host{display:block;--bg:#061522;--card:#0b2335;--card2:#0e2b40;--text:#f4f8fb;--muted:#94a7b6;--line:#17394f;--accent:#1ed7e5;--ok:#8bd332;--bad:#ff6e6e;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}.shared-dashboard-module-view{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:start;gap:12px;min-height:100%;padding:12px}.dashboard-module-item{grid-column:span var(--dashboard-card-span,12);min-width:0}.dashboard-module-item .page{height:var(--page-content-height,auto);box-sizing:border-box;overflow:hidden}.dashboard-module-item .viewport{transition:height .12s ease}.dashboard-module-item .card.resizing .viewport{transition:height .06s linear}.dashboard-module-item .title{cursor:pointer}.dashboard-module-item .title:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}.shared-dashboard-module-view .card.dashboard-dragging{opacity:.72;outline:2px dashed var(--accent);z-index:6}.shared-dashboard-module-view .card.resizing{outline:1px solid var(--accent)}.shared-dashboard-module-view>.muted{grid-column:1/-1}.shared-dashboard-module-view .card{pointer-events:auto;min-width:0;margin:0}.shared-dashboard-module-view .drag-handle,.shared-dashboard-module-view .resize-handle{display:grid!important;pointer-events:auto;touch-action:none;cursor:grab}.shared-dashboard-module-view .resize-handle{cursor:nwse-resize}.shared-dashboard-module-view .more{display:none!important}.shared-dashboard-module-view .drag-handle,.shared-dashboard-module-view .resize-handle{pointer-events:auto}.shared-dashboard-module-view .module-history-status{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--muted)}.shared-dashboard-module-view .module-history-status button{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card2);color:var(--text);cursor:pointer}@media(max-width:650px){.dashboard-module-item{grid-column:span 12!important}}@media(min-width:651px) and (max-width:1000px){.dashboard-module-item{grid-column:span max(6,var(--dashboard-card-span,12))}}';
   remoteModuleShadow.append(hostStyle);
   const main=document.createElement('main');main.className='shared-dashboard-module-view';main.id='cards';remoteModuleShadow.append(main);remoteModuleCards=main;
   main.addEventListener('pointerdown',event=>{
@@ -169,7 +168,7 @@ function remoteDashboardMount(){
     dashboardPointerAction={kind,pointerId:event.pointerId,item,handle,startX:event.clientX,startY:event.clientY,startSpan:Number(saved.span)||Number(item.dataset.defaultSpan)||12,span:Number(saved.span)||Number(item.dataset.defaultSpan)||12,startHeight,height:Number(saved.height)||Math.round(startHeight)};
     const activeCard=item.querySelector('.card');dashboardPointerAction.card=activeCard;activeCard?.classList.add(kind==='drag'?'dashboard-dragging':'resizing');try{handle.setPointerCapture(event.pointerId)}catch{}
   });
-  main.addEventListener('pointermove',event=>{
+  window.addEventListener('pointermove',event=>{
     const action=dashboardPointerAction;if(!action||event.pointerId!==action.pointerId)return;event.preventDefault();
     if(action.kind==='drag'){
       const target=(remoteModuleShadow.elementFromPoint?.(event.clientX,event.clientY)||document.elementFromPoint(event.clientX,event.clientY))?.closest('.dashboard-module-item');if(!target||target===action.item||target.parentElement!==remoteModuleCards)return;
@@ -178,7 +177,8 @@ function remoteDashboardMount(){
     }else{
       const unit=Math.max(36,remoteModuleCards.clientWidth/12);action.span=Math.max(4,Math.min(12,action.startSpan+Math.round((event.clientX-action.startX)/unit)));action.item.style.setProperty('--dashboard-card-span',String(action.span));
       action.height=Math.max(180,Math.min(1600,Math.round(action.startHeight+event.clientY-action.startY)));
-      for(const page of action.item.querySelectorAll('.page'))page.style.setProperty('--page-content-height',action.height+'px')
+      for(const page of action.item.querySelectorAll('.page'))page.style.setProperty('--page-content-height',action.height+'px');
+      const page=action.item.querySelector('.page'),viewport=action.item.querySelector('.viewport');if(page&&viewport)viewport.style.height=Math.ceil(page.getBoundingClientRect().height)+'px'
     }
   });
   window.addEventListener('pointerup',finishDashboardPointer);window.addEventListener('pointercancel',finishDashboardPointer);
@@ -222,7 +222,7 @@ function renderSharedStationModules(rows=boatStations){
       for(const [key,item] of remoteModuleItems)if(item.dataset.stationId===stationId){item.remove();remoteModuleItems.delete(key)}
       for(const module of allowed){
         const key=dashboardModuleKey(stationId,module.id),item=document.createElement('div');item.className='dashboard-module-item';item.dataset.moduleKey=key;item.dataset.stationId=stationId;item.dataset.moduleId=module.id;item.dataset.defaultSpan=String(dashboardDefaultSpan());
-        const card=document.createElement('div');card.innerHTML=renderModuleCard(module,{controls:true});const moduleCard=card.firstElementChild;item.append(moduleCard);remoteModuleCards.append(item);remoteModuleItems.set(key,item);applyDashboardModuleSize(item)
+        const card=document.createElement('div');const layoutState=readDashboardLayout();card.innerHTML=renderModuleCard(module,{controls:true,collapsed:!!layoutState.collapsed[dashboardModuleKey(stationId,module.id)]});const moduleCard=card.firstElementChild;const titleControl=moduleCard.querySelector('.title');if(titleControl){titleControl.setAttribute('role','button');titleControl.setAttribute('tabindex','0');titleControl.setAttribute('data-collapse-module','');titleControl.setAttribute('aria-expanded',String(!layoutState.collapsed[dashboardModuleKey(stationId,module.id)]));titleControl.setAttribute('aria-label',(layoutState.collapsed[dashboardModuleKey(stationId,module.id)]?'Expandir ':'Minimizar ')+module.name)}item.append(moduleCard);remoteModuleCards.append(item);remoteModuleItems.set(key,item);applyDashboardModuleSize(item)
       }
       group.signature=signature;layoutChanged=true
     }
@@ -232,11 +232,11 @@ function renderSharedStationModules(rows=boatStations){
     const stationId=row.stationId,telemetry=records.get(stationId)?.telemetry||row.telemetry||{},catalog=remoteModuleCatalogs.get(stationId);if(!catalog)continue;
     for(const item of remoteModuleCards.querySelectorAll('.dashboard-module-item[data-station-id="'+CSS.escape(stationId)+'"]')){
       const id=item.dataset.moduleId,module=catalog.modules[id],key=moduleHistoryKey(stationId,id),deviceName=telemetry.stationName||row.name||'Estación',card=item.querySelector('.card');if(!module||!card)continue;
-      card.dataset.stationId=stationId;card.dataset.stationName=deviceName;card.dataset.dashboardKey=dashboardModuleKey(stationId,id);card.removeAttribute('inert');for(const control of card.querySelectorAll('button:not(.drag-handle):not(.resize-handle):not([data-gps-action="center"]):not([data-gps-action="map-type"]),input,select,textarea'))control.setAttribute('inert','');
+      card.dataset.stationId=stationId;card.dataset.stationName=deviceName;card.dataset.dashboardKey=dashboardModuleKey(stationId,id);card.removeAttribute('inert');for(const control of card.querySelectorAll('[inert]'))control.removeAttribute('inert');
       const title=card.querySelector('.title');if(title)title.textContent=deviceName+' : '+module.name;
       const summary=card.querySelector('.summary');if(summary)summary.textContent=module.summary();
-      const content=card.querySelector('.page-content');if(content&&id!=='gps')content.innerHTML=module.page(0);
-      if(id!=='gps'||card.dataset.moduleMounted!=='1'){module.afterRender?.(card);card.dataset.moduleMounted='1'}applyDashboardModuleSize(item);
+      const content=card.querySelector('.page-content'),html=id!=='gps'?module.page(0):null,contentChanged=!!content&&id!=='gps'&&content.innerHTML!==html;if(contentChanged)content.innerHTML=html;
+      if(id!=='gps'&&(contentChanged||card.dataset.moduleMounted!=='1')||id==='gps'&&card.dataset.moduleMounted!=='1'){module.afterRender?.(card);card.dataset.moduleMounted='1'}applyDashboardModuleSize(item);
       if(historyModuleIds.has(id)){
         const cached=moduleHistoryCache.get(key);if(cached&&!cached.error&&!remoteAppliedHistory.has(key)){remoteAppliedHistory.add(key);catalog.applyHistory(id,cached.points)}
         renderSharedHistoryStatus(card,id,key,cached,stationId)
