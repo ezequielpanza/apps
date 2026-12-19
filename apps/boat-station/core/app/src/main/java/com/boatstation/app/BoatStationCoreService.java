@@ -866,7 +866,7 @@ public class BoatStationCoreService extends Service implements LocationListener 
         String serialized = latestStationSnapshot;
         if (stationId.isEmpty() || token.isEmpty() || backend.isEmpty() || serialized.isEmpty()) return;
 
-        JSONObject telemetry = new JSONObject(serialized);
+        JSONObject telemetry = new JSONObject(serialized).put("livePublishIntervalSeconds", getLivePublishIntervalSeconds());
         JSONObject remoteSnapshot = new JSONObject()
                 .put("telemetry", telemetry)
                 .put("boatName", stationName);
