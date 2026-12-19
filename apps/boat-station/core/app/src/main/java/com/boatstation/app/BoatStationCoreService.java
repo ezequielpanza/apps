@@ -785,7 +785,7 @@ public class BoatStationCoreService extends Service implements LocationListener 
         BoatStationCoreService service=activeService;if(service==null)return false;service.setSyncIntervalSeconds(seconds);return true;
     }
 
-    public int getLivePublishIntervalSeconds() {
+    public int getConfiguredLivePublishIntervalSeconds() {
         int value = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(PREF_LIVE_PUBLISH_INTERVAL_SECONDS, 5);
         return value == 10 || value == 30 || value == 60 ? value : 5;
     }
@@ -800,7 +800,7 @@ public class BoatStationCoreService extends Service implements LocationListener 
 
     public static int getLivePublishIntervalSeconds() {
         BoatStationCoreService service = activeService;
-        return service == null ? 5 : service.getLivePublishIntervalSeconds();
+        return service == null ? 5 : service.getConfiguredLivePublishIntervalSeconds();
     }
 
     public static boolean updateLivePublishIntervalSeconds(int seconds) {
@@ -815,7 +815,7 @@ public class BoatStationCoreService extends Service implements LocationListener 
             return Math.min(MAX_BACKOFF_MS, 2000L * (1L << exponent));
         }
         String mode = getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_SYNC_MODE, "");
-        if (MODE_SERVER.equals(mode)) return 1000L * getLivePublishIntervalSeconds();
+        if (MODE_SERVER.equals(mode)) return 1000L * getConfiguredLivePublishIntervalSeconds();
         return Math.max(SYNC_INTERVAL_MS,Math.min(600000L,1000L*getSharedPreferences(PREFS, MODE_PRIVATE).getInt(PREF_SYNC_INTERVAL_SECONDS,5)));
     }
 
@@ -866,7 +866,7 @@ public class BoatStationCoreService extends Service implements LocationListener 
         String serialized = latestStationSnapshot;
         if (stationId.isEmpty() || token.isEmpty() || backend.isEmpty() || serialized.isEmpty()) return;
 
-        JSONObject telemetry = new JSONObject(serialized).put("livePublishIntervalSeconds", getLivePublishIntervalSeconds());
+        JSONObject telemetry = new JSONObject(serialized).put("livePublishIntervalSeconds", getConfiguredLivePublishIntervalSeconds());
         JSONObject remoteSnapshot = new JSONObject()
                 .put("telemetry", telemetry)
                 .put("boatName", stationName);
