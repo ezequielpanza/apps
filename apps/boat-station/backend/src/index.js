@@ -497,7 +497,8 @@ export class BoatSnapshots {
       if (!Number.isSafeInteger(since) || !Number.isSafeInteger(until) || since <= 0 || until < since || until - since > 7 * 24 * 60 * 60 * 1000) return json({error: 'invalid module history range (maximum 7 days)'}, 400);
       this.ensureSchema();
       const recordTypes = module === 'batteryHistory' ? "record_type IN ('full','battery_history')" : "record_type = 'full'";
-      const rows = this.state.storage.sql.exec("SELECT time_ms, record_type, source_key, payload FROM snapshots WHERE time_ms >= ? AND time_ms <= ? AND station_id = ? AND " + recordTypes + " ORDER BY time_ms DESC LIMIT ?", since, until, stationId, limit).toArray();
+      const sampleBucketMs = Math.max(1, Math.ceil((until - since) / limit));
+      const rows = this.state.storage.sql.exec("SELECT time_ms, record_type, source_key, payload FROM (SELECT time_ms, record_type, source_key, payload, ROW_NUMBER() OVER (PARTITION BY COALESCE(source_key, ''), CAST((time_ms - ?) / ? AS INTEGER) ORDER BY time_ms DESC) AS sample_rank FROM snapshots WHERE time_ms >= ? AND time_ms <= ? AND station_id = ? AND " + recordTypes + ") WHERE sample_rank = 1 ORDER BY time_ms DESC LIMIT ?", since, sampleBucketMs, since, until, stationId, limit).toArray();
       const points = [];
       for (const row of rows) {
         const payload = JSON.parse(row.payload || '{}');
