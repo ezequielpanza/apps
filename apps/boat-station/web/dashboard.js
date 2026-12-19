@@ -30,35 +30,8 @@ function announceLinkedStation(row){const stationName=String(row?.telemetry?.sta
 const save=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
 const records=new Map();let selected=sessionStorage.getItem('bs.boat.activeStation')||'',timer=0,running=false,pending=false,nextDashboardUpdateAt=0;const dashboardRefreshMs=5000;
 const boatTelemetry=$('boatTelemetry'),selectedStationName=$('selectedStationName');
-const wakeButton=$('keepScreenOn'),wakeStatus=$('screenWakeStatus'),wakeKey='bs.dashboard.keepScreenOn';
-let wakeEnabled=localStorage.getItem(wakeKey)==='true',wakeLock=null,wakeRequest=null,wakeGeneration=0;
-function renderWakeStatus(message){wakeButton.setAttribute('aria-pressed',String(wakeEnabled));wakeStatus.textContent=message;wakeStatus.classList.toggle('connected',!!wakeLock)}
-async function acquireWakeLock(){
-  if(!wakeEnabled||document.hidden||wakeLock||wakeRequest)return;
-  if(!navigator.wakeLock?.request){renderWakeStatus('No disponible en este dispositivo o navegador.');return}
-  const generation=wakeGeneration;
-  renderWakeStatus('Activando…');
-  wakeRequest=navigator.wakeLock.request('screen');
-  try{
-    const lock=await wakeRequest;
-    if(!wakeEnabled||document.hidden||generation!==wakeGeneration){await lock.release();return}
-    wakeLock=lock;
-    lock.addEventListener('release',()=>{if(wakeLock!==lock)return;wakeLock=null;if(wakeEnabled)renderWakeStatus(document.hidden?'En pausa hasta volver al Dashboard.':'El sistema liberó la pantalla. Desactivá y activá para reintentar.');else renderWakeStatus('Desactivado.');});
-    renderWakeStatus('Pantalla encendida activa.');
-  }catch(error){if(wakeEnabled&&generation===wakeGeneration)renderWakeStatus('No se pudo mantener la pantalla encendida. Desactivá y activá para reintentar.');}
-  finally{wakeRequest=null;if(wakeEnabled&&!document.hidden&&generation!==wakeGeneration)acquireWakeLock()}
-}
-wakeButton.addEventListener('click',()=>{
-  wakeEnabled=!wakeEnabled;wakeGeneration++;localStorage.setItem(wakeKey,String(wakeEnabled));
-  if(wakeEnabled)acquireWakeLock();else{const lock=wakeLock;wakeLock=null;if(lock)lock.release().catch(()=>{});renderWakeStatus('Desactivado.')}
-});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&wakeEnabled){wakeGeneration++;const lock=wakeLock;wakeLock=null;if(lock)lock.release().catch(()=>{});renderWakeStatus('En pausa hasta volver al Dashboard.')}else if(wakeEnabled)acquireWakeLock()});
-renderWakeStatus(wakeEnabled?'Activando…':'Desactivado.');if(wakeEnabled)acquireWakeLock();
-const maximizeSensorsOne=$('maximizeSensorsOne'),maximizeSensors=$('maximizeSensors'),maximizeSensorsThree=$('maximizeSensorsThree'),sensorStatus=$('sensorStatus'),dashboardMain=document.querySelector('main');let sensorColumns=2,statusObserver=null,bootstrapObserver=null;
+const sensorStatus=$('sensorStatus'),dashboardMain=document.querySelector('main');let statusObserver=null,bootstrapObserver=null;
 const toggleFleet=$('toggleFleet');let sidebarClosed=localStorage.getItem('bs.dashboard.sidebarClosed')==='true';function setSidebarClosed(value){sidebarClosed=!!value;dashboardMain.classList.toggle('sidebar-closed',sidebarClosed);toggleFleet.setAttribute('aria-expanded',String(!sidebarClosed));toggleFleet.setAttribute('aria-label',sidebarClosed?'Abrir barra de Mi flota':'Cerrar barra de Mi flota');localStorage.setItem('bs.dashboard.sidebarClosed',String(sidebarClosed))}toggleFleet.addEventListener('click',()=>setSidebarClosed(!sidebarClosed));setSidebarClosed(sidebarClosed);
-function applySensorLayout(){boatTelemetry.classList.toggle('boat-telemetry-maximized',sensorColumns>0);boatTelemetry.classList.toggle('boat-telemetry-one',sensorColumns===1);boatTelemetry.classList.toggle('boat-telemetry-three',sensorColumns===3)}
-function setSensorColumns(columns){sensorColumns=columns;dashboardMain.classList.toggle('sensors-maximized',columns>0);maximizeSensorsOne.setAttribute('aria-pressed',String(columns===1));maximizeSensors.setAttribute('aria-pressed',String(columns===2));maximizeSensorsThree.setAttribute('aria-pressed',String(columns===3));applySensorLayout()}
-maximizeSensorsOne.addEventListener('click',()=>setSensorColumns(1));maximizeSensors.addEventListener('click',()=>setSensorColumns(2));maximizeSensorsThree.addEventListener('click',()=>setSensorColumns(3));setSensorColumns(2);
 function choose(id){selected=id;sessionStorage.setItem('bs.boat.activeStation',id);render();remoteStationGroups.get(id)?.element.scrollIntoView({behavior:'smooth',block:'start'})}
 function updateStationClocks(){
   if(document.hidden)return;
@@ -75,7 +48,7 @@ function render(){
   const previous=selected,rows=stations();
   if(!rows.some(row=>row.stationId===selected))selected=rows[0]?.stationId||'';
   if(previous!==selected&&selected)sessionStorage.setItem('bs.boat.activeStation',selected);
-  $('currentBoatName').textContent=boatSession?.boatName||'Boat';$('boatProfileName').textContent=boatSession?.boatName||'Boat';$('currentBoatStatus').textContent=boatSession?'CONECTADO AL BOAT':'MI BOAT';
+  $('currentBoatName').textContent=boatSession?.boatName||'Boat';$('currentBoatStatus').textContent=boatSession?'CONECTADO AL BOAT':'MI BOAT';
   $('fleetCount').textContent=rows.length;$('boatList').replaceChildren();let live=0;
   for(const row of rows){const record=records.get(row.stationId),online=fresh(record);if(online)live++;const button=document.createElement('button');button.className='boat'+(row.stationId===selected?' active':'');button.setAttribute('aria-pressed',String(row.stationId===selected));const title=document.createElement('strong'),status=document.createElement('span'),update=document.createElement('span'),lastUpdate=document.createElement('small'),nextUpdate=document.createElement('small');title.textContent=record?.telemetry?.stationName||row.name||'Barco';status.textContent=online?'● Datos recientes':record?.error||'Esperando datos';update.className='boat-update-meta';update.dataset.stationId=row.stationId;lastUpdate.className='last-update';nextUpdate.className='next-update';update.append(lastUpdate,nextUpdate);button.append(title,status,update);button.onclick=()=>choose(row.stationId);$('boatList').append(button)}
   if(!rows.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='Esperando datos actuales de las estaciones asociadas a este Boat.';$('boatList').append(empty)}
@@ -161,7 +134,7 @@ function remoteDashboardMount(){
   remoteModuleShadow.append(styles);
   const leafletStyles=document.createElement('link');leafletStyles.rel='stylesheet';leafletStyles.href=new URL('./leaflet.css',import.meta.url).href;
   remoteModuleShadow.append(leafletStyles);
-  const hostStyle=document.createElement('style');hostStyle.textContent=':host{display:block}.shared-dashboard-module-view{display:block;min-height:100%;padding:12px}.dashboard-station-group{margin:0 0 24px}.dashboard-station-heading{margin:8px 12px 4px;color:var(--text);font-size:16px;font-weight:800}.shared-dashboard-station-cards{padding:0 12px 12px}.dashboard-module-source{flex:none;margin-left:8px;padding:3px 7px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--muted);font-size:10px;font-weight:700;white-space:nowrap}.shared-dashboard-module-view .card{pointer-events:auto}.shared-dashboard-module-view .drag-handle,.shared-dashboard-module-view .resize-handle,.shared-dashboard-module-view .more{display:none}.shared-dashboard-module-view button,.shared-dashboard-module-view input,.shared-dashboard-module-view select{pointer-events:none}.shared-dashboard-module-view .module-history-status button{pointer-events:auto}.shared-dashboard-module-view .module-history-status{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-5px 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--muted)}.shared-dashboard-module-view .module-history-status button{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card2);color:var(--text);cursor:pointer}';
+  const hostStyle=document.createElement('style');hostStyle.textContent=':host{display:block}.shared-dashboard-module-view{display:block;min-height:100%;padding:12px}.dashboard-station-group{margin:0 0 24px}.dashboard-station-heading{margin:8px 12px 4px;color:var(--text);font-size:16px;font-weight:800}.shared-dashboard-station-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));align-items:start;gap:12px;padding:0 12px 12px}.shared-dashboard-station-cards>.card{min-width:0;margin:0}.dashboard-module-source{flex:none;margin-left:8px;padding:3px 7px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--muted);font-size:10px;font-weight:700;white-space:nowrap}.shared-dashboard-module-view .card{pointer-events:auto}.shared-dashboard-module-view .drag-handle,.shared-dashboard-module-view .resize-handle,.shared-dashboard-module-view .more{display:none}.shared-dashboard-module-view button,.shared-dashboard-module-view input,.shared-dashboard-module-view select{pointer-events:none}.shared-dashboard-module-view .module-history-status button{pointer-events:auto}.shared-dashboard-module-view .module-history-status{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-5px 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--muted)}.shared-dashboard-module-view .module-history-status button{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card2);color:var(--text);cursor:pointer}';
   remoteModuleShadow.append(hostStyle);
   const main=document.createElement('main');main.className='content shared-dashboard-module-view';main.id='cards';
   remoteModuleShadow.append(main);remoteModuleCards=main;return remoteModuleShadow;
@@ -252,7 +225,7 @@ async function fetchBoatState(){
     for(const row of boatStations)records.set(row.stationId,{updatedAt:row.updatedAt,telemetry:row.telemetry||{},error:null});
   }finally{clearTimeout(timeout)}
 }
-async function cycle(){if(document.hidden||!boatSession)return;if(running){pending=true;return}clearTimeout(timer);nextDashboardUpdateAt=0;running=true;updateStationClocks();$('refresh').disabled=true;try{await fetchBoatState();render()}catch(error){sensorStatus.textContent=error.name==='AbortError'?'Sin respuesta':'No se pudo actualizar el Boat: '+error.message;sensorStatus.classList.remove('connected')}finally{running=false;$('refresh').disabled=false;if(!document.hidden&&boatSession){const delay=pending?0:dashboardRefreshMs;nextDashboardUpdateAt=Date.now()+delay;timer=setTimeout(cycle,delay)}else nextDashboardUpdateAt=0;pending=false;updateStationClocks()}}
+async function cycle(){if(document.hidden||!boatSession)return;if(running){pending=true;return}clearTimeout(timer);nextDashboardUpdateAt=0;running=true;updateStationClocks();try{await fetchBoatState();render()}catch(error){sensorStatus.textContent=error.name==='AbortError'?'Sin respuesta':'No se pudo actualizar el Boat: '+error.message;sensorStatus.classList.remove('connected')}finally{running=false;if(!document.hidden&&boatSession){const delay=pending?0:dashboardRefreshMs;nextDashboardUpdateAt=Date.now()+delay;timer=setTimeout(cycle,delay)}else nextDashboardUpdateAt=0;pending=false;updateStationClocks()}}
 async function submitBoatForm(event,action){
   event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type=submit]'),status=$('boatAuthStatus'),name=String(form.elements.name.value||'').trim(),password=String(form.elements.password.value||'');
   button.disabled=true;status.textContent=action==='create'?'Creando el Boat…':'Conectando…';

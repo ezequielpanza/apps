@@ -52,14 +52,9 @@
       <div class="sidebar-controls">
         <span id="connection">Sin estaciones</span>
         <div id="sensorStatus" class="sidebar-status" role="status">Esperando conexión…</div>
-        <button id="keepScreenOn" type="button" aria-pressed="false">Mantener pantalla encendida</button>
-        <div id="screenWakeStatus" class="sidebar-status" role="status"></div>
-      <div class="sidebar-actions"><button id="refresh">Actualizar</button></div>
-        <div class="sidebar-view"><small>SENSORES EN VIVO</small><button id="maximizeSensorsOne" type="button" aria-pressed="false">Maximizar 1 columna</button><button id="maximizeSensors" type="button" aria-pressed="false">Maximizar 2 columnas</button><button id="maximizeSensorsThree" type="button" aria-pressed="false">Maximizar 3 columnas</button></div>
       </div>
       <div class="section-head"><div><small id="currentBoatStatus">MI BOAT</small><h1 id="currentBoatName">Boat</h1></div><span id="fleetCount">0</span></div>
       <div id="boatList"></div>
-      <section class="profile"><small>DATOS DEL BOAT</small><h2 id="boatProfileName">Boat</h2><p>Las lecturas actuales llegan de las Stations asociadas a este Boat.</p><p class="muted">Los módulos muestran muestras actuales. No incluye histórico en el cliente.</p></section>
       <a id="downloadBoatStation" class="download" href="https://boat-station.pages.dev/BoatStation.apk">Descargar BoatStation APK ↗</a>
     </aside>
     <aside class="sensor-sidebar" aria-label="Datos actuales del Boat"><div class="sensor-sidebar-header"><small>DATOS ACTUALES</small><span id="selectedStationName"></span></div><div id="boatTelemetry" aria-live="polite"></div></aside>
