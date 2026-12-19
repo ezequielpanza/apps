@@ -242,7 +242,7 @@ function renderSharedStationModules(rows=boatStations){
       card.dataset.stationId=stationId;card.dataset.stationName=deviceName;card.dataset.dashboardKey=dashboardModuleKey(stationId,id);card.removeAttribute('inert');for(const control of card.querySelectorAll('[inert]'))control.removeAttribute('inert');
       const title=card.querySelector('.title');if(title){title.textContent=deviceName+' : '+module.name;title.setAttribute('aria-label',(card.classList.contains('collapsed')?'Expandir ':'Minimizar ')+title.textContent)}
       const summary=card.querySelector('.summary');if(summary)summary.textContent=module.summary();
-      const content=card.querySelector('.page-content'),html=id!=='gps'?module.page(0):null,contentChanged=!!content&&id!=='gps'&&content.innerHTML!==html;if(contentChanged)content.innerHTML=html;
+      const content=card.querySelector('.page-content'),html=id!=='gps'?module.page(0):null,contentChanged=!!content&&id!=='gps'&&card.dataset.renderedModulePage!==html;if(contentChanged){content.innerHTML=html;card.dataset.renderedModulePage=html}
       if(id!=='gps'&&(contentChanged||card.dataset.moduleMounted!=='1')||id==='gps'&&card.dataset.moduleMounted!=='1'){module.afterRender?.(card);card.dataset.moduleMounted='1'}applyDashboardModuleSize(item);
       if(historyModuleIds.has(id)){
         const cached=moduleHistoryCache.get(key);if(cached&&!cached.error&&!remoteAppliedHistory.has(key)){remoteAppliedHistory.add(key);catalog.applyHistory(id,cached.points)}
