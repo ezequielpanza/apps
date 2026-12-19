@@ -144,6 +144,26 @@ function applyDashboardModuleOrder(){
   const items=[...remoteModuleCards.querySelectorAll(':scope > .dashboard-module-item')].sort((a,b)=>(index.get(a.dataset.moduleKey)??1e9)-(index.get(b.dataset.moduleKey)??1e9));
   for(const item of items)remoteModuleCards.append(item)
 }
+let dashboardPackQueued=false,dashboardCardResizeObserver=null;
+function repackDashboardModules(){
+  if(!remoteModuleCards)return;
+  const items=[...remoteModuleCards.querySelectorAll(':scope > .dashboard-module-item')],depth=Array(12).fill(0),rowUnit=4;
+  for(const item of items){
+    const card=item.querySelector('.card');if(!card)continue;
+    let span=Math.max(1,Math.min(12,Number(item.style.getPropertyValue('--dashboard-card-span'))||Number(item.dataset.defaultSpan)||12));
+    if(window.innerWidth<=650)span=12;else if(window.innerWidth<=1000)span=Math.max(6,span);
+    let start=0,top=Infinity;
+    for(let column=0;column<=12-span;column++){const candidate=Math.max(...depth.slice(column,column+span));if(candidate<top){top=candidate;start=column}}
+    const height=Math.max(1,card.getBoundingClientRect().height||card.scrollHeight||360),rows=Math.max(1,Math.ceil((height+12)/rowUnit));
+    item.style.gridColumn=`${start+1} / span ${span}`;item.style.gridRow=`${top+1} / span ${rows}`;
+    for(let column=start;column<start+span;column++)depth[column]=top+rows;
+    if(!dashboardCardResizeObserver){dashboardCardResizeObserver=new ResizeObserver(()=>{if(dashboardPointerAction?.kind!=='drag')queueDashboardPacking()})}
+    dashboardCardResizeObserver.observe(card)
+  }
+  const bottom=Math.max(0,...depth),statuses=[...remoteModuleCards.querySelectorAll(':scope > .module-history-status')];
+  for(const status of statuses){const height=Math.max(1,status.getBoundingClientRect().height||status.scrollHeight||40);status.style.gridColumn='1 / -1';status.style.gridRow=`${bottom+1} / span ${Math.max(1,Math.ceil((height+12)/rowUnit))}`}
+}
+function queueDashboardPacking(){if(dashboardPackQueued)return;dashboardPackQueued=true;requestAnimationFrame(()=>{dashboardPackQueued=false;repackDashboardModules()})}
 function finishDashboardPointer(event){
   if(!dashboardPointerAction||event.pointerId!==dashboardPointerAction.pointerId)return;
   const action=dashboardPointerAction;dashboardPointerAction=null;action.card?.classList.remove(action.kind==='drag'?'dashboard-dragging':'resizing');if(action.kind==='resize'){const viewport=action.item.querySelector('.viewport');if(viewport)viewport.style.removeProperty('transition')}
@@ -151,14 +171,14 @@ function finishDashboardPointer(event){
     const layout=readDashboardLayout();layout.sizes[action.item.dataset.moduleKey]={span:action.span,height:action.height};
     try{localStorage.setItem(dashboardLayoutKey(),JSON.stringify(layout))}catch{}
   }
-  saveDashboardLayout();
+  saveDashboardLayout();queueDashboardPacking();
 }
 function remoteDashboardMount(){
   if(remoteModuleShadow)return remoteModuleShadow;
   remoteModuleShadow=boatTelemetry.shadowRoot||boatTelemetry.attachShadow({mode:'open'});
   remoteModuleShadow.replaceChildren();
-  const moduleStyles=[];for(const href of ['./leaflet.css','./styles.css','./battery-overview.css','./stations.css','./remote-client-ui.css','./page-interactions.css','./adaptive-pages.css']){const link=document.createElement('link');link.rel='stylesheet';link.href=new URL(href,import.meta.url).href;moduleStyles.push(link);remoteModuleShadow.append(link)}Promise.all(moduleStyles.map(link=>link.sheet?Promise.resolve():new Promise(resolve=>{link.addEventListener('load',resolve,{once:true});link.addEventListener('error',resolve,{once:true})}))).then(()=>{for(const item of remoteModuleCards?.querySelectorAll(':scope > .dashboard-module-item')||[]){const card=item.querySelector('.card');if(card)remotePageLayout.validateCard(card,true);applyDashboardModuleSize(item)}})
-  const hostStyle=document.createElement('style');hostStyle.textContent=':host{display:block;--bg:#061522;--card:#0b2335;--card2:#0e2b40;--text:#f4f8fb;--muted:#94a7b6;--line:#17394f;--accent:#1ed7e5;--ok:#8bd332;--bad:#ff6e6e;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}.shared-dashboard-module-view{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:start;gap:12px;min-height:100%;padding:12px}.dashboard-module-item{grid-column:span var(--dashboard-card-span,12);min-width:0}.dashboard-module-item .page{height:var(--page-content-height,auto);box-sizing:border-box;overflow:hidden}.dashboard-module-item .viewport{transition:height .12s ease}.dashboard-module-item .card.resizing .viewport{transition:height .06s linear}.dashboard-module-item .title{cursor:pointer}.dashboard-module-item .title:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}.shared-dashboard-module-view .card.dashboard-dragging{opacity:.72;outline:2px dashed var(--accent);z-index:6}.shared-dashboard-module-view .card.resizing{outline:1px solid var(--accent)}.shared-dashboard-module-view>.muted{grid-column:1/-1}.shared-dashboard-module-view .card{pointer-events:auto;min-width:0;margin:0}.shared-dashboard-module-view .drag-handle,.shared-dashboard-module-view .resize-handle{display:grid!important;pointer-events:auto;touch-action:none;cursor:grab}.shared-dashboard-module-view .resize-handle{cursor:nwse-resize}.shared-dashboard-module-view .more{display:none!important}.shared-dashboard-module-view .drag-handle,.shared-dashboard-module-view .resize-handle{pointer-events:auto}.shared-dashboard-module-view .module-history-status{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--muted)}.shared-dashboard-module-view .module-history-status button{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card2);color:var(--text);cursor:pointer}@media(max-width:650px){.dashboard-module-item{grid-column:span 12!important}}@media(min-width:651px) and (max-width:1000px){.dashboard-module-item{grid-column:span max(6,var(--dashboard-card-span,12))}}';
+  const moduleStyles=[];for(const href of ['./leaflet.css','./styles.css','./battery-overview.css','./stations.css','./remote-client-ui.css','./page-interactions.css','./adaptive-pages.css']){const link=document.createElement('link');link.rel='stylesheet';link.href=new URL(href,import.meta.url).href;moduleStyles.push(link);remoteModuleShadow.append(link)}Promise.all(moduleStyles.map(link=>link.sheet?Promise.resolve():new Promise(resolve=>{link.addEventListener('load',resolve,{once:true});link.addEventListener('error',resolve,{once:true})}))).then(()=>{for(const item of remoteModuleCards?.querySelectorAll(':scope > .dashboard-module-item')||[]){const card=item.querySelector('.card');if(card)remotePageLayout.validateCard(card,true);applyDashboardModuleSize(item)}queueDashboardPacking()})
+  const hostStyle=document.createElement('style');hostStyle.textContent=':host{display:block;--bg:#061522;--card:#0b2335;--card2:#0e2b40;--text:#f4f8fb;--muted:#94a7b6;--line:#17394f;--accent:#1ed7e5;--ok:#8bd332;--bad:#ff6e6e;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}.shared-dashboard-module-view{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:4px;grid-auto-flow:row;align-items:start;column-gap:12px;row-gap:0;min-height:100%;padding:12px}.dashboard-module-item{grid-column:span var(--dashboard-card-span,12);min-width:0}.dashboard-module-item .page{height:var(--page-content-height,auto);box-sizing:border-box;overflow:hidden}.dashboard-module-item .viewport{transition:height .12s ease}.dashboard-module-item .card.resizing .viewport{transition:height .06s linear}.dashboard-module-item .title{cursor:pointer}.dashboard-module-item .title:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}.shared-dashboard-module-view .card.dashboard-dragging{opacity:.72;outline:2px dashed var(--accent);z-index:6}.shared-dashboard-module-view .card.resizing{outline:1px solid var(--accent)}.shared-dashboard-module-view>.muted{grid-column:1/-1}.shared-dashboard-module-view .card{pointer-events:auto;min-width:0;margin:0}.shared-dashboard-module-view .drag-handle,.shared-dashboard-module-view .resize-handle{display:grid!important;pointer-events:auto;touch-action:none;cursor:grab}.shared-dashboard-module-view .resize-handle{cursor:nwse-resize}.shared-dashboard-module-view .more{display:none!important}.shared-dashboard-module-view .drag-handle,.shared-dashboard-module-view .resize-handle{pointer-events:auto}.shared-dashboard-module-view .module-history-status{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--muted)}.shared-dashboard-module-view .module-history-status button{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--card2);color:var(--text);cursor:pointer}@media(max-width:650px){.dashboard-module-item{grid-column:span 12!important}}@media(min-width:651px) and (max-width:1000px){.dashboard-module-item{grid-column:span max(6,var(--dashboard-card-span,12))}}';
   remoteModuleShadow.append(hostStyle);
   const main=document.createElement('main');main.className='shared-dashboard-module-view';main.id='cards';remoteModuleShadow.append(main);remoteModuleCards=main;remotePageLayout=createPageLayoutEngine(remoteModuleCards);
   main.addEventListener('click',event=>{
@@ -187,11 +207,11 @@ function remoteDashboardMount(){
       const unit=Math.max(36,remoteModuleCards.clientWidth/12);action.span=Math.max(4,Math.min(12,action.startSpan+Math.round((event.clientX-action.startX)/unit)));action.item.style.setProperty('--dashboard-card-span',String(action.span));
       action.height=Math.max(180,Math.min(1600,Math.round(action.startHeight+event.clientY-action.startY)));
       for(const page of action.item.querySelectorAll('.page'))page.style.setProperty('--page-content-height',action.height+'px');
-      const page=action.item.querySelector('.page'),viewport=action.item.querySelector('.viewport');if(page&&viewport)viewport.style.height=Math.ceil(page.getBoundingClientRect().height)+'px'
+      const page=action.item.querySelector('.page'),viewport=action.item.querySelector('.viewport');if(page&&viewport)viewport.style.height=Math.ceil(page.getBoundingClientRect().height)+'px';queueDashboardPacking()
     }
   });
   window.addEventListener('pointerup',finishDashboardPointer);window.addEventListener('pointercancel',finishDashboardPointer);
-  window.addEventListener('resize',()=>{for(const item of remoteModuleCards.querySelectorAll(':scope > .dashboard-module-item'))if(!readDashboardLayout().sizes[item.dataset.moduleKey]){const span=dashboardDefaultSpan();item.dataset.defaultSpan=String(span);item.style.setProperty('--dashboard-card-span',String(span))}});
+  window.addEventListener('resize',()=>{for(const item of remoteModuleCards.querySelectorAll(':scope > .dashboard-module-item'))if(!readDashboardLayout().sizes[item.dataset.moduleKey]){const span=dashboardDefaultSpan();item.dataset.defaultSpan=String(span);item.style.setProperty('--dashboard-card-span',String(span))}queueDashboardPacking()});
   return remoteModuleShadow
 }
 function queueSharedModuleRender(id){if(remoteRenderQueued)return;remoteRenderQueued=true;requestAnimationFrame(()=>{remoteRenderQueued=false;renderSharedStationModules(boatStations)})}
@@ -252,7 +272,7 @@ function renderSharedStationModules(rows=boatStations){
       }else item.querySelector('.module-history-status')?.remove()
     }
   }
-  applyDashboardModuleOrder()
+  applyDashboardModuleOrder();queueDashboardPacking()
   if(layoutChanged){const order=readDashboardLayout().order,available=new Set([...remoteModuleItems.keys()]);const next=order.filter(key=>available.has(key));for(const key of remoteModuleCards.querySelectorAll(':scope > .dashboard-module-item')){if(!next.includes(key.dataset.moduleKey))next.push(key.dataset.moduleKey)}const layout=readDashboardLayout();layout.order=next;try{localStorage.setItem(dashboardLayoutKey(),JSON.stringify(layout))}catch{}}
 }
 function renderTelemetry(rows){
