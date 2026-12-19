@@ -98,6 +98,7 @@ public class MainActivityCore extends MainActivityV100 {
         coreWebView.stopLoading();
         initTts();
         coreWebView.addJavascriptInterface(new CoreBridge(), "CoreBridge");
+         coreWebView.addJavascriptInterface(new CoreBridge(), "CoreRuntimeBridge");
         coreWebView.addJavascriptInterface(new NativeToolsBridge(), "NativeToolsBridge");
         coreWebView.setWebChromeClient(new WebChromeClient(){
             @Override public void onPermissionRequest(final PermissionRequest request){runOnUiThread(()->grantWebCameraPermission(request));}
@@ -220,7 +221,9 @@ public class MainActivityCore extends MainActivityV100 {
     }
 
     public class CoreBridge {
-        @JavascriptInterface public String getCoreVersion(){return CORE_VERSION;}
+        @JavascriptInterface public boolean setSyncIntervalSeconds(int seconds){return BoatStationCoreService.updateLivePublishIntervalSeconds(seconds);}
+         @JavascriptInterface public int getSyncIntervalSeconds(){return BoatStationCoreService.getLivePublishIntervalSeconds();}
+         @JavascriptInterface public String getCoreVersion(){return CORE_VERSION;}
         @JavascriptInterface public String getApkVersion(){return BuildConfig.VERSION_NAME;}
         @JavascriptInterface public String getMode(){return"station";}
         @JavascriptInterface public void downloadApk(final String url){if(url==null||url.trim().isEmpty())return;runOnUiThread(()->{try{Intent i=new Intent(Intent.ACTION_VIEW,Uri.parse(url));i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);}catch(Exception ignored){}});}
