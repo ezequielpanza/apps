@@ -117,12 +117,12 @@ function createSharedModule(id,stationId,title,render){
   const key=moduleHistoryKey(stationId,id),details=document.createElement('details');details.className='boat-module';details.open=moduleOpenState.has(key)?moduleOpenState.get(key):!historyModuleIds.has(id);
   const heading=document.createElement('summary');heading.textContent=title;
   const content=document.createElement('div');content.className='boat-module-content';
-  details.append(heading,content);details.addEventListener('toggle',()=>{moduleOpenState.set(key,details.open);if(details.open&&historyModuleIds.has(id))loadModuleHistory(stationId,id)});
+  details.append(heading,content);details.addEventListener('toggle',()=>moduleOpenState.set(key,details.open));
   render(content);boatTelemetry.append(details)
 }
 function historyNote(content,message){const note=document.createElement('p');note.className='boat-module-empty';note.textContent=message;content.append(note)}
-function loadModuleHistory(stationId,id){
-  const key=moduleHistoryKey(stationId,id),cached=moduleHistoryCache.get(key);if(moduleHistoryLoading.has(key)||(cached&&!cached.error)||!boatSession)return;moduleHistoryCache.delete(key);
+function loadModuleHistory(stationId,id,{force=false}={}){
+  const key=moduleHistoryKey(stationId,id),cached=moduleHistoryCache.get(key);if(moduleHistoryLoading.has(key)||(!force&&cached&&!cached.error)||!boatSession)return;moduleHistoryCache.delete(key);
   moduleHistoryLoading.add(key);
   const since=Date.now()-24*60*60*1000,until=Date.now(),params=new URLSearchParams({module:id,stationId,since:String(since),until:String(until),limit:'500'});
   fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/module-history?'+params,{headers:{Authorization:'Bearer '+boatSession.token},cache:'no-store'})
@@ -172,11 +172,15 @@ function queueSharedModuleRender(id){
 }
 function renderSharedHistoryStatus(card,id,key,cached,stationId){
   const prior=card.nextElementSibling?.classList.contains('module-history-status')?card.nextElementSibling:null;
-  if(!moduleHistoryLoading.has(key)&&!cached?.error){prior?.remove();return}
-  const status=document.createElement('div');status.className='module-history-status';status.setAttribute('role','status');
-  const message=document.createElement('span');message.textContent=moduleHistoryLoading.has(key)?'Cargando histórico…':'No se pudo cargar el histórico: '+cached.error;
+  const loading=moduleHistoryLoading.has(key),status=document.createElement('div');status.className='module-history-status';status.setAttribute('role','status');
+  const message=document.createElement('span');
+  if(loading)message.textContent='Descargando el histórico solicitado…';
+  else if(cached?.error)message.textContent='No se pudo cargar el histórico: '+cached.error;
+  else if(cached)message.textContent=cached.points.length?'Histórico descargado: '+cached.points.length+' muestras de las últimas 24 h.':'No hay muestras históricas sincronizadas en las últimas 24 h.';
+  else message.textContent='El Dashboard muestra datos instantáneos. El histórico solo se descarga cuando lo solicitás.';
   status.append(message);
-  if(cached?.error){const retry=document.createElement('button');retry.type='button';retry.textContent='Reintentar';retry.addEventListener('click',()=>{moduleHistoryCache.delete(key);loadModuleHistory(stationId,id);renderSharedStationModules(boatStations)});status.append(retry)}
+  const action=document.createElement('button');action.type='button';action.disabled=loading;action.textContent=loading?'Descargando…':cached&&!cached.error?'Actualizar histórico (24 h)':cached?.error?'Reintentar':'Sincronizar histórico (24 h)';
+  action.addEventListener('click',()=>{loadModuleHistory(stationId,id,{force:true});renderSharedStationModules(boatStations)});status.append(action);
   if(prior)prior.replaceWith(status);else card.after(status)
 }
 function renderSharedStationModules(rows=boatStations){
@@ -210,12 +214,7 @@ function renderSharedStationModules(rows=boatStations){
     }
     remoteModuleCards.append(group.element)
   }
-  if(layoutChanged){
-    sharedHistoryObserver?.disconnect();
-    sharedHistoryObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
-      for(const entry of entries){if(!entry.isIntersecting)continue;const card=entry.target,id=card.dataset.id,stationId=card.dataset.stationId;sharedHistoryObserver.unobserve(card);if(historyModuleIds.has(id))loadModuleHistory(stationId,id)}
-    },{rootMargin:'160px'}):null
-  }
+  if(layoutChanged){sharedHistoryObserver?.disconnect();sharedHistoryObserver=null}
   for(const row of rows){
     const stationId=row.stationId,group=remoteStationGroups.get(stationId),catalog=remoteModuleCatalogs.get(stationId);
     if(!group||!catalog)continue;
@@ -229,8 +228,6 @@ function renderSharedStationModules(rows=boatStations){
       if(historyModuleIds.has(id)){
         const cached=moduleHistoryCache.get(key);
         if(cached&&!cached.error&&!remoteAppliedHistory.has(key)){remoteAppliedHistory.add(key);catalog.applyHistory(id,cached.points)}
-        else if(!cached&&sharedHistoryObserver)sharedHistoryObserver.observe(card);
-        else if(!cached)loadModuleHistory(stationId,id);
         renderSharedHistoryStatus(card,id,key,cached,stationId)
       }
     }
