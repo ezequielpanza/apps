@@ -224,8 +224,8 @@ function renderSharedStationModules(rows=boatStations){
     const stationId=row.stationId,telemetry=records.get(stationId)?.telemetry||row.telemetry||{};
     let catalog=remoteModuleCatalogs.get(stationId);
     if(!catalog){catalog=createStationModuleCatalog({readOnly:true,requestRender:queueSharedModuleRender});remoteModuleCatalogs.set(stationId,catalog)}
-    catalog.applySnapshot(telemetry);
-    let group=remoteStationGroups.get(stationId);if(!group){group={signature:''};remoteStationGroups.set(stationId,group);layoutChanged=true}
+    const snapshotStamp=Number(records.get(stationId)?.updatedAt)||Number(row.updatedAt)||0;if(group.snapshotStamp!==snapshotStamp){group.snapshotStamp=snapshotStamp;catalog.applySnapshot(telemetry)}
+    let group=remoteStationGroups.get(stationId);if(!group){group={signature:'',snapshotStamp:null};remoteStationGroups.set(stationId,group);layoutChanged=true}
     const order=Array.isArray(telemetry.layout?.order)?telemetry.layout.order:catalog.ids,allowed=modulesForLayout(order,catalog.modules),signature=JSON.stringify(allowed.map(module=>module.id));
     if(group.signature!==signature){
       for(const [key,item] of remoteModuleItems)if(item.dataset.stationId===stationId){item.remove();remoteModuleItems.delete(key)}
@@ -245,7 +245,7 @@ function renderSharedStationModules(rows=boatStations){
       const title=card.querySelector('.title');if(title){title.textContent=deviceName+' : '+module.name;title.setAttribute('aria-label',(card.classList.contains('collapsed')?'Expandir ':'Minimizar ')+title.textContent)}
       const summary=card.querySelector('.summary');if(summary)summary.textContent=module.summary();
       const content=card.querySelector('.page-content'),html=id!=='gps'?module.page(0):null,contentChanged=!!content&&id!=='gps'&&card.dataset.renderedModulePage!==html;if(contentChanged){content.innerHTML=html;card.dataset.renderedModulePage=html}
-      if(id!=='gps'&&(contentChanged||card.dataset.moduleMounted!=='1')||id==='gps'&&card.dataset.moduleMounted!=='1'){for(const button of content?.querySelectorAll('button')||[])button.type='button';module.afterRender?.(card);remotePageLayout.mountCard(card);card.dataset.moduleMounted='1'}applyDashboardModuleSize(item);
+      if(id!=='gps'&&(contentChanged||card.dataset.moduleMounted!=='1')||id==='gps'&&card.dataset.moduleMounted!=='1'){module.afterRender?.(card);remotePageLayout.mountCard(card);card.dataset.moduleMounted='1'}applyDashboardModuleSize(item);
       if(historyModuleIds.has(id)){
         const cached=moduleHistoryCache.get(key);if(cached&&!cached.error&&!remoteAppliedHistory.has(key)){remoteAppliedHistory.add(key);catalog.applyHistory(id,cached.points)}
         renderSharedHistoryStatus(card,id,key,cached,stationId)
