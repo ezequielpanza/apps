@@ -87,7 +87,8 @@ export class StationState {
     let storedToken = await this.state.storage.get('token');
 
     if (request.method === 'POST' && url.pathname.endsWith('/state')) {
-      const body = await request.json();
+      const rawBody = await request.text(), body = JSON.parse(rawBody);
+      const sourcePayloadBytes = new TextEncoder().encode(rawBody).byteLength;
       if (!body || !body.token) return json({error: 'missing token'}, 400);
       if (storedToken && storedToken !== body.token) return json({error: 'unauthorized'}, 401);
       if (!storedToken) await this.state.storage.put('token', body.token);
@@ -105,7 +106,7 @@ export class StationState {
           const id = this.env.BOATS.idFromName(boatId);
           await this.env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/live', {
             method: 'POST', headers: {'content-type': 'application/json'},
-            body: JSON.stringify({boatId, stationId, updatedAt: record.updatedAt, boatName: record.boatName, version: record.version, snapshot})
+            body: JSON.stringify({boatId, stationId, updatedAt: record.updatedAt, boatName: record.boatName, version: record.version, sourcePayloadBytes, snapshot})
           }));
         } catch { /* Keep station state available if the additive Boat mirror is unavailable. */ }
       }
@@ -442,12 +443,26 @@ export class BoatSnapshots {
       const identity = validateBoatSource(body);
       if (!identity || !body?.snapshot || typeof body.snapshot !== 'object') return json({error: 'invalid live snapshot'}, 400);
       const stationId = identity.stationId, key = 'live:' + stationId, prior = await this.state.storage.get(key);
-      const updatedAt = Number(body.updatedAt) || Date.now(), priorUpdatedAt = Number(prior?.updatedAt) || 0;
-      const receivedCount = Math.max(0, Number(prior?.receivedCount) || 0) + (updatedAt > priorUpdatedAt ? 1 : 0);
+      const updatedAt = Number(body.updatedAt) || Date.now(), priorUpdatedAt = Number(prior?.updatedAt) || 0, isNewSnapshot = updatedAt > priorUpdatedAt;
+      const sourcePayloadBytes = Number(body.sourcePayloadBytes), snapshotBytes = Number.isSafeInteger(sourcePayloadBytes) && sourcePayloadBytes >= 0 ? sourcePayloadBytes : new TextEncoder().encode(JSON.stringify(body.snapshot)).byteLength;
+      const receivedCount = Math.max(0, Number(prior?.receivedCount) || 0) + (isNewSnapshot ? 1 : 0);
+      const receivedBytes = Math.max(0, Number(prior?.receivedBytes) || 0) + (isNewSnapshot ? snapshotBytes : 0);
       const receivedSince = Number(prior?.receivedSince) || Date.now();
-      const live = {stationId, boatName: String(body.boatName || 'Boat Station'), updatedAt, version: body.version || null, snapshot: stripSnapshotHistory(body.snapshot), receivedCount, receivedSince};
+      const live = {stationId, boatName: String(body.boatName || 'Boat Station'), updatedAt, version: body.version || null, snapshot: stripSnapshotHistory(body.snapshot), receivedCount, receivedBytes, receivedSince};
       await this.state.storage.put(key, live);
       return json({ok: true});
+    }
+    if (request.method === 'POST' && url.pathname === '/stations/counter-reset') {
+      const session = await this.sessionFor(request);
+      if (session?.role !== 'dashboard') return json({error: 'unauthorized'}, 401);
+      const body = await request.json().catch(() => null), stationId = String(body?.stationId || '').trim();
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(stationId)) return json({error: 'invalid station id'}, 400);
+      const key = 'live:' + stationId, live = await this.state.storage.get(key);
+      if (!live) return json({error: 'station is not linked to this Boat'}, 404);
+      const resetAt = Date.now();
+      live.receivedCount = 0; live.receivedBytes = 0; live.receivedSince = resetAt;
+      await this.state.storage.put(key, live);
+      return json({ok: true, stationId, receivedCount: 0, receivedBytes: 0, receivedSince: resetAt});
     }
     if (request.method === 'POST' && url.pathname === '/stations/disconnect') {
       const session = await this.sessionFor(request);
@@ -470,7 +485,7 @@ export class BoatSnapshots {
       const session = await this.sessionFor(request);
       if (!session || !['dashboard', 'client'].includes(session.role)) return json({error: 'unauthorized'}, 401);
       const liveRows = await this.state.storage.list({prefix: 'live:'});
-      const stations = [...liveRows.values()].map(row => ({stationId: row.stationId, name: row.boatName, updatedAt: row.updatedAt, telemetry: row.snapshot?.telemetry || row.snapshot || {}, receivedCount: Number(row.receivedCount) || 0, receivedSince: Number(row.receivedSince) || 0})).sort((a, b) => a.name.localeCompare(b.name));
+      const stations = [...liveRows.values()].map(row => ({stationId: row.stationId, name: row.boatName, updatedAt: row.updatedAt, telemetry: row.snapshot?.telemetry || row.snapshot || {}, receivedCount: Number(row.receivedCount) || 0, receivedBytes: Number(row.receivedBytes) || 0, receivedSince: Number(row.receivedSince) || 0})).sort((a, b) => a.name.localeCompare(b.name));
       const clientPresence = ['client', 'dashboard'].includes(session.role) ? {clientId: session.clientId, clientName: session.clientName || 'Boat Station Dashboard'} : null;
       if (clientPresence?.clientId) await this.state.storage.put('client:' + session.clientId, {name: clientPresence.clientName, lastSeen: Date.now()});
       return json({stations, updatedAt: Date.now(), clientPresence});
@@ -854,6 +869,18 @@ export default {
       return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/stations/disconnect', {
         method: 'POST', headers: {Authorization: request.headers.get('authorization') || '', 'content-type': 'application/json'},
         body: JSON.stringify({boatId, stationId})
+      }));
+    }
+    const stationCounterResetMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/stations\/([^/]+)\/counter-reset$/);
+    if (stationCounterResetMatch) {
+      if (request.method !== 'POST') return json({error: 'method not allowed'}, 405);
+      let boatId = '', stationId = '';
+      try { boatId = decodeURIComponent(stationCounterResetMatch[1]); stationId = decodeURIComponent(stationCounterResetMatch[2]); } catch { return json({error: 'invalid Boat or station id'}, 400); }
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(boatId) || !/^[A-Za-z0-9_-]{1,120}$/.test(stationId) || !env.BOATS) return json({error: 'invalid Boat or station id'}, 400);
+      const id = env.BOATS.idFromName(boatId);
+      return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/stations/counter-reset', {
+        method: 'POST', headers: {Authorization: request.headers.get('authorization') || '', 'content-type': 'application/json'},
+        body: JSON.stringify({stationId})
       }));
     }
     const boatStateMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/state$/);
