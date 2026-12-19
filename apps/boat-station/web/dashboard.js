@@ -211,7 +211,7 @@ function remoteDashboardMount(){
   const main=document.createElement('main');main.className='shared-dashboard-module-view';main.id='cards';remoteModuleShadow.append(main);remoteModuleCards=main;remotePageLayout=createPageLayoutEngine(remoteModuleCards);
   function openDashboardModuleMenu(button){
     const card=button.closest('.card'),item=card?.closest('.dashboard-module-item');if(!card||!item)return;
-    const open=main.querySelector('.dashboard-module-config-menu');if(open){const same=open.dataset.moduleKey===item.dataset.moduleKey;open.remove();if(same)return}
+    const open=main.querySelector('.dashboard-module-config-menu');if(open){const same=open.dataset.moduleKey===item.dataset.moduleKey;open.previousElementSibling?.setAttribute('aria-expanded','false');open.remove();if(same)return}
     const menu=document.createElement('div');menu.className='dashboard-module-config-menu';menu.dataset.moduleKey=item.dataset.moduleKey;menu.setAttribute('role','menu');
     const collapsed=card.classList.contains('collapsed'),collapse=document.createElement('button'),reset=document.createElement('button');
     collapse.type='button';collapse.setAttribute('role','menuitem');collapse.dataset.dashboardModuleAction='collapse';collapse.textContent=collapsed?'Expandir módulo':'Minimizar módulo';
@@ -223,16 +223,16 @@ function remoteDashboardMount(){
     const action=event.target.closest('[data-dashboard-module-action]');
     if(action&&main.contains(action)){
       const menu=action.closest('.dashboard-module-config-menu'),item=menu?.closest('.dashboard-module-item')||main.querySelector('.dashboard-module-item[data-module-key="'+CSS.escape(menu?.dataset.moduleKey||'')+'"]'),card=item?.querySelector('.card');
-      if(action.dataset.dashboardModuleAction==='collapse'){card?.querySelector('[data-collapse-module]')?.click();menu?.remove();return}
+      if(action.dataset.dashboardModuleAction==='collapse'){card?.querySelector('[data-collapse-module]')?.click();menu?.previousElementSibling?.setAttribute('aria-expanded','false');menu?.remove();return}
       if(action.dataset.dashboardModuleAction==='reset-size'&&item){
         const layout=readDashboardLayout();delete layout.sizes[item.dataset.moduleKey];try{localStorage.setItem(dashboardLayoutKey(),JSON.stringify(layout))}catch{}
         item.dataset.defaultSpan=String(dashboardDefaultSpan());item.style.removeProperty('--dashboard-card-span');
         for(const page of item.querySelectorAll('.page'))page.style.removeProperty('--page-content-height');
         const viewport=item.querySelector('.viewport');if(viewport)viewport.style.removeProperty('height');
-        applyDashboardModuleSize(item);menu.remove();queueDashboardPacking();return
+        applyDashboardModuleSize(item);menu.previousElementSibling?.setAttribute('aria-expanded','false');menu.remove();queueDashboardPacking();return
       }
     }
-    const existing=main.querySelector('.dashboard-module-config-menu');if(existing&&!existing.contains(event.target))existing.remove();
+    const existing=main.querySelector('.dashboard-module-config-menu');if(existing&&!existing.contains(event.target)){existing.previousElementSibling?.setAttribute('aria-expanded','false');existing.remove()}
     const toggle=event.target.closest('[data-collapse-module]');if(!toggle||!main.contains(toggle))return;
     const card=toggle.closest('.card'),item=card?.closest('.dashboard-module-item');if(!card||!item)return;
     const collapsed=!card.classList.contains('collapsed');card.classList.toggle('collapsed',collapsed);toggle.setAttribute('aria-expanded',String(!collapsed));toggle.setAttribute('aria-label',(collapsed?'Expandir ':'Minimizar ')+(toggle.textContent||'módulo').trim());
