@@ -534,9 +534,12 @@ export class BoatSnapshots {
       if(!/^[A-Za-z0-9_-]{1,120}$/.test(stationId)||![24,168].includes(hours))return json({error:'invalid station or hours'},400);
       if(!await this.state.storage.get('live:'+stationId))return json({error:'station is not linked to this Boat'},404);
       if(!this.env.STATIONS)return json({error:'station storage is not configured'},503);
-      const requestId=crypto.randomUUID(),createdAt=Date.now(),key='snapshot-backfill:'+requestId;
       const oldRequests=await this.state.storage.list({prefix:'snapshot-backfill:'});
-      for(const [oldKey,old] of oldRequests)if(Date.now()-Number(old?.createdAt||0)>24*60*60*1000)await this.state.storage.delete(oldKey);
+      for(const [oldKey,old] of oldRequests){
+        if(Date.now()-Number(old?.createdAt||0)>24*60*60*1000){await this.state.storage.delete(oldKey);continue}
+        if(old?.status==='pending'&&old.stationId===stationId&&Number(old.hours)===hours)return json({ok:true,...old,reused:true});
+      }
+      const requestId=crypto.randomUUID(),createdAt=Date.now(),key='snapshot-backfill:'+requestId;
       const state={requestId,stationId,hours,status:'pending',uploadedCount:0,createdAt};
       await this.state.storage.put(key,state);
       const stationObjectId=this.env.STATIONS.idFromName(stationId);
