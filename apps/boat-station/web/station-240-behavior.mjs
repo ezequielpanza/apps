@@ -2,7 +2,7 @@ export function shouldEnablePullRefresh(isNativeApp){return !isNativeApp}
 export function autoApprovedClientIds(clients){return new Set((Array.isArray(clients)?clients:[]).map(client=>String(client?.id||'')).filter(Boolean))}
 export function stationCloudStatusFor(lastCloud,lastSnapshot,hasClient,now=Date.now()){
   const cloudFresh=lastCloud>0&&now-lastCloud<=45000,snapshotFresh=lastSnapshot>0&&now-lastSnapshot<=45000;
-  return cloudFresh&&hasClient&&snapshotFresh?'green':cloudFresh?'yellow':'red';
+  return !cloudFresh?'red':!hasClient?'blue':snapshotFresh?'green':'yellow';
 }
 export function snapshotAckIsFresh(record,requestedSampleTime,now=Date.now()){
   const updatedAt=Number(record?.updatedAt)||0,remoteSnapshot=record?.snapshot?.telemetry||record?.snapshot||{},remoteSampleTime=Number(remoteSnapshot.time)||0,age=now-updatedAt;
