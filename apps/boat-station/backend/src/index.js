@@ -441,8 +441,12 @@ export class BoatSnapshots {
       const body = await request.json().catch(() => null);
       const identity = validateBoatSource(body);
       if (!identity || !body?.snapshot || typeof body.snapshot !== 'object') return json({error: 'invalid live snapshot'}, 400);
-      const live = {stationId: identity.stationId, boatName: String(body.boatName || 'Boat Station'), updatedAt: Number(body.updatedAt) || Date.now(), version: body.version || null, snapshot: stripSnapshotHistory(body.snapshot)};
-      await this.state.storage.put('live:' + identity.stationId, live);
+      const stationId = identity.stationId, key = 'live:' + stationId, prior = await this.state.storage.get(key);
+      const updatedAt = Number(body.updatedAt) || Date.now(), priorUpdatedAt = Number(prior?.updatedAt) || 0;
+      const receivedCount = Math.max(0, Number(prior?.receivedCount) || 0) + (updatedAt > priorUpdatedAt ? 1 : 0);
+      const receivedSince = Number(prior?.receivedSince) || Date.now();
+      const live = {stationId, boatName: String(body.boatName || 'Boat Station'), updatedAt, version: body.version || null, snapshot: stripSnapshotHistory(body.snapshot), receivedCount, receivedSince};
+      await this.state.storage.put(key, live);
       return json({ok: true});
     }
     if (request.method === 'POST' && url.pathname === '/stations/disconnect') {
@@ -466,12 +470,7 @@ export class BoatSnapshots {
       const session = await this.sessionFor(request);
       if (!session || !['dashboard', 'client'].includes(session.role)) return json({error: 'unauthorized'}, 401);
       const liveRows = await this.state.storage.list({prefix: 'live:'});
-      this.ensureSchema();
-      const snapshotCountSince = Date.now() - 7 * 24 * 60 * 60 * 1000;
-      const stations = [...liveRows.values()].map(row => {
-        const countRow = this.state.storage.sql.exec("SELECT COUNT(*) AS count FROM snapshots WHERE station_id = ? AND record_type = 'full' AND time_ms >= ?", row.stationId, snapshotCountSince).toArray()[0];
-        return {stationId: row.stationId, name: row.boatName, updatedAt: row.updatedAt, telemetry: row.snapshot?.telemetry || row.snapshot || {}, snapshotCount7d: Number(countRow?.count) || 0, snapshotCountSince};
-      }).sort((a, b) => a.name.localeCompare(b.name));
+      const stations = [...liveRows.values()].map(row => ({stationId: row.stationId, name: row.boatName, updatedAt: row.updatedAt, telemetry: row.snapshot?.telemetry || row.snapshot || {}, receivedCount: Number(row.receivedCount) || 0, receivedSince: Number(row.receivedSince) || 0})).sort((a, b) => a.name.localeCompare(b.name));
       const clientPresence = ['client', 'dashboard'].includes(session.role) ? {clientId: session.clientId, clientName: session.clientName || 'Boat Station Dashboard'} : null;
       if (clientPresence?.clientId) await this.state.storage.put('client:' + session.clientId, {name: clientPresence.clientName, lastSeen: Date.now()});
       return json({stations, updatedAt: Date.now(), clientPresence});
