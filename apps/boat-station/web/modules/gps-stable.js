@@ -326,7 +326,7 @@ export function createGpsModule(requestRender,{readOnly=false}={}){
     drawAnchorLink(map,position,linkAnchor);
     requestAnimationFrame(()=>{if(gpsMap===map&&gpsMapElement?.isConnected)map.invalidateSize({pan:false})});
   }
-  undefined
+  function afterRender(root){state.root=root;if(mapVisible())draw(root);requestAnimationFrame(()=>{if(state.root===root&&root.isConnected)draw(root)});if(readOnly)return;root.querySelectorAll('[data-gps-action]').forEach(btn=>btn.addEventListener('click',e=>{e.stopPropagation();handleAction(btn.dataset.gpsAction,root)}));const mapEl=root.querySelector('[data-gps-map]');mapEl?.addEventListener('pointerdown',()=>{if(state.centerMode!=='off'&&!state.anchorSelection)disableCentering()},{passive:true});syncCenterButton(root);}
   if(!readOnly)window.addEventListener('boatstation-page-change',event=>{if(event.detail?.id!=='gps')return;const root=state.root;requestAnimationFrame(()=>{if(root?.isConnected)draw(root)})});
   function sampledRoute(){const route=state.route;if(route.length<=REMOTE_ROUTE_POINTS)return route.map(p=>({...p}));const step=(route.length-1)/(REMOTE_ROUTE_POINTS-1),out=[];for(let i=0;i<REMOTE_ROUTE_POINTS;i++)out.push({...route[Math.min(route.length-1,Math.round(i*step))]});return out}
   function sampledHistoryRoute(){const points=state.historyRoute;if(points.length<=REMOTE_HISTORY_POINTS)return points.map(p=>({...p}));const step=(points.length-1)/(REMOTE_HISTORY_POINTS-1),out=[];for(let i=0;i<REMOTE_HISTORY_POINTS;i++)out.push({...points[Math.min(points.length-1,Math.round(i*step))]});return out}
