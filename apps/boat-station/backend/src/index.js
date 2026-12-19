@@ -58,6 +58,16 @@ export class StationState {
       }
       return json({ok: true, boatId, boatName, stationId});
     }
+    if (request.method === 'POST' && url.pathname.endsWith('/internal/disconnect')) {
+      const stationId = routeStationId(url.pathname), body = await request.json().catch(() => null), expectedBoatId = String(body?.boatId || '').trim();
+      if (!stationId || !/^[A-Za-z0-9_-]{1,120}$/.test(expectedBoatId)) return json({error: 'invalid station or Boat identity'}, 400);
+      const currentBoatId = String(await this.state.storage.get('boatId') || stationId);
+      if (currentBoatId !== expectedBoatId) return json({error: 'station is no longer linked to this Boat'}, 409);
+      await this.state.storage.put('boatId', stationId);
+      await this.state.storage.put('boatAssociationExplicit', false);
+      await this.state.storage.delete('associatedBoatName');
+      return json({ok: true, stationId, boatId: expectedBoatId});
+    }
     if (request.method === 'POST' && url.pathname.endsWith('/boat-association')) {
       const associationToken = this.env.BOAT_ASSOCIATION_TOKEN;
       const bearer = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1] || '';
@@ -434,6 +444,23 @@ export class BoatSnapshots {
       const live = {stationId: identity.stationId, boatName: String(body.boatName || 'Boat Station'), updatedAt: Number(body.updatedAt) || Date.now(), version: body.version || null, snapshot: stripSnapshotHistory(body.snapshot)};
       await this.state.storage.put('live:' + identity.stationId, live);
       return json({ok: true});
+    }
+    if (request.method === 'POST' && url.pathname === '/stations/disconnect') {
+      const session = await this.sessionFor(request);
+      if (session?.role !== 'dashboard') return json({error: 'unauthorized'}, 401);
+      const body = await request.json().catch(() => null), stationId = String(body?.stationId || '').trim(), boatId = String(body?.boatId || '').trim();
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(stationId) || !/^[A-Za-z0-9_-]{1,120}$/.test(boatId)) return json({error: 'invalid station or Boat identity'}, 400);
+      const live = await this.state.storage.get('live:' + stationId);
+      if (!live) return json({error: 'station is not linked to this Boat'}, 404);
+      if (!this.env.STATIONS) return json({error: 'station storage is not configured'}, 503);
+      const stationObjectId = this.env.STATIONS.idFromName(stationId);
+      const response = await this.env.STATIONS.get(stationObjectId).fetch(new Request('https://station.internal/api/station/' + encodeURIComponent(stationId) + '/internal/disconnect', {
+        method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({boatId})
+      }));
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) return json({error: result.error || 'could not disconnect station'}, response.status);
+      await this.state.storage.delete('live:' + stationId);
+      return json({ok: true, stationId});
     }
     if (request.method === 'GET' && url.pathname === '/state') {
       const session = await this.sessionFor(request);
@@ -812,6 +839,18 @@ export default {
       if (!/^[A-Za-z0-9_-]{1,120}$/.test(boatId) || !env.BOATS) return json({error: 'invalid boatId'}, 400);
       const id = env.BOATS.idFromName(boatId);
       return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/sessions/revoke', {method: 'POST', headers: {Authorization: request.headers.get('authorization') || ''}}));
+    }
+    const stationDisconnectMatch = url.pathname.match(/^\\/api\\/boat\\/([^/]+)\\/stations\\/([^/]+)\\/disconnect$/);
+    if (stationDisconnectMatch) {
+      if (request.method !== 'POST') return json({error: 'method not allowed'}, 405);
+      let boatId = '', stationId = '';
+      try { boatId = decodeURIComponent(stationDisconnectMatch[1]); stationId = decodeURIComponent(stationDisconnectMatch[2]); } catch { return json({error: 'invalid Boat or station id'}, 400); }
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(boatId) || !/^[A-Za-z0-9_-]{1,120}$/.test(stationId) || !env.BOATS) return json({error: 'invalid Boat or station id'}, 400);
+      const id = env.BOATS.idFromName(boatId);
+      return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/stations/disconnect', {
+        method: 'POST', headers: {Authorization: request.headers.get('authorization') || '', 'content-type': 'application/json'},
+        body: JSON.stringify({boatId, stationId})
+      }));
     }
     const boatStateMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/state$/);
     if (boatStateMatch) {
