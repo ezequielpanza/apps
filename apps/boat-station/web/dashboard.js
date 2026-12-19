@@ -97,7 +97,33 @@ async function setStationLiveInterval(row,seconds,button){
   }catch(error){liveIntervalPending.delete(stationId);sensorStatus.textContent=error.message||'No se pudo cambiar la frecuencia.';render()}
   finally{const current=$('boatList').querySelector('[data-live-interval="'+CSS.escape(stationId)+'"]');if(current)current.disabled=false}
 }
+async function ensureSnapshotRetentionControl(){
+  const list=$('boatList');if(!boatSession||!list||$('snapshotRetentionControl'))return;
+  const card=document.createElement('section');card.className='boat-retention-card';card.id='snapshotRetentionControl';
+  const label=document.createElement('label');label.textContent='Retención cloud de snapshots';
+  const select=document.createElement('select');select.setAttribute('aria-label','Retención cloud de snapshots');
+  for(const [days,title] of [[7,'7 días'],[30,'30 días'],[90,'90 días'],[365,'365 días'],[0,'Sin límite (más almacenamiento)']]){const option=document.createElement('option');option.value=String(days);option.textContent=title;select.append(option)}
+  const status=document.createElement('span');status.className='boat-retention-status';status.textContent='Leyendo configuración…';
+  const save=document.createElement('button');save.type='button';save.textContent='Aplicar retención';
+  const currentText=document.createElement('span');currentText.className='boat-retention-current';
+  card.append(label,select,save,currentText,status);list.before(card);
+  let currentDays=7;
+  try{const response=await fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/snapshot-retention',{headers:{Authorization:'Bearer '+boatSession.token},cache:'no-store'}),data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'No se pudo leer la retención.');currentDays=Number(data.days);select.value=String(currentDays);currentText.textContent='Actual: '+(currentDays===0?'sin límite':currentDays+' días');status.textContent=currentDays===0?'El almacenamiento cloud crecerá sin purga automática.':'El histórico local del teléfono sigue limitado a 7 días.'}
+  catch(error){status.textContent=error.message||'No se pudo leer la retención.';save.disabled=true;return}
+  save.addEventListener('click',async()=>{
+    const next=Number(select.value),reduces=next>0&&(currentDays===0||next<currentDays);
+    if(reduces&&!window.confirm('Reducir la retención cloud a '+next+' días borrará permanentemente snapshots cloud más antiguos que ese plazo para todo este Boat. No afecta la base local de 7 días. ¿Purgar los datos antiguos?')){select.value=String(currentDays);return}
+    save.disabled=true;status.textContent='Guardando retención…';
+    try{
+      const response=await fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/snapshot-retention',{method:'POST',headers:{Authorization:'Bearer '+boatSession.token,'content-type':'application/json'},body:JSON.stringify({days:next,confirmPurge:reduces}),cache:'no-store'}),data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||'No se pudo guardar la retención.');
+      currentDays=Number(data.days);select.value=String(currentDays);currentText.textContent='Actual: '+(currentDays===0?'sin límite':currentDays+' días');status.textContent=data.purged>0?'Retención aplicada; se purgaron '+Number(data.purged).toLocaleString()+' filas antiguas.':'Retención aplicada; '+(currentDays===0?'sin purga automática.':'el teléfono mantiene 7 días localmente.');
+    }catch(error){status.textContent=error.message||'No se pudo guardar la retención.';select.value=String(currentDays)}
+    finally{save.disabled=false}
+  });
+}
 function render(){
+  ensureSnapshotRetentionControl();
   const previous=selected,rows=stations();
   if(!rows.some(row=>row.stationId===selected))selected=rows[0]?.stationId||'';
   if(previous!==selected&&selected)sessionStorage.setItem('bs.boat.activeStation',selected);
@@ -137,6 +163,7 @@ function addModuleMetrics(content,items){
   content.append(grid)
 }
 const moduleHistoryCache=new Map(),moduleHistoryLoading=new Set(),moduleOpenState=new Map();
+const snapshotBackfillRequests=new Map();
 const historyModuleIds=new Set(['batteryHistory','seastateHistory']);
 function moduleHistoryKey(stationId,id){return stationId+':'+id}
 function createSharedModule(id,stationId,title,render){
@@ -147,11 +174,37 @@ function createSharedModule(id,stationId,title,render){
   render(content);boatTelemetry.append(details)
 }
 function historyNote(content,message){const note=document.createElement('p');note.className='boat-module-empty';note.textContent=message;content.append(note)}
+async function requestStationSnapshotBackfill(stationId,hours){
+  if(!boatSession||!stationId)return;
+  const key=stationId+':'+hours,active=snapshotBackfillRequests.get(key);if(active)return active;
+  const promise=(async()=>{
+    const base=backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/stations/'+encodeURIComponent(stationId)+'/snapshot-backfill';
+    const response=await fetch(base,{method:'POST',headers:{Authorization:'Bearer '+boatSession.token,'content-type':'application/json'},body:JSON.stringify({hours}),cache:'no-store'}),data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||'No se pudo solicitar el backfill de snapshots.');
+    const requestId=String(data.requestId||'');if(!requestId)throw new Error('El servidor no devolvió el identificador de sincronización.');
+    const notice=$('stationLinkedNotice');if(notice){notice.textContent='Solicitando snapshots locales de '+(hours===24?'24 h':'7 días')+' a la estación…';notice.hidden=false}
+    const statusUrl=base+'/'+encodeURIComponent(requestId),started=Date.now();
+    while(Date.now()-started<10*60*1000){
+      const statusResponse=await fetch(statusUrl,{headers:{Authorization:'Bearer '+boatSession.token},cache:'no-store'}),state=await statusResponse.json().catch(()=>({}));
+      if(!statusResponse.ok)throw new Error(state.error||'No se pudo consultar el estado del backfill.');
+      if(state.status==='complete'){
+        if(notice)notice.textContent=state.uploadedCount>0?'Se recibieron '+Number(state.uploadedCount).toLocaleString()+' snapshots de la estación. Cargando el historial…':'No hay snapshots locales adicionales en ese rango. Cargando el historial cloud…';
+        return true;
+      }
+      if(state.status==='failed')throw new Error(state.error||'La estación no pudo completar el backfill.');
+      if(notice)notice.textContent='Backfill '+(hours===24?'24 h':'7 días')+' pendiente: '+Number(state.uploadedCount||0).toLocaleString()+' snapshots cargados.';
+      await new Promise(resolve=>setTimeout(resolve,2500));
+    }
+    throw new Error('El backfill sigue pendiente; la estación puede estar desconectada o transfiriendo el histórico.');
+  })().finally(()=>snapshotBackfillRequests.delete(key));
+  snapshotBackfillRequests.set(key,promise);return promise;
+}
 function loadModuleHistory(stationId,id,{force=false,hours=24}={}){
   const key=moduleHistoryKey(stationId,id),cached=moduleHistoryCache.get(key);if(moduleHistoryLoading.has(key)||(!force&&cached&&!cached.error)||!boatSession)return;moduleHistoryCache.delete(key);
   moduleHistoryLoading.add(key);
   const retention=Math.max(24,Math.min(168,Number(hours)||24)),since=Date.now()-retention*60*60*1000,until=Date.now(),params=new URLSearchParams({module:id,stationId,since:String(since),until:String(until),limit:'500'});
-  fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/module-history?'+params,{headers:{Authorization:'Bearer '+boatSession.token},cache:'no-store'})
+  const backfill=force?requestStationSnapshotBackfill(stationId,retention):Promise.resolve();
+  backfill.then(()=>fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/module-history?'+params,{headers:{Authorization:'Bearer '+boatSession.token},cache:'no-store'}))
     .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'No se pudo cargar el historial.');return data})
     .then(data=>{const entry={points:Array.isArray(data.points)?data.points:[],count:Number(data.count)||0,since,until,hours:retention};moduleHistoryCache.set(key,entry);const catalog=remoteModuleCatalogs.get(stationId);if(catalog){remoteAppliedHistory.add(key);catalog.applyHistory(id,entry.points)}})
     .catch(error=>moduleHistoryCache.set(key,{error:error.message||'No se pudo cargar el historial.',points:[]}))
