@@ -224,8 +224,8 @@ function renderSharedStationModules(rows=boatStations){
     const stationId=row.stationId,telemetry=records.get(stationId)?.telemetry||row.telemetry||{};
     let catalog=remoteModuleCatalogs.get(stationId);
     if(!catalog){catalog=createStationModuleCatalog({readOnly:true,requestRender:queueSharedModuleRender});remoteModuleCatalogs.set(stationId,catalog)}
-    const snapshotStamp=Number(records.get(stationId)?.updatedAt)||Number(row.updatedAt)||0;if(group.snapshotStamp!==snapshotStamp){group.snapshotStamp=snapshotStamp;catalog.applySnapshot(telemetry)}
     let group=remoteStationGroups.get(stationId);if(!group){group={signature:'',snapshotStamp:null};remoteStationGroups.set(stationId,group);layoutChanged=true}
+    const snapshotStamp=Number(records.get(stationId)?.updatedAt)||Number(row.updatedAt)||0;if(group.snapshotStamp!==snapshotStamp){group.snapshotStamp=snapshotStamp;catalog.applySnapshot(telemetry)}
     const order=Array.isArray(telemetry.layout?.order)?telemetry.layout.order:catalog.ids,allowed=modulesForLayout(order,catalog.modules),signature=JSON.stringify(allowed.map(module=>module.id));
     if(group.signature!==signature){
       for(const [key,item] of remoteModuleItems)if(item.dataset.stationId===stationId){item.remove();remoteModuleItems.delete(key)}
