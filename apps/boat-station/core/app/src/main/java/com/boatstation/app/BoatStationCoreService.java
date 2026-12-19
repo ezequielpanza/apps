@@ -103,6 +103,7 @@ public class BoatStationCoreService extends Service implements LocationListener 
     private static final String PREF_GPS_ANCHOR_TRIPPED = "gpsAnchorTripped";
     private static final long SYNC_INTERVAL_MS = 5000L;
     private static final String PREF_SYNC_INTERVAL_SECONDS = "syncIntervalSeconds";
+    private static final String PREF_LIVE_PUBLISH_INTERVAL_SECONDS = "livePublishIntervalSeconds";
     private static final String PREF_WIFI_ONLY = "wifiOnly";
     private static final long MAX_BACKOFF_MS = 60000L;
     private static final int HTTP_TIMEOUT_MS = 7000;
@@ -733,10 +734,8 @@ public class BoatStationCoreService extends Service implements LocationListener 
                 try {
                     String mode = getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_SYNC_MODE, "");
                     if (MODE_SERVER.equals(mode)) {
-                        if (stationPublishRequested) {
-                            publishStationState();
-                            stationPublishRequested = false;
-                        }
+                        publishStationState();
+                        stationPublishRequested = false;
                         pollServerTtsCommands();
                     } else if (MODE_CLIENT.equals(mode)) pollRemoteStation();
                 } catch (Exception e) {
@@ -786,6 +785,29 @@ public class BoatStationCoreService extends Service implements LocationListener 
         BoatStationCoreService service=activeService;if(service==null)return false;service.setSyncIntervalSeconds(seconds);return true;
     }
 
+    public int getLivePublishIntervalSeconds() {
+        int value = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(PREF_LIVE_PUBLISH_INTERVAL_SECONDS, 5);
+        return value == 10 || value == 30 || value == 60 ? value : 5;
+    }
+
+    public boolean setLivePublishIntervalSeconds(int seconds) {
+        if (seconds != 5 && seconds != 10 && seconds != 30 && seconds != 60) return false;
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt(PREF_LIVE_PUBLISH_INTERVAL_SECONDS, seconds).apply();
+        Handler handler = syncHandler;
+        if (handler != null) handler.post(() -> scheduleSync(0L));
+        return true;
+    }
+
+    public static int getLivePublishIntervalSeconds() {
+        BoatStationCoreService service = activeService;
+        return service == null ? 5 : service.getLivePublishIntervalSeconds();
+    }
+
+    public static boolean updateLivePublishIntervalSeconds(int seconds) {
+        BoatStationCoreService service = activeService;
+        return service != null && service.setLivePublishIntervalSeconds(seconds);
+    }
+
     private long nextSyncDelay() {
         if (!networkAvailable()) return 10000L;
         if (consecutiveSyncFailures > 0) {
@@ -793,7 +815,7 @@ public class BoatStationCoreService extends Service implements LocationListener 
             return Math.min(MAX_BACKOFF_MS, 2000L * (1L << exponent));
         }
         String mode = getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_SYNC_MODE, "");
-        if (MODE_SERVER.equals(mode)) return 30000L;
+        if (MODE_SERVER.equals(mode)) return 1000L * getLivePublishIntervalSeconds();
         return Math.max(SYNC_INTERVAL_MS,Math.min(600000L,1000L*getSharedPreferences(PREFS, MODE_PRIVATE).getInt(PREF_SYNC_INTERVAL_SECONDS,5)));
     }
 
