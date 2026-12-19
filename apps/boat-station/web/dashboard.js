@@ -233,21 +233,6 @@ function renderTelemetry(rows){
   selectedStationName.textContent=rows.length===1?(records.get(selected)?.telemetry?.stationName||selectedRow.name||'Estación'):(rows.length+' estaciones · vista conjunta');
   renderSharedStationModules(rows)
 }
-async function fetchBoatState(){function renderTelemetry(row){
-  const mount=remoteDashboardMount();
-  if(!row){
-    selectedStationName.textContent='';remoteModuleCatalog=null;remoteModuleStationId=null;
-    const note=document.createElement('p');note.className='muted';note.textContent='No hay estaciones asociadas al Boat todavía.';mount.replaceChildren(mount.querySelector('link'),mount.querySelector('style'),note);return
-  }
-  const record=records.get(row.stationId),t=record?.telemetry||{};
-  selectedStationName.textContent=t.stationName||row.name||'Estación';
-  if(remoteModuleStationId!==row.stationId){
-    remoteModuleStationId=row.stationId;
-    remoteModuleCatalog=createStationModuleCatalog({readOnly:true,requestRender:queueSharedModuleRender})
-  }
-  remoteModuleCatalog.applySnapshot(t);
-  renderSharedStationModules()
-}
 async function fetchBoatState(){
   if(!boatSession)return;
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
