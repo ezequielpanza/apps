@@ -154,6 +154,15 @@ export class StationState {
       return json(stripSnapshotHistory((await this.state.storage.get('state')) || {updatedAt: 0, boatName: 'Boat Station', snapshot: {}}));
     }
 
+    if (request.method === 'POST' && url.pathname === '/internal/live-interval') {
+      const body = await request.json().catch(() => null), intervalSeconds = Number(body?.intervalSeconds);
+      if (![5,10,30,60].includes(intervalSeconds)) return json({error:'invalid interval'},400);
+      const commands = (await this.state.storage.get('commands')) || [], commandId = crypto.randomUUID();
+      commands.push({id:commandId,command:'station.live.interval',payload:{intervalSeconds,commandId},createdAt:Date.now()});
+      while(commands.length>50) commands.shift();
+      await this.state.storage.put('commands',commands);
+      return json({ok:true,commandId});
+    }
     if (url.pathname.endsWith('/commands')) {
       if (request.method === 'POST') {
         const body = await request.json();
@@ -463,6 +472,20 @@ export class BoatSnapshots {
       live.receivedCount = 0; live.receivedBytes = 0; live.receivedSince = resetAt;
       await this.state.storage.put(key, live);
       return json({ok: true, stationId, receivedCount: 0, receivedBytes: 0, receivedSince: resetAt});
+    }
+    if (request.method === 'POST' && url.pathname === '/stations/live-interval') {
+      const session = await this.sessionFor(request);
+      if (session?.role !== 'dashboard') return json({error: 'unauthorized'}, 401);
+      const body = await request.json().catch(() => null), stationId = String(body?.stationId || '').trim(), intervalSeconds = Number(body?.intervalSeconds);
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(stationId) || ![5,10,30,60].includes(intervalSeconds)) return json({error: 'invalid station or interval'}, 400);
+      if (!await this.state.storage.get('live:' + stationId)) return json({error: 'station is not linked to this Boat'}, 404);
+      if (!this.env.STATIONS) return json({error: 'station storage is not configured'}, 503);
+      const stationObjectId = this.env.STATIONS.idFromName(stationId);
+      const queued = await this.env.STATIONS.get(stationObjectId).fetch(new Request('https://station.internal/internal/live-interval', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({intervalSeconds})}));
+      if (!queued.ok) return queued;
+      const command = await queued.json().catch(()=>({}));
+      await this.state.storage.put('live-interval:' + stationId, {intervalSeconds, commandId: command.commandId, requestedAt:Date.now(), status:'pending'});
+      return json({ok:true,stationId,intervalSeconds,commandId:command.commandId,status:'pending'});
     }
     if (request.method === 'POST' && url.pathname === '/stations/disconnect') {
       const session = await this.sessionFor(request);
@@ -870,6 +893,17 @@ export default {
         method: 'POST', headers: {Authorization: request.headers.get('authorization') || '', 'content-type': 'application/json'},
         body: JSON.stringify({boatId, stationId})
       }));
+    }
+    const liveIntervalMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/stations\/([^/]+)\/live-interval$/);
+    if (liveIntervalMatch) {
+      if (request.method !== 'POST') return json({error:'method not allowed'},405);
+      let boatId='',stationId='';
+      try { boatId=decodeURIComponent(liveIntervalMatch[1]); stationId=decodeURIComponent(liveIntervalMatch[2]); } catch { return json({error:'invalid Boat or station id'},400); }
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(boatId)||!/^[A-Za-z0-9_-]{1,120}$/.test(stationId)||!env.BOATS) return json({error:'invalid Boat or station id'},400);
+      const body=await request.json().catch(()=>null), intervalSeconds=Number(body?.intervalSeconds);
+      if (![5,10,30,60].includes(intervalSeconds)) return json({error:'interval must be 5, 10, 30 or 60 seconds'},400);
+      const id=env.BOATS.idFromName(boatId);
+      return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/stations/live-interval',{method:'POST',headers:{Authorization:request.headers.get('authorization')||'','content-type':'application/json'},body:JSON.stringify({stationId,intervalSeconds})}));
     }
     const stationCounterResetMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/stations\/([^/]+)\/counter-reset$/);
     if (stationCounterResetMatch) {
