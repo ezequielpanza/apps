@@ -102,6 +102,7 @@ public class BoatStationCoreService extends Service implements LocationListener 
     private static final String PREF_GPS_ANCHOR_RADIUS_UNIT = "gpsAnchorRadiusUnit";
     private static final String PREF_GPS_ANCHOR_TRIPPED = "gpsAnchorTripped";
     private static final long SYNC_INTERVAL_MS = 5000L;
+    private static final long MAX_CURRENT_GPS_AGE_MS = 30000L;
     private static final String PREF_SYNC_INTERVAL_SECONDS = "syncIntervalSeconds";
     private static final String PREF_LIVE_PUBLISH_INTERVAL_SECONDS = "livePublishIntervalSeconds";
     private static final String PREF_WIFI_ONLY = "wifiOnly";
@@ -295,8 +296,7 @@ public class BoatStationCoreService extends Service implements LocationListener 
         catch (Exception ignored) { return fallback; }
     }
     private boolean hasLocationPermission() {
-        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
     private void startGpsHistoryUpdates() {
@@ -316,7 +316,9 @@ public class BoatStationCoreService extends Service implements LocationListener 
     }
 
     @Override public void onLocationChanged(Location location) {
-        if (location == null) return;
+        if (location == null || !LocationManager.GPS_PROVIDER.equals(location.getProvider()) || location.getTime() <= 0L) return;
+        long locationAge = System.currentTimeMillis() - location.getTime();
+        if (locationAge < -60000L || locationAge > MAX_CURRENT_GPS_AGE_MS) return;
         evaluateAnchorAlarm(location);
         if (!gpsHistoryEnabled) return;
         long elapsed = SystemClock.elapsedRealtime();
