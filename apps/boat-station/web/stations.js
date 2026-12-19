@@ -78,12 +78,15 @@ async function pollConnectedClients(){
 }
 async function loadClients(){return pollConnectedClients()}
 async function postSnapshot(snapshot){const id=identity();snapshot=withSnapshotIdentity(snapshot);if(typeof window.CoreRuntimeBridge?.publishStationSnapshot==='function'){window.CoreRuntimeBridge.publishStationSnapshot(JSON.stringify(snapshot));return true}const response=await fetchTimed(`${backend}/api/station/${encodeURIComponent(id.stationId)}/state`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:id.token,boatName:name(),snapshot:{telemetry:snapshot,boatName:name()}})},15000);if(!response.ok)throw new Error('HTTP '+response.status);return true}
-async function uploadSnapshotHistory(hours){
+async function reportSnapshotBackfillResult(requestId,ok,uploadedCount,error){
+  try{const id=identity(),url=backend+'/api/station/'+encodeURIComponent(id.stationId)+'/snapshot-backfill/'+encodeURIComponent(requestId)+'/result';await fetchTimed(url,{method:'POST',headers:{Authorization:'Bearer '+id.token,'content-type':'application/json'},body:JSON.stringify({requestId,ok,uploadedCount,error}),cache:'no-store'},15000)}catch(e){console.warn('Boat Station snapshot backfill result',e)}
+}
+async function uploadSnapshotHistory(hours,{skipConfirm=false,requestId=''}={}){
   const bridge=window.CoreRuntimeBridge;
   if(typeof bridge?.getLocalSnapshotSummary!=='function'||typeof bridge?.getLocalSnapshotPage!=='function')throw new Error('El historial local de snapshots no está disponible en este dispositivo.');
   const all=hours>=168,summary=JSON.parse(bridge.getLocalSnapshotSummary(hours)||'{}'),count=Math.max(0,Number(summary.count)||0),bytes=Math.max(0,Number(summary.bytes)||0),label=all?'toda la base activa (hasta 7 días)':'las últimas 24 horas';
-  if(!count){alert('Todavía no hay snapshots locales para sincronizar. Se acumulan desde que se instala la 1.2.238.');return false}
-  if(!confirm('Se enviarán '+count.toLocaleString()+' snapshots completos de '+label+' ('+Math.ceil(bytes/1024).toLocaleString()+' KB aproximados) a Cloudflare, en tandas. El cliente seguirá viendo solo el estado actual. ¿Continuar?'))return false;
+  if(!count){if(!skipConfirm)alert('Todavía no hay snapshots locales para sincronizar. Se acumulan desde que se instala la 1.2.238.');if(requestId)await reportSnapshotBackfillResult(requestId,true,0,'No hay snapshots locales en este rango.');return false}
+  if(!skipConfirm&&!confirm('Se enviarán '+count.toLocaleString()+' snapshots completos de '+label+' ('+Math.ceil(bytes/1024).toLocaleString()+' KB aproximados) a Cloudflare, en tandas. El cliente seguirá viendo solo el estado actual. ¿Continuar?'))return false;
   const id=identity(),ids=snapshotIdentity(),cutoff=Date.now()-hours*60*60*1000;let cursor=Math.max(cutoff,Number(summary.oldest)||cutoff)-1,uploaded=0;const status=$('#smCloudSyncStatus');
   try{
     while(true){
@@ -101,10 +104,10 @@ async function uploadSnapshotHistory(hours){
       cursor=Math.max(cursor,Number(page.next)||cursor);
       if(page.done)break;
     }
-    if(status)status.textContent=label+' sincronizados ('+uploaded.toLocaleString()+' snapshots).';return true;
+    if(status)status.textContent=label+' sincronizados ('+uploaded.toLocaleString()+' snapshots).';if(requestId)await reportSnapshotBackfillResult(requestId,true,uploaded,'');return true;
   }catch(error){
     if(status)status.textContent='Sincronización parcial ('+uploaded.toLocaleString()+' de '+count.toLocaleString()+'). Tocá el mismo botón para reintentar; Cloudflare identifica cada muestra por su hora y no duplica filas.';
-    console.warn('Boat Station snapshot history upload',error);return false;
+    console.warn('Boat Station snapshot history upload',error);if(requestId)await reportSnapshotBackfillResult(requestId,false,uploaded,error?.message||'fallo de sincronización');return false;
   }
 }
 async function manualHistorySync(hours){if(historySyncInProgress)return;historySyncInProgress=true;try{await uploadSnapshotHistory(hours)}catch(error){const status=$('#smCloudSyncStatus');if(status)status.textContent='No se pudo sincronizar: '+(error?.message||error);console.warn('Boat Station manual history sync',error)}finally{historySyncInProgress=false}}
@@ -164,6 +167,11 @@ async function consumeCommands(){
     if(!r.ok)return;
     markCloudContact();const d=await r.json(),items=d.commands||[];
     for(const item of items){
+      if(item.command==='station.snapshots.backfill'){
+        const payload=item.payload||{},hours=Number(payload.hours),requestId=String(payload.requestId||item.id||'');
+        await uploadSnapshotHistory(hours,{skipConfirm:true,requestId});
+        continue;
+      }
       const handled=dispatchCoreCommand(item.command,item.payload);
       if(item.command==='battery.diagnostics.exportCsv'&&!handled)await reportBatteryCsvExportError(item.payload?.requestId,'La estación no tiene disponible el registro diagnóstico de batería.');
     }
