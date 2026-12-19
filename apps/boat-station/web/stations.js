@@ -34,7 +34,7 @@ const WIFI_ONLY_KEY='bs.sync.wifiOnly';
 function wifiOnly(){return localStorage.getItem(WIFI_ONLY_KEY)==='true'}
 function syncNativeWifiOnly(){try{window.CoreRuntimeBridge?.setWifiOnly?.(wifiOnly())}catch(_){}}
 let lastNativeSyncInterval=0;
-function syncNativeInterval(){const seconds=syncIntervalSeconds();try{if(lastNativeSyncInterval!==seconds&&window.CoreRuntimeBridge?.setSyncIntervalSeconds?.(seconds)===true)lastNativeSyncInterval=seconds}catch(_){}}
+function syncNativeInterval(){const seconds=syncIntervalSeconds();try{if(lastNativeSyncInterval!==seconds&&window.CoreRuntimeBridge?.setLivePublishIntervalSeconds?.(seconds)===true)lastNativeSyncInterval=seconds}catch(_){}}
 function render(){
   renderStationManager();const body=$('#smBody');if(!body)return;
   const card=document.createElement('div');card.className='sm-card';
