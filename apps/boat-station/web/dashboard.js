@@ -133,7 +133,7 @@ function dashboardModuleKey(stationId,moduleId){return stationId+'::'+moduleId}
 function applyDashboardModuleSize(item){
   const layout=readDashboardLayout(),size=layout.sizes[item.dataset.moduleKey]||{},span=Number(size.span)||item.dataset.defaultSpan||12;
   item.style.setProperty('--dashboard-card-span',String(span));
-  const height=Number(size.height);if(height>0)for(const page of item.querySelectorAll('.page'))page.style.setProperty('--page-content-height',height+'px');const page=item.querySelector('.page'),viewport=item.querySelector('.viewport');if(page&&viewport)requestAnimationFrame(()=>{if(page.isConnected)viewport.style.height=Math.ceil(page.getBoundingClientRect().height)+'px'})
+  const height=Number(size.height);if(height>0){for(const page of item.querySelectorAll('.page'))page.style.setProperty('--page-content-height',height+'px');const viewport=item.querySelector('.viewport');if(viewport)viewport.style.height=Math.round(height)+'px'}
 }
 function dashboardDefaultSpan(){const width=remoteModuleCards?.clientWidth||window.innerWidth;return width<720?12:width<1080?6:4}
 function applyDashboardModuleOrder(){
