@@ -232,7 +232,7 @@ function renderSharedStationModules(rows=boatStations){
     const stationId=row.stationId,telemetry=records.get(stationId)?.telemetry||row.telemetry||{},catalog=remoteModuleCatalogs.get(stationId);if(!catalog)continue;
     for(const item of remoteModuleCards.querySelectorAll('.dashboard-module-item[data-station-id="'+CSS.escape(stationId)+'"]')){
       const id=item.dataset.moduleId,module=catalog.modules[id],key=moduleHistoryKey(stationId,id),deviceName=telemetry.stationName||row.name||'Estación',card=item.querySelector('.card');if(!module||!card)continue;
-      card.dataset.stationId=stationId;card.dataset.stationName=deviceName;card.dataset.dashboardKey=dashboardModuleKey(stationId,id);card.removeAttribute('inert');for(const control of card.querySelectorAll('button:not(.drag-handle):not(.resize-handle),input,select,textarea'))control.setAttribute('inert','');
+      card.dataset.stationId=stationId;card.dataset.stationName=deviceName;card.dataset.dashboardKey=dashboardModuleKey(stationId,id);card.removeAttribute('inert');for(const control of card.querySelectorAll('button:not(.drag-handle):not(.resize-handle):not([data-gps-action="center"]):not([data-gps-action="map-type"]),input,select,textarea'))control.setAttribute('inert','');
       const title=card.querySelector('.title');if(title)title.textContent=deviceName+' : '+module.name;
       const summary=card.querySelector('.summary');if(summary)summary.textContent=module.summary();
       const content=card.querySelector('.page-content');if(content&&id!=='gps')content.innerHTML=module.page(0);
