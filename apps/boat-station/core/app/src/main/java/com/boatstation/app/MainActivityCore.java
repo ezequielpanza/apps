@@ -222,8 +222,8 @@ public class MainActivityCore extends MainActivityV100 {
 
     public class CoreBridge {
         @JavascriptInterface public boolean publishStationSnapshot(String snapshot){BoatStationCoreService.updateStationSnapshot(snapshot);return snapshot!=null&&!snapshot.trim().isEmpty();}
-         @JavascriptInterface public boolean setSyncIntervalSeconds(int seconds){return BoatStationCoreService.updateLivePublishIntervalSeconds(seconds);}
-         @JavascriptInterface public int getSyncIntervalSeconds(){return BoatStationCoreService.getLivePublishIntervalSeconds();}
+         @JavascriptInterface public boolean setLivePublishIntervalSeconds(int seconds){return BoatStationCoreService.updateLivePublishIntervalSeconds(seconds);}
+         @JavascriptInterface public int getLivePublishIntervalSeconds(){return BoatStationCoreService.getLivePublishIntervalSeconds();}
          @JavascriptInterface public String getCoreVersion(){return CORE_VERSION;}
         @JavascriptInterface public String getApkVersion(){return BuildConfig.VERSION_NAME;}
         @JavascriptInterface public String getMode(){return"station";}
