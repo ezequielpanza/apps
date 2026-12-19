@@ -20,3 +20,15 @@
 
 /BoatStation-*.apk
   Cache-Control: no-store, max-age=0
+
+/manifest.webmanifest
+  Cache-Control: no-cache, must-revalidate
+
+/icon.png
+  Cache-Control: no-cache, must-revalidate
+
+/icon-192.png
+  Cache-Control: no-cache, must-revalidate
+
+/icon-512.png
+  Cache-Control: no-cache, must-revalidate
