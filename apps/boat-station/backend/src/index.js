@@ -163,6 +163,24 @@ export class StationState {
       await this.state.storage.put('commands',commands);
       return json({ok:true,commandId});
     }
+    if (request.method === 'POST' && url.pathname === '/internal/snapshot-backfill') {
+      const body = await request.json().catch(() => null), requestId = String(body?.requestId || ''), hours = Number(body?.hours);
+      if (!/^[A-Za-z0-9-]{16,64}$/.test(requestId) || ![24,168].includes(hours)) return json({error:'invalid backfill request'},400);
+      const commands = (await this.state.storage.get('commands')) || [];
+      commands.push({id:requestId,command:'station.snapshots.backfill',payload:{requestId,hours},createdAt:Date.now()});
+      while(commands.length>50) commands.shift();
+      await this.state.storage.put('commands',commands);
+      return json({ok:true,requestId});
+    }
+    if (request.method === 'POST' && /\/snapshot-backfill\/[A-Za-z0-9-]{16,64}\/result$/.test(url.pathname)) {
+      const token = request.headers.get('authorization')?.match(/^Bearer\s+([a-f0-9]{64})$/i)?.[1] || '';
+      const storedToken = await this.state.storage.get('token');
+      if (!storedToken || storedToken !== token) return json({error:'unauthorized'},401);
+      const body=await request.json().catch(()=>null), routeMatch=url.pathname.match(/\/snapshot-backfill\/([A-Za-z0-9-]{16,64})\/result$/), requestId=String(body?.requestId||routeMatch?.[1]||''), stationId=routeStationId(url.pathname), boatId=await this.state.storage.get('boatId');
+      if (!/^[A-Za-z0-9-]{16,64}$/.test(requestId) || !stationId || !boatId || !this.env.BOATS) return json({error:'invalid result'},400);
+      const id=this.env.BOATS.idFromName(boatId);
+      return this.env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/stations/snapshot-backfill-result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({requestId,stationId,ok:body?.ok===true,uploadedCount:Math.max(0,Number(body?.uploadedCount)||0),error:String(body?.error||'').slice(0,240)})}));
+    }
     if (url.pathname.endsWith('/commands')) {
       if (request.method === 'POST') {
         const body = await request.json();
@@ -466,14 +484,22 @@ export class BoatSnapshots {
       const receivedCount = Math.max(0, Number(prior?.receivedCount) || 0) + (isNewSnapshot ? 1 : 0);
       const receivedBytes = Math.max(0, Number(prior?.receivedBytes) || 0) + (isNewSnapshot ? snapshotBytes : 0);
       const receivedSince = Number(prior?.receivedSince) || Date.now();
-      const live = {stationId, boatName: String(body.boatName || 'Boat Station'), updatedAt, version: body.version || null, snapshot: stripSnapshotHistory(body.snapshot), receivedCount, receivedBytes, receivedSince};
-      await this.state.storage.put(key, live);
+      const live = updatedAt >= priorUpdatedAt
+        ? {stationId, boatName: String(body.boatName || 'Boat Station'), updatedAt, version: body.version || null, snapshot: stripSnapshotHistory(body.snapshot), receivedCount, receivedBytes, receivedSince}
+        : prior;
+      if (updatedAt >= priorUpdatedAt) await this.state.storage.put(key, live);
+      const telemetry = body.snapshot?.telemetry || body.snapshot;
+      const sampleTime = Number(telemetry?.time) || updatedAt;
+      if (Number.isSafeInteger(Math.floor(sampleTime)) && sampleTime > 0) {
+        const payload = JSON.stringify({time: Math.floor(sampleTime), telemetry, boatName: String(body.boatName || 'Boat Station')});
+        await this.writeRows([[Math.floor(sampleTime), stationId, 'full', '', payload, JSON.stringify({...identity, source: 'live'}), 'complete']], {completeness: 'complete'});
+      }
       const intervalPreference = await this.state.storage.get('live-interval:' + stationId);
-      if (intervalPreference?.status === 'pending' && Number(body.snapshot?.telemetry?.livePublishIntervalSeconds) === Number(intervalPreference.intervalSeconds)) {
+      if (intervalPreference?.status === 'pending' && Number(telemetry?.livePublishIntervalSeconds) === Number(intervalPreference.intervalSeconds)) {
         intervalPreference.status = 'applied'; intervalPreference.appliedAt = updatedAt;
         await this.state.storage.put('live-interval:' + stationId, intervalPreference);
       }
-      return json({ok: true});
+      return json({ok: true, snapshotStored: Number.isSafeInteger(Math.floor(sampleTime)) && sampleTime > 0});
     }
     if (request.method === 'POST' && url.pathname === '/stations/counter-reset') {
       const session = await this.sessionFor(request);
@@ -500,6 +526,66 @@ export class BoatSnapshots {
       const command = await queued.json().catch(()=>({}));
       await this.state.storage.put('live-interval:' + stationId, {intervalSeconds, commandId: command.commandId, requestedAt:Date.now(), status:'pending'});
       return json({ok:true,stationId,intervalSeconds,commandId:command.commandId,status:'pending'});
+    }
+    if (request.method === 'POST' && url.pathname === '/stations/snapshot-backfill') {
+      const session=await this.sessionFor(request);
+      if(session?.role!=='dashboard')return json({error:'unauthorized'},401);
+      const body=await request.json().catch(()=>null),stationId=String(body?.stationId||''),hours=Number(body?.hours);
+      if(!/^[A-Za-z0-9_-]{1,120}$/.test(stationId)||![24,168].includes(hours))return json({error:'invalid station or hours'},400);
+      if(!await this.state.storage.get('live:'+stationId))return json({error:'station is not linked to this Boat'},404);
+      if(!this.env.STATIONS)return json({error:'station storage is not configured'},503);
+      const requestId=crypto.randomUUID(),createdAt=Date.now(),key='snapshot-backfill:'+requestId;
+      const oldRequests=await this.state.storage.list({prefix:'snapshot-backfill:'});
+      for(const [oldKey,old] of oldRequests)if(Date.now()-Number(old?.createdAt||0)>24*60*60*1000)await this.state.storage.delete(oldKey);
+      const state={requestId,stationId,hours,status:'pending',uploadedCount:0,createdAt};
+      await this.state.storage.put(key,state);
+      const stationObjectId=this.env.STATIONS.idFromName(stationId);
+      const queued=await this.env.STATIONS.get(stationObjectId).fetch(new Request('https://station.internal/internal/snapshot-backfill',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({requestId,hours})}));
+      if(!queued.ok){await this.state.storage.delete(key);return queued}
+      return json({ok:true,...state});
+    }
+    if (request.method === 'GET' && url.pathname === '/stations/snapshot-backfill-status') {
+      const session=await this.sessionFor(request);
+      if(session?.role!=='dashboard')return json({error:'unauthorized'},401);
+      const stationId=String(url.searchParams.get('stationId')||''),requestId=String(url.searchParams.get('requestId')||'');
+      if(!/^[A-Za-z0-9_-]{1,120}$/.test(stationId)||!/^[A-Za-z0-9-]{16,64}$/.test(requestId))return json({error:'invalid station or request id'},400);
+      const state=await this.state.storage.get('snapshot-backfill:'+requestId);
+      if(!state||state.stationId!==stationId)return json({error:'backfill request not found'},404);
+      return json(state);
+    }
+    if (request.method === 'POST' && url.pathname === '/stations/snapshot-backfill-result') {
+      const body=await request.json().catch(()=>null),requestId=String(body?.requestId||''),stationId=String(body?.stationId||'');
+      const key='snapshot-backfill:'+requestId,state=await this.state.storage.get(key);
+      if(!state||state.stationId!==stationId)return json({error:'backfill request not found'},404);
+      if(state.status!=='pending')return json({ok:true,status:state.status});
+      state.status=body?.ok===true?'complete':'failed';state.uploadedCount=Math.max(0,Number(body?.uploadedCount)||0);state.error=String(body?.error||'').slice(0,240);state.completedAt=Date.now();
+      await this.state.storage.put(key,state);
+      return json({ok:true,status:state.status,uploadedCount:state.uploadedCount});
+    }
+    if (request.method === 'GET' && url.pathname === '/snapshot-retention') {
+      const session=await this.sessionFor(request);
+      if(session?.role!=='dashboard')return json({error:'unauthorized'},401);
+      const stored=await this.state.storage.get('snapshot-retention-days'),days=stored===undefined||stored===null?7:Number(stored);
+      return json({days,options:[7,30,90,365,0]});
+    }
+    if (request.method === 'POST' && url.pathname === '/snapshot-retention') {
+      const session=await this.sessionFor(request);
+      if(session?.role!=='dashboard')return json({error:'unauthorized'},401);
+      const body=await request.json().catch(()=>null),days=Number(body?.days);
+      if(![7,30,90,365,0].includes(days))return json({error:'retention must be 7, 30, 90, 365, or 0 for unlimited'},400);
+      const previousValue=await this.state.storage.get('snapshot-retention-days'),previous=previousValue===undefined||previousValue===null?7:Number(previousValue);
+      if(previous>0&&(days===0||days>previous)){/* Increasing retention never deletes existing rows. */}
+      const isReduction=days>0&&(previous===0||days<previous);
+      if(isReduction&&body?.confirmPurge!==true)return json({error:'confirmation required to purge older snapshots'},409);
+      let purged=0;
+      if(isReduction){
+        const cutoff=Date.now()-days*24*60*60*1000;
+        this.ensureSchema();
+        purged=Number(this.state.storage.sql.exec("SELECT COUNT(*) AS count FROM snapshots WHERE time_ms < ?",cutoff).toArray()[0]?.count)||0;
+        this.state.storage.sql.exec("DELETE FROM snapshots WHERE time_ms < ?",cutoff);
+      }
+      await this.state.storage.put('snapshot-retention-days',days);
+      return json({ok:true,days,previous,purged});
     }
     if (request.method === 'POST' && url.pathname === '/stations/disconnect') {
       const session = await this.sessionFor(request);
@@ -632,7 +718,7 @@ export class BoatSnapshots {
     return session;
   }
 
-  writeRows(batch, response) {
+  async writeRows(batch, response) {
     this.ensureSchema();
     const receivedAt = Date.now();
     let protectedFields = 0;
@@ -649,7 +735,9 @@ export class BoatSnapshots {
       }
       this.state.storage.sql.exec("INSERT INTO snapshots (time_ms, station_id, record_type, source_key, payload, provenance_json, completeness, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(time_ms, station_id, record_type, source_key) DO UPDATE SET payload=excluded.payload, provenance_json=excluded.provenance_json, completeness=excluded.completeness, received_at=excluded.received_at", time, stationId, recordType, sourceKey, nextPayload, nextProvenance, completeness, receivedAt);
     }
-    this.state.storage.sql.exec("DELETE FROM snapshots WHERE time_ms < ?", receivedAt - 7 * 24 * 60 * 60 * 1000);
+    const storedRetention = await this.state.storage.get('snapshot-retention-days');
+    const retentionDays = storedRetention === undefined || storedRetention === null ? 7 : Number(storedRetention);
+    if (retentionDays > 0) this.state.storage.sql.exec("DELETE FROM snapshots WHERE time_ms < ?", receivedAt - retentionDays * 24 * 60 * 60 * 1000);
     return json({ok: true, accepted: batch.length, protectedFields, receivedAt, completeness: response.completeness});
   }
 }
@@ -920,6 +1008,27 @@ export default {
       const id=env.BOATS.idFromName(boatId);
       return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/stations/live-interval',{method:'POST',headers:{Authorization:request.headers.get('authorization')||'','content-type':'application/json'},body:JSON.stringify({stationId,intervalSeconds})}));
     }
+    const snapshotRetentionRoute = url.pathname.match(/^\/api\/boat\/([^/]+)\/snapshot-retention$/);
+    if(snapshotRetentionRoute){
+      if(!['GET','POST'].includes(request.method))return json({error:'method not allowed'},405);
+      let boatId='';try{boatId=decodeURIComponent(snapshotRetentionRoute[1])}catch{return json({error:'invalid boat id'},400)}
+      if(!/^[A-Za-z0-9_-]{1,120}$/.test(boatId)||!env.BOATS)return json({error:'invalid boat id'},400);
+      const id=env.BOATS.idFromName(boatId);
+      return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/snapshot-retention',{method:request.method,headers:{Authorization:request.headers.get('authorization')||'','content-type':'application/json'},body:request.method==='POST'?await request.text():undefined}));
+    }
+    const snapshotBackfillRoute=url.pathname.match(/^\/api\/boat\/([^/]+)\/stations\/([^/]+)\/snapshot-backfill(?:\/([A-Za-z0-9-]{16,64}))?$/);
+    if(snapshotBackfillRoute){
+      const isStatus=!!snapshotBackfillRoute[3];
+      if((isStatus&&request.method!=='GET')||(!isStatus&&request.method!=='POST'))return json({error:'method not allowed'},405);
+      let boatId='',stationId='';try{boatId=decodeURIComponent(snapshotBackfillRoute[1]);stationId=decodeURIComponent(snapshotBackfillRoute[2])}catch{return json({error:'invalid Boat or station id'},400)}
+      if(!/^[A-Za-z0-9_-]{1,120}$/.test(boatId)||!/^[A-Za-z0-9_-]{1,120}$/.test(stationId)||!env.BOATS)return json({error:'invalid Boat or station id'},400);
+      const id=env.BOATS.idFromName(boatId);
+      if(isStatus){const query=new URLSearchParams({stationId,requestId:snapshotBackfillRoute[3]});return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/stations/snapshot-backfill-status?'+query,{method:'GET',headers:{Authorization:request.headers.get('authorization')||''}}))}
+      const body=await request.json().catch(()=>null),hours=Number(body?.hours);
+      if(![24,168].includes(hours))return json({error:'hours must be 24 or 168'},400);
+      return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/stations/snapshot-backfill',{method:'POST',headers:{Authorization:request.headers.get('authorization')||'','content-type':'application/json'},body:JSON.stringify({stationId,hours})}));
+    }
+
     const stationCounterResetMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/stations\/([^/]+)\/counter-reset$/);
     if (stationCounterResetMatch) {
       if (request.method !== 'POST') return json({error: 'method not allowed'}, 405);
@@ -979,7 +1088,7 @@ export default {
       const id = env.BOATS.idFromName(boatId);
       return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/snapshots' + url.search, {method: 'GET'}));
     }
-    const match = url.pathname.match(/^\/api\/station\/([^/]+)\/(state|clients|commands|snapshots|snapshot-imports\/battery-history|boat-association|diagnostics\/[A-Za-z0-9-]+(?:\/result)?|exports\/[A-Za-z0-9-]+(?:\/(?:chunks\/\d+|complete|error|file))?)$/);
+    const match = url.pathname.match(/^\/api\/station\/([^/]+)\/(state|clients|commands|snapshots|snapshot-imports\/battery-history|boat-association|diagnostics\/[A-Za-z0-9-]+(?:\/result)?|snapshot-backfill\/[A-Za-z0-9-]+\/result|exports\/[A-Za-z0-9-]+(?:\/(?:chunks\/\d+|complete|error|file))?)$/);
     if (!match) return json({error: 'not found'}, 404);
     const id = env.STATIONS.idFromName(decodeURIComponent(match[1]));
     return env.STATIONS.get(id).fetch(request);
