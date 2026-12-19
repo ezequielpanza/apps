@@ -178,6 +178,15 @@ export class StationState {
       }
       if (request.method === 'GET') {
         const commands = (await this.state.storage.get('commands')) || [];
+        if (url.searchParams.get('consumer') === 'live-interval') {
+          const intervalCommands = [], remainingCommands = [];
+          for (const item of commands) {
+            if (item?.command === 'station.live.interval') intervalCommands.push(item);
+            else remainingCommands.push(item);
+          }
+          await this.state.storage.put('commands', remainingCommands);
+          return json({commands: intervalCommands});
+        }
         if (url.searchParams.get('consumer') === 'tts') {
           const ttsCommands = [];
           const remainingCommands = [];
