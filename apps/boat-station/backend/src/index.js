@@ -475,7 +475,7 @@ export class BoatSnapshots {
       }
       return json({ok: true});
     }
-    if (request.method === 'POST' && url.pathname === '/stations/counter-reset')
+    if (request.method === 'POST' && url.pathname === '/stations/counter-reset') {
       const session = await this.sessionFor(request);
       if (session?.role !== 'dashboard') return json({error: 'unauthorized'}, 401);
       const body = await request.json().catch(() => null), stationId = String(body?.stationId || '').trim();
