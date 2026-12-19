@@ -2,6 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
+// Build includes the GPS-only Android bridge and current bundled web dashboard.
 android {
     namespace 'com.boatstation.app'
     compileSdk 35
