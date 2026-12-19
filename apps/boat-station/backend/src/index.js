@@ -840,7 +840,7 @@ export default {
       const id = env.BOATS.idFromName(boatId);
       return env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/sessions/revoke', {method: 'POST', headers: {Authorization: request.headers.get('authorization') || ''}}));
     }
-    const stationDisconnectMatch = url.pathname.match(/^\\/api\\/boat\\/([^/]+)\\/stations\\/([^/]+)\\/disconnect$/);
+    const stationDisconnectMatch = url.pathname.match(/^\/api\/boat\/([^/]+)\/stations\/([^/]+)\/disconnect$/);
     if (stationDisconnectMatch) {
       if (request.method !== 'POST') return json({error: 'method not allowed'}, 405);
       let boatId = '', stationId = '';
