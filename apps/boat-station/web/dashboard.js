@@ -98,8 +98,8 @@ async function setStationLiveInterval(row,seconds,button){
   finally{const current=$('boatList').querySelector('[data-live-interval="'+CSS.escape(stationId)+'"]');if(current)current.disabled=false}
 }
 async function ensureSnapshotRetentionControl(){
-  const list=$('boatList');if(!boatSession||!list||$('snapshotRetentionControl'))return;
-  const card=document.createElement('section');card.className='boat-retention-card';card.id='snapshotRetentionControl';
+  const list=$('boatList');if(!boatSession||!list)return;const existing=$('snapshotRetentionControl');if(existing?.dataset.boatId===boatSession.boatId)return;if(existing)existing.remove();
+  const card=document.createElement('section');card.className='boat-retention-card';card.id='snapshotRetentionControl';card.dataset.boatId=boatSession.boatId;
   const label=document.createElement('label');label.textContent='Retención cloud de snapshots';
   const select=document.createElement('select');select.setAttribute('aria-label','Retención cloud de snapshots');
   for(const [days,title] of [[7,'7 días'],[30,'30 días'],[90,'90 días'],[365,'365 días'],[0,'Sin límite (más almacenamiento)']]){const option=document.createElement('option');option.value=String(days);option.textContent=title;select.append(option)}
@@ -108,7 +108,7 @@ async function ensureSnapshotRetentionControl(){
   const currentText=document.createElement('span');currentText.className='boat-retention-current';
   card.append(label,select,save,currentText,status);list.before(card);
   let currentDays=7;
-  try{const response=await fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/snapshot-retention',{headers:{Authorization:'Bearer '+boatSession.token},cache:'no-store'}),data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'No se pudo leer la retención.');currentDays=Number(data.days);select.value=String(currentDays);currentText.textContent='Actual: '+(currentDays===0?'sin límite':currentDays+' días');status.textContent=currentDays===0?'El almacenamiento cloud crecerá sin purga automática.':'El histórico local del teléfono sigue limitado a 7 días.'}
+  try{const response=await fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/snapshot-retention',{headers:{Authorization:'Bearer '+boatSession.token},cache:'no-store'}),data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'No se pudo leer la retención.');currentDays=Number(data.days);select.value=String(currentDays);currentText.textContent='Actual: '+(currentDays===0?'sin límite':currentDays+' días');status.textContent=currentDays===0?'Sin purga automática; sujeto al límite de almacenamiento de Cloudflare por Boat.':'El teléfono conserva como máximo 7 días, independientemente del plazo cloud.'}
   catch(error){status.textContent=error.message||'No se pudo leer la retención.';save.disabled=true;return}
   save.addEventListener('click',async()=>{
     const next=Number(select.value),reduces=next>0&&(currentDays===0||next<currentDays);
@@ -117,7 +117,7 @@ async function ensureSnapshotRetentionControl(){
     try{
       const response=await fetch(backend+'/api/boat/'+encodeURIComponent(boatSession.boatId)+'/snapshot-retention',{method:'POST',headers:{Authorization:'Bearer '+boatSession.token,'content-type':'application/json'},body:JSON.stringify({days:next,confirmPurge:reduces}),cache:'no-store'}),data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.error||'No se pudo guardar la retención.');
-      currentDays=Number(data.days);select.value=String(currentDays);currentText.textContent='Actual: '+(currentDays===0?'sin límite':currentDays+' días');status.textContent=data.purged>0?'Retención aplicada; se purgaron '+Number(data.purged).toLocaleString()+' filas antiguas.':'Retención aplicada; '+(currentDays===0?'sin purga automática.':'el teléfono mantiene 7 días localmente.');
+      currentDays=Number(data.days);select.value=String(currentDays);currentText.textContent='Actual: '+(currentDays===0?'sin límite':currentDays+' días');status.textContent=data.purged>0?'Retención aplicada; se purgaron '+Number(data.purged).toLocaleString()+' filas antiguas.':'Retención aplicada; '+(currentDays===0?'sin purga automática; sujeta al límite de Cloudflare por Boat.':'el teléfono mantiene como máximo 7 días localmente.');
     }catch(error){status.textContent=error.message||'No se pudo guardar la retención.';select.value=String(currentDays)}
     finally{save.disabled=false}
   });
@@ -182,7 +182,7 @@ async function requestStationSnapshotBackfill(stationId,hours){
     const response=await fetch(base,{method:'POST',headers:{Authorization:'Bearer '+boatSession.token,'content-type':'application/json'},body:JSON.stringify({hours}),cache:'no-store'}),data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data.error||'No se pudo solicitar el backfill de snapshots.');
     const requestId=String(data.requestId||'');if(!requestId)throw new Error('El servidor no devolvió el identificador de sincronización.');
-    const notice=$('stationLinkedNotice');if(notice){notice.textContent='Solicitando snapshots locales de '+(hours===24?'24 h':'7 días')+' a la estación…';notice.hidden=false}
+    const notice=$('stationLinkedNotice');if(notice){notice.textContent='Solicitando snapshots locales de '+(hours===24?'24 h':'hasta 7 días')+' a la estación; el teléfono solo conserva un máximo de 7 días.';notice.hidden=false}
     const statusUrl=base+'/'+encodeURIComponent(requestId),started=Date.now();
     while(Date.now()-started<10*60*1000){
       const statusResponse=await fetch(statusUrl,{headers:{Authorization:'Bearer '+boatSession.token},cache:'no-store'}),state=await statusResponse.json().catch(()=>({}));
