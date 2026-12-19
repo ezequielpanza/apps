@@ -68,3 +68,7 @@ body.boat-authenticated>#boatAuth{display:none}
 #boatAuth .boat-auth-download-actions{display:flex;align-items:stretch;justify-content:center;gap:14px;width:min(100%,560px);margin:24px auto 0}
 #boatAuth .boat-auth-download-actions #downloadBoatStationLanding,#boatAuth .boat-auth-download-actions .pwa-install{display:flex;flex:1 1 0;align-items:center;justify-content:center;width:auto;min-width:0;min-height:58px;margin:0;padding:12px 18px;text-align:center;font-weight:700}
 @media(max-width:650px){#boatAuth .boat-auth-download-actions{display:grid;grid-template-columns:1fr;gap:10px;width:100%;margin-top:18px}}
+
+
+.boat-entry{margin:10px 0;min-width:0}.boat-entry .boat{margin:0}.boat-sync{display:block;width:100%;margin-top:6px;padding:7px 9px;font-size:11px;text-align:center}.boat-sync:disabled{opacity:.55;cursor:wait}
+@media(max-width:650px){.boat-entry{flex:0 0 170px;min-width:170px}.boat-entry .boat{min-width:0}}
