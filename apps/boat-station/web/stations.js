@@ -49,7 +49,7 @@ let lastCloudContactAt=0,lastFreshSnapshotAt=0;
 function renderStationCloudStatus(){
   if(!isLocal)return;
   const status=stationCloudStatusFor(lastCloudContactAt,lastFreshSnapshotAt,connectedClientIds.size>0),dot=$('#stationCloudStatus');
-  if(dot){dot.className='station-cloud-status '+status;const label=status==='green'?'Cliente conectado; snapshot reciente en la nube':status==='yellow'?'Beats correctos con Cloudflare; sin transmisión reciente de snapshots':'Sin conexión reciente con la nube';dot.title=label;dot.setAttribute('aria-label',label)}
+  if(dot){dot.className='station-cloud-status '+status;const label=status==='green'?'Nube conectada; cliente conectado y snapshot reciente':status==='yellow'?'Nube conectada; cliente conectado, sin snapshot reciente':status==='blue'?'Nube conectada; sin cliente conectado':'Nube sin conexión reciente';dot.title=label;dot.setAttribute('aria-label',label)}
 }
 function markCloudContact(){lastCloudContactAt=Date.now();renderStationCloudStatus()}
 function renderStationBoatName(){
