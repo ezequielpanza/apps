@@ -43,6 +43,7 @@ function updateStationClocks(){
     if(last)last.textContent=Number.isFinite(stamp)&&stamp>0?'Última: '+new Date(stamp).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · hace '+Math.max(0,Math.floor((now-stamp)/1000))+' s':'Última: sin datos';
     if(next)next.textContent=remaining!==null?'Próxima actualización: en '+remaining+' s':running?'Próxima actualización: consultando…':'Próxima actualización: —'
   }
+  updateDashboardModuleDots(now)
 }
 setInterval(updateStationClocks,1000);
 function render(){
@@ -128,6 +129,19 @@ function renderModuleHistory(content,stationId,id){
 
 let remoteModuleShadow=null,remoteModuleCards=null,remoteRenderQueued=false,sharedHistoryObserver=null,remoteModuleCatalogs=new Map(),remoteStationGroups=new Map(),remoteModuleItems=new Map(),remoteAppliedHistory=new Set(),dashboardPointerAction=null;
 let remotePageLayout=null;
+function updateDashboardModuleDots(now=Date.now()){
+  if(!remoteModuleCards)return;
+  for(const item of remoteModuleCards.querySelectorAll('.dashboard-module-item[data-station-id]')){
+    const stationId=item.dataset.stationId,record=records.get(stationId),telemetry=record?.telemetry||{},stamp=Number(record?.updatedAt)||Number(telemetry.time)||0;
+    const intervalSeconds=Math.max(5,Math.min(600,Number(telemetry.syncIntervalSeconds)||5)),age=stamp>0?Math.max(0,now-stamp):Infinity;
+    const lostSnapshotAfter=intervalSeconds*1500,disconnectedAfter=Math.max(30000,(intervalSeconds+dashboardRefreshMs/1000)*2000+5000);
+    const state=age>=disconnectedAfter?'lost':age>lostSnapshotAfter?'delayed':'online',dot=item.querySelector('.card-head .dot');
+    if(!dot)continue;
+    dot.classList.toggle('connection-delayed',state==='delayed');dot.classList.toggle('connection-lost',state==='lost');
+    const label=state==='lost'?'Sin conexión con la estación':state==='delayed'?'Se demoró un snapshot':'Conexión activa';
+    dot.title=label;dot.setAttribute('aria-label',label)
+  }
+}
 function dashboardLayoutKey(){return'bs.dashboard.moduleLayout.'+(boatSession?.boatId||'default')}
 function readDashboardLayout(){try{const value=JSON.parse(localStorage.getItem(dashboardLayoutKey())||'{}');return{order:Array.isArray(value.order)?value.order:[],sizes:value.sizes&&typeof value.sizes==='object'?value.sizes:{},collapsed:value.collapsed&&typeof value.collapsed==='object'?value.collapsed:{}}}catch{return{order:[],sizes:{}}}}
 function saveDashboardLayout(){const layout=readDashboardLayout();layout.order=[...remoteModuleCards.querySelectorAll(':scope > .dashboard-module-item')].map(item=>item.dataset.moduleKey);try{localStorage.setItem(dashboardLayoutKey(),JSON.stringify(layout))}catch{}}
