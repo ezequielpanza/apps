@@ -466,7 +466,12 @@ export class BoatSnapshots {
       const session = await this.sessionFor(request);
       if (!session || !['dashboard', 'client'].includes(session.role)) return json({error: 'unauthorized'}, 401);
       const liveRows = await this.state.storage.list({prefix: 'live:'});
-      const stations = [...liveRows.values()].map(row => ({stationId: row.stationId, name: row.boatName, updatedAt: row.updatedAt, telemetry: row.snapshot?.telemetry || row.snapshot || {}})).sort((a, b) => a.name.localeCompare(b.name));
+      this.ensureSchema();
+      const snapshotCountSince = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      const stations = [...liveRows.values()].map(row => {
+        const countRow = this.state.storage.sql.exec("SELECT COUNT(*) AS count FROM snapshots WHERE station_id = ? AND record_type = 'full' AND time_ms >= ?", row.stationId, snapshotCountSince).toArray()[0];
+        return {stationId: row.stationId, name: row.boatName, updatedAt: row.updatedAt, telemetry: row.snapshot?.telemetry || row.snapshot || {}, snapshotCount7d: Number(countRow?.count) || 0, snapshotCountSince};
+      }).sort((a, b) => a.name.localeCompare(b.name));
       const clientPresence = ['client', 'dashboard'].includes(session.role) ? {clientId: session.clientId, clientName: session.clientName || 'Boat Station Dashboard'} : null;
       if (clientPresence?.clientId) await this.state.storage.put('client:' + session.clientId, {name: clientPresence.clientName, lastSeen: Date.now()});
       return json({stations, updatedAt: Date.now(), clientPresence});
