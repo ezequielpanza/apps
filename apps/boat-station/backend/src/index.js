@@ -101,14 +101,19 @@ export class StationState {
         boatId = stationId;
         await this.state.storage.put('boatId', boatId);
       }
-      if (boatId && stationId && this.env.BOATS) {
+      if (boatId && stationId) {
+        if (!this.env.BOATS) return json({error: 'station state saved but Boat live mirror is unavailable', code: 'boat_mirror_unavailable', stationId, boatId, updatedAt: record.updatedAt}, 503);
         try {
           const id = this.env.BOATS.idFromName(boatId);
-          await this.env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/live', {
+          const mirror = await this.env.BOATS.get(id).fetch(new Request('https://boat-snapshots.internal/live', {
             method: 'POST', headers: {'content-type': 'application/json'},
             body: JSON.stringify({boatId, stationId, updatedAt: record.updatedAt, boatName: record.boatName, version: record.version, sourcePayloadBytes, snapshot})
           }));
-        } catch { /* Keep station state available if the additive Boat mirror is unavailable. */ }
+          if (!mirror.ok) return json({error: 'station state saved but Boat live mirror rejected the snapshot', code: 'boat_mirror_rejected', stationId, boatId, mirrorStatus: mirror.status, updatedAt: record.updatedAt}, 503);
+        } catch (error) {
+          console.error('Boat live mirror failed', {stationId, boatId, error: String(error?.message || error).slice(0, 180)});
+          return json({error: 'station state saved but Boat live mirror failed', code: 'boat_mirror_failed', stationId, boatId, updatedAt: record.updatedAt}, 503);
+        }
       }
       return json({ok: true, updatedAt: record.updatedAt});
     }
