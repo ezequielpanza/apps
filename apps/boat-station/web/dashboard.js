@@ -135,6 +135,14 @@ function render(){
   sensorStatus.textContent=live?'Datos actuales recibidos':'Esperando datos actuales…';sensorStatus.classList.toggle('connected',live>0);renderTelemetry(rows);updateStationClocks();
 }
 const hasNumber=value=>(typeof value==='number'&&Number.isFinite(value))||(typeof value==='string'&&value.trim()!==''&&Number.isFinite(Number(value)));
+function stationDataStatus(record,now=Date.now()){
+  if(!record||record.error)return'red';
+  const telemetry=record.telemetry||{},sampleAt=Number(telemetry.time),receivedAt=Number(record.updatedAt);
+  if(!Number.isFinite(sampleAt)||sampleAt<=0||!Number.isFinite(receivedAt)||receivedAt<=0)return'red';
+  const interval=Math.max(5,Math.min(600,Number(telemetry.syncIntervalSeconds)||5))*1000;
+  const age=Math.max(now-sampleAt,now-receivedAt);
+  return age<=interval*1.5?'green':age<=interval*3?'yellow':'red';
+}
 const sharedModuleNames={
   gps:'Ubicación',
   batteries:'Baterías',
@@ -399,10 +407,11 @@ function renderSharedStationModules(rows=boatStations){
   }
   if(layoutChanged){sharedHistoryObserver?.disconnect();sharedHistoryObserver=null}
   for(const row of rows){
-    const stationId=row.stationId,telemetry=records.get(stationId)?.telemetry||row.telemetry||{},catalog=remoteModuleCatalogs.get(stationId);if(!catalog)continue;
+    const stationId=row.stationId,record=records.get(stationId),telemetry=record?.telemetry||row.telemetry||{},status=stationDataStatus(record),catalog=remoteModuleCatalogs.get(stationId);if(!catalog)continue;
     for(const item of remoteModuleCards.querySelectorAll('.dashboard-module-item[data-station-id="'+CSS.escape(stationId)+'"]')){
       const id=item.dataset.moduleId,module=catalog.modules[id],key=moduleHistoryKey(stationId,id),deviceName=telemetry.stationName||row.name||'Estación',card=item.querySelector('.card');if(!module||!card)continue;
       card.dataset.stationId=stationId;card.dataset.stationName=deviceName;card.dataset.dashboardKey=dashboardModuleKey(stationId,id);card.removeAttribute('inert');for(const control of card.querySelectorAll('[inert]'))control.removeAttribute('inert');
+      const dot=card.querySelector('.dot');if(dot){dot.classList.remove('status-green','status-yellow','status-red');dot.classList.add('status-'+status);dot.style.background=status==='green'?'#43d17c':status==='yellow'?'#ffd34d':'#ef5350';dot.setAttribute('aria-label','Estado de datos: '+status)}
       const title=card.querySelector('.title');if(title){title.textContent=deviceName+' : '+module.name;title.setAttribute('aria-label',(card.classList.contains('collapsed')?'Expandir ':'Minimizar ')+title.textContent)}
       const summary=card.querySelector('.summary');if(summary)summary.textContent=module.summary();
       const content=card.querySelector('.page-content'),html=id!=='gps'?module.page(0):null,contentChanged=!!content&&id!=='gps'&&card.dataset.renderedModulePage!==html;if(contentChanged){content.innerHTML=html;card.dataset.renderedModulePage=html}

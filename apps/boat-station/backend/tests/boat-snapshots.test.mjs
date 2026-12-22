@@ -62,6 +62,16 @@ test('live state requires an approved-session identity and strips historical arr
   assert.equal('history' in telemetry.boatStatus,false);
 });
 
+test('station publish reports a failed Boat mirror so the Dashboard gap is observable and retried',async()=>{
+  const storage=new SqlStorage(),stationId='bs-ABCDEFGHIJKLMNOP',station=new StationState({storage},{});
+  await storage.put('token','pc-ABCDEFGHIJKLMNOP');await storage.put('boatId','chez-boat');
+  station.env={BOATS:{idFromName:id=>id,get:()=>({fetch:async()=>new Response('mirror unavailable',{status:503})})}};
+  const response=await station.fetch(new Request('https://station.internal/api/station/'+stationId+'/state',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:'pc-ABCDEFGHIJKLMNOP',snapshot:{telemetry:{time:Date.now(),batteryState:{soc:72}}}})}));
+  assert.equal(response.status,503);
+  assert.equal((await response.json()).code,'boat_mirror_rejected');
+  assert.equal((await storage.get('state')).snapshot.telemetry.batteryState.soc,72,'the station retains its latest state while the Boat mirror can be retried');
+});
+
 test('Boat invites bind one existing station or issue a read-only client session once',async()=>{
   const dashboardToken='b'.repeat(64),stationStorage=new SqlStorage(),station=new StationState({storage:stationStorage},{}),env={STATIONS:{idFromName:id=>id,get:()=>({fetch:req=>station.fetch(req)})}};
   await stationStorage.put('token','pc-ABCDEFGHIJKLMNOP');
