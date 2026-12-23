@@ -736,9 +736,11 @@ public class BoatStationCoreService extends Service implements LocationListener 
                 try {
                     String mode = getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_SYNC_MODE, "");
                     if (MODE_SERVER.equals(mode)) {
-                        pollServerLiveIntervalCommands();
-                        publishStationState();
-                        stationPublishRequested = false;
+                        boolean dashboardPublishRequested = pollServerLiveIntervalCommands();
+                        if (dashboardPublishRequested || stationPublishRequested) {
+                            publishStationState();
+                            stationPublishRequested = false;
+                        }
                         pollServerTtsCommands();
                     } else if (MODE_CLIENT.equals(mode)) pollRemoteStation();
                 } catch (Exception e) {
@@ -748,7 +750,7 @@ public class BoatStationCoreService extends Service implements LocationListener 
                 Handler handler = syncHandler;
                 if (handler != null) handler.post(() -> {
                     syncInFlight = false;
-                    if (result != null && MODE_SERVER.equals(getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_SYNC_MODE, ""))) stationPublishRequested = false;
+                    if (result != null && MODE_SERVER.equals(getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_SYNC_MODE, ""))) stationPublishRequested = true;
                     if (MODE_CLIENT.equals(getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_SYNC_MODE, ""))) hasCompletedClientPoll = true;
                     evaluateRemoteConnectionState();
                     if (result == null) consecutiveSyncFailures = 0;
@@ -881,19 +883,26 @@ public class BoatStationCoreService extends Service implements LocationListener 
         request(url, "POST", null, body.toString());
     }
 
-    private void pollServerLiveIntervalCommands() throws Exception {
+    private boolean pollServerLiveIntervalCommands() throws Exception {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String stationId = prefs.getString(EXTRA_STATION_ID, "");
         String token = prefs.getString(EXTRA_TOKEN, "");
         String backend = prefs.getString(EXTRA_BACKEND, "");
-        if (stationId.isEmpty() || token.isEmpty() || backend.isEmpty()) return;
+        if (stationId.isEmpty() || token.isEmpty() || backend.isEmpty()) return false;
         String url = trimSlash(backend) + "/api/station/" + Uri.encode(stationId) + "/commands?consumer=live-interval";
         JSONObject response = new JSONObject(request(url, "GET", token, null));
         JSONArray commands = response.optJSONArray("commands");
-        if (commands == null) return;
+        if (commands == null) return false;
+        boolean publishRequested = false;
         for (int i = 0; i < commands.length(); i++) {
             JSONObject command = commands.optJSONObject(i);
-            if (command == null || !"station.live.interval".equals(command.optString("command"))) continue;
+            if (command == null) continue;
+            String commandName = command.optString("command");
+            if ("station.live.request".equals(commandName)) {
+                publishRequested = true;
+                continue;
+            }
+            if (!"station.live.interval".equals(commandName)) continue;
             JSONObject payload = command.optJSONObject("payload");
             if (payload == null) continue;
             int seconds = payload.optInt("intervalSeconds", -1);
@@ -901,6 +910,7 @@ public class BoatStationCoreService extends Service implements LocationListener 
                 prefs.edit().putInt(PREF_LIVE_PUBLISH_INTERVAL_SECONDS, seconds).apply();
             }
         }
+        return publishRequested;
     }
 
     private void pollServerTtsCommands() throws Exception {
