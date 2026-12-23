@@ -72,6 +72,21 @@ test('station publish reports a failed Boat mirror so the Dashboard gap is obser
   assert.equal((await storage.get('state')).snapshot.telemetry.batteryState.soc,72,'the station retains its latest state while the Boat mirror can be retried');
 });
 
+test('Dashboard presence queues one fresh publish request and deduplicates its polling heartbeat',async()=>{
+  const storage=new SqlStorage(),stationId='bs-ABCDEFGHIJKLMNOP',station=new StationState({storage},{});
+  await storage.put('token','pc-ABCDEFGHIJKLMNOP');
+  const presenceUrl='https://station.internal/api/station/'+stationId+'/boat-client-presence';
+  const presence=()=>station.fetch(new Request(presenceUrl,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({clientId:'dashboard-12345678',clientName:'Boat Station Dashboard'})}));
+  const commandsUrl='https://station.internal/api/station/'+stationId+'/commands?consumer=live-interval';
+  const commands=async()=>station.fetch(new Request(commandsUrl,{headers:{authorization:'Bearer pc-ABCDEFGHIJKLMNOP'}}));
+  assert.equal((await presence()).status,200);
+  const first=await (await commands()).json();
+  assert.equal(first.commands.length,1);
+  assert.equal(first.commands[0].command,'station.live.request');
+  assert.equal((await presence()).status,200);
+  assert.equal((await (await commands()).json()).commands.length,0,'repeated Dashboard polling does not queue duplicate publishes');
+});
+
 test('Boat invites bind one existing station or issue a read-only client session once',async()=>{
   const dashboardToken='b'.repeat(64),stationStorage=new SqlStorage(),station=new StationState({storage:stationStorage},{}),env={STATIONS:{idFromName:id=>id,get:()=>({fetch:req=>station.fetch(req)})}};
   await stationStorage.put('token','pc-ABCDEFGHIJKLMNOP');
