@@ -15,10 +15,18 @@ export class StationState {
     if (request.method === 'POST' && url.pathname.endsWith('/boat-client-presence')) {
       const body = await request.json().catch(() => null), clientId = String(body?.clientId || ''), clientName = String(body?.clientName || 'Boat Station Client');
       if (!routeStationId(url.pathname) || !/^[A-Za-z0-9_.:-]{8,120}$/.test(clientId)) return json({error: 'invalid client identity'}, 400);
-      const clients = (await this.state.storage.get('clients')) || {};
-      clients[clientId] = {name: clientName.slice(0, 80), lastSeen: Date.now()};
-      for (const [id, client] of Object.entries(clients)) if (Date.now() - client.lastSeen > 120000) delete clients[id];
+      const now = Date.now(), clients = (await this.state.storage.get('clients')) || {};
+      for (const [id, client] of Object.entries(clients)) if (now - Number(client?.lastSeen || 0) > 120000) delete clients[id];
+      clients[clientId] = {name: clientName.slice(0, 80), lastSeen: now};
       await this.state.storage.put('clients', clients);
+      const lastPublishRequestAt = Number(await this.state.storage.get('dashboardPublishRequestAt')) || 0;
+      if (now - lastPublishRequestAt >= 30000) {
+        const commands = (await this.state.storage.get('commands')) || [];
+        commands.push({id: crypto.randomUUID(), command: 'station.live.request', payload: {clientId, requestedAt: now}, createdAt: now});
+        while (commands.length > 50) commands.shift();
+        await this.state.storage.put('commands', commands);
+        await this.state.storage.put('dashboardPublishRequestAt', now);
+      }
       return json({ok: true});
     }
     if (request.method === 'GET' && url.pathname.endsWith('/boat-association')) {
@@ -204,7 +212,7 @@ export class StationState {
         if (url.searchParams.get('consumer') === 'live-interval') {
           const intervalCommands = [], remainingCommands = [];
           for (const item of commands) {
-            if (item?.command === 'station.live.interval') intervalCommands.push(item);
+            if (item?.command === 'station.live.interval' || item?.command === 'station.live.request') intervalCommands.push(item);
             else remainingCommands.push(item);
           }
           await this.state.storage.put('commands', remainingCommands);
