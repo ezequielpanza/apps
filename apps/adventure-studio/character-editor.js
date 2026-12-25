@@ -1,5 +1,5 @@
 import {roomBackgroundStore,cachedAssetUrl,loadAssetUrl} from './asset-store.js?v=d1-1';
-import {validateD1Blob} from './live-edit-assets.js';
+import {validateD1Blob,projectAssetUrl} from './live-edit-assets.js';
 const STATES=['stand','walk','talk'];
 const LABELS={stand:'Stand',walk:'Walk',talk:'Talk'};
 
@@ -23,7 +23,7 @@ export function createCharacterEditor({root,getResource,getActiveNode,save}){
     root.classList.toggle('is-mirrored',character.mirrorHorizontal);
     for(const state of STATES){
       const animation=character.animations[state];
-      const src=typeof animation==='string'?animation:animation?.dataUrl||animation?.url||cachedAssetUrl(animation?.assetKey)||'';
+      const src=projectAssetUrl(typeof animation==='string'?animation:animation?.dataUrl||animation?.url||cachedAssetUrl(animation?.assetKey)||'',location.origin);
       const key=animation?.assetKey;
       previews[state].dataset.assetKey=key||'';
       if(!src&&key&&!key.startsWith('sha256:'))loadAssetUrl(key).then(url=>{if(previews[state].dataset.assetKey===key){previews[state].src=url;previews[state].hidden=false;empty[state].hidden=true;}}).catch(()=>{});
