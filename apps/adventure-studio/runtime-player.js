@@ -1,3 +1,4 @@
+import{ensureGameResource,ensureResource,findNode,walk}from'./project-model.js?v=inventory-1';
 import{createVariableState,meetsCondition,applyVariableAssignment}from'./conditional-variables.js?v=1';
 import {cachedAssetUrl,loadAssetUrl} from './asset-store.js?v=d1-1';
 import {MAX_D1_ASSET_BYTES,dataUrlBlob,projectAssetUrl} from './live-edit-assets.js';
