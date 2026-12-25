@@ -1,11 +1,12 @@
+import {isD1Ref,readProjectAsset,uploadD1Blob,dataUrlBlob} from './live-edit-assets.js';
 import{STORAGE_KEYS,TYPES,bucketFor,ensureGameResource,ensureResource,findNode,loadResources,loadTree,removeReferencesTo,saveProject}from'./project-model.js?v=scene-2';
 import{createProjectTreeController}from'./project-tree.js?v=scene-1';
-import{createRoomEditor}from'./room-editor.js?v=scene-4';
-import{createRuntimePlayer}from'./runtime-player.js?v=live-edit-78';
-import{createBackgroundEditor}from'./background-editor.js';
-import{createCharacterEditor}from'./character-editor.js';
+import{createRoomEditor}from'./room-editor.js?v=scene-5';
+import{createRuntimePlayer}from'./runtime-player.js?v=live-edit-80';
+import{createBackgroundEditor}from'./background-editor.js?v=d1-1';
+import{createCharacterEditor}from'./character-editor.js?v=d1-1';
 import{createGameSettingsEditor}from'./game-settings-editor.js';
-import{roomBackgroundStore}from'./asset-store.js';
+import{roomBackgroundStore}from'./asset-store.js?v=d1-1';
 import{getCurrentProjectName}from'./bundled-project.js';
 import{createIndexedDbDraftStore,createSharedSaveClient,sharedSaveEnabled}from'./shared-save/client.js';
 
@@ -29,7 +30,10 @@ let selectedId=localStorage.getItem(STORAGE_KEYS.selection)||'games';
 let activeEditorId=localStorage.getItem(STORAGE_KEYS.activeEditor)||null;
 
 els.projectSubtitle.textContent=getCurrentProjectName();
-const save=()=>saveProject({tree,resources,selectedId,activeEditorId});
+const save=()=>{
+ try{return saveProject({tree,resources,selectedId,activeEditorId});}
+ catch(error){const message='No se pudo guardar la copia local. Revisá el espacio disponible y exportá el proyecto.';const status=document.getElementById('runtimeRemoteStatus');if(status)status.textContent=message;const shared=document.getElementById('sharedSaveStatus');if(shared)shared.textContent=message;throw error;}
+};
 const getActiveNode=()=>findNode(tree,activeEditorId)?.node||null;
 function applyPendingLiveWalkAreas(){let changed=false;for(const[gameId,game]of Object.entries(resources.games||{}))for(const[roomId,room]of Object.entries(game.rooms||{})){if(gameId==='game-2f777638-936f-4a50-94c3-38369f415d19')continue;const key="adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId,hotspotKey="adventureStudioLiveActionZonesV1:"+gameId+":"+roomId;try{const edits=JSON.parse(localStorage.getItem(key)||"null");if(Array.isArray(edits)){room.walkAreas=edits;localStorage.removeItem(key);changed=true;}const hotspots=JSON.parse(localStorage.getItem(hotspotKey)||"null");if(Array.isArray(hotspots)){room.actionZones=hotspots;localStorage.removeItem(hotspotKey);changed=true;}}catch{}}if(changed)localStorage.setItem(STORAGE_KEYS.resources,JSON.stringify(resources));}
 
@@ -166,9 +170,9 @@ function createDialogueResource(gameId){const gameNode=findNode(tree,gameId)?.no
 const treeController=createProjectTreeController({treeElement:els.tree,menuElement:els.menu,getTree:()=>tree,getSelectedId:()=>selectedId,setSelectedId:id=>{selectedId=id;},save:()=>{save();renderWorkspace();},openEditor,openGameSectionEditor,openRoomSectionEditor,onCreateResource:createResource,onDeleteResource:deleteResourceTree,getRoomSectionCount,getRoomBackgrounds,onOpenBackground:openBackground});
 
 let authorizeSharedEditing=async()=>false;
-let commitRuntimeChanges=()=>{};
+let commitRuntimeChanges=()=>Promise.resolve(false);
 const liveCommittedActionZones=new Map();for(const[gameId,game]of Object.entries(resources.games||{}))for(const[roomId,room]of Object.entries(game.rooms||{}))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(room.actionZones||[]));
-const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId,actionZones})=>{if(Array.isArray(actionZones))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(actionZones));save();localStorage.removeItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId);localStorage.removeItem("adventureStudioLiveActionZonesV1:"+gameId+":"+roomId);},onInventarioChange:({gameId})=>{save();treeController.render();},onCreateDialogue:createDialogueResource,onDialogueChange:({gameId,includeActionZones=false}={})=>{const game=resources.games?.[gameId],draftZones=[];if(game&&includeActionZones)for(const[roomId,room]of Object.entries(game.rooms||{}))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(room.actionZones||[]));if(game&&!includeActionZones)for(const[roomId,room]of Object.entries(game.rooms||{})){draftZones.push([room,room.actionZones]);const committed=liveCommittedActionZones.get(gameId+':'+roomId);if(committed!==undefined)room.actionZones=JSON.parse(committed);}save();for(const[room,zones]of draftZones)room.actionZones=zones;treeController.render();},onSceneChange:()=>{save();treeController.render();return true;},editingEnabled:true,onCommit:()=>commitRuntimeChanges(),authorizeEdit:options=>authorizeSharedEditing(options),requiresEditPassword:({gameId}={})=>gameId==='game-2f777638-936f-4a50-94c3-38369f415d19'});
+const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId,walkAreas,actionZones})=>{const room=resources.games?.[gameId]?.rooms?.[roomId];if(room&&Array.isArray(walkAreas))room.walkAreas=walkAreas;if(room&&Array.isArray(actionZones))room.actionZones=actionZones;if(Array.isArray(actionZones))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(actionZones));save();localStorage.removeItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId);localStorage.removeItem("adventureStudioLiveActionZonesV1:"+gameId+":"+roomId);},onInventarioChange:({gameId})=>{save();treeController.render();},onCreateDialogue:createDialogueResource,onDialogueChange:({gameId,includeActionZones=false}={})=>{const game=resources.games?.[gameId],draftZones=[];if(game&&includeActionZones)for(const[roomId,room]of Object.entries(game.rooms||{}))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(room.actionZones||[]));if(game&&!includeActionZones)for(const[roomId,room]of Object.entries(game.rooms||{})){draftZones.push([room,room.actionZones]);const committed=liveCommittedActionZones.get(gameId+':'+roomId);if(committed!==undefined)room.actionZones=JSON.parse(committed);}save();if(!includeActionZones)void commitRuntimeChanges({gameId});for(const[room,zones]of draftZones)room.actionZones=zones;treeController.render();},onSceneChange:()=>{save();treeController.render();return true;},editingEnabled:true,onCommit:options=>commitRuntimeChanges(options),authorizeEdit:options=>authorizeSharedEditing(options),requiresEditPassword:({gameId}={})=>gameId==='game-2f777638-936f-4a50-94c3-38369f415d19'});
 document.getElementById('playButton').addEventListener('click',()=>runtimePlayer.open());
 const panelLimits={project:{min:170,max:420,key:STORAGE_KEYS.projectWidth,css:'--project-width'},inspector:{min:220,max:480,key:STORAGE_KEYS.inspectorWidth,css:'--inspector-width'}};
 function clamp(value,min,max){return Math.min(Math.max(value,min),max);}
@@ -183,8 +187,17 @@ function setProjectName(name){localStorage.setItem(PROJECT_NAME_KEY,name||'Untit
 function fromDataUrl(value){const [head,data]=String(value).split(',');const mime=/data:([^;]+)/.exec(head||'')?.[1]||'application/octet-stream';const binary=atob(data||'');const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));return new Blob([bytes],{type:mime});}
 function blobToDataUrl(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});}
 async function saveProjectFile(){
- const savedResources=JSON.parse(JSON.stringify(resources));const embedded=[];
- for(const game of Object.values(savedResources.games||{}))for(const room of Object.values(game.rooms||{}))for(const bg of room.backgrounds||[]){if(!bg.assetKey)continue;const blob=await roomBackgroundStore.get(bg.assetKey,bg.sourceUrl,bg.sourceEncoding,bg.type);if(blob){embedded.push({assetKey:bg.assetKey,dataUrl:await blobToDataUrl(blob)});delete bg.sourceUrl;delete bg.sourceEncoding;}}
+ const savedResources=JSON.parse(JSON.stringify(resources));const embedded=[],seen=new Set();
+ async function collect(value){
+  if(Array.isArray(value)){for(const item of value)await collect(item);return;}
+  if(!value||typeof value!=='object')return;
+  if(typeof value.assetKey==='string'&&!seen.has(value.assetKey)){
+   const blob=await roomBackgroundStore.get(value.assetKey);
+   if(blob){seen.add(value.assetKey);embedded.push({assetKey:value.assetKey,dataUrl:await blobToDataUrl(blob)});}
+  }
+  for(const child of Object.values(value))await collect(child);
+ }
+ await collect(savedResources);
  const payload={format:'adventure-studio-project',version:1,name:projectName(),tree,resources:savedResources,assets:embedded};
  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=(projectName().replace(/[^a-z0-9-_]+/gi,'-')||'adventure-studio-project')+'.asproject.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
@@ -212,31 +225,93 @@ if(sharedSaveEnabled()&&sharedSavePanel){
  const remoteSaveButton=document.createElement('button');
  remoteSaveButton.type='button';remoteSaveButton.id='runtimeCloudSaveButton';remoteSaveButton.className='menu-button runtime-live-control';remoteSaveButton.textContent='Guardar revisión en Cloudflare';
  document.querySelector('#runtimeToolbar .runtime-actions')?.append(remoteSaveButton);
- const setSharedStatus=text=>{sharedStatus.textContent=text;};
+ const setSharedStatus=text=>{sharedStatus.textContent=text;const overlay=document.getElementById('runtimeOverlay'),remoteStatus=document.getElementById('runtimeRemoteStatus');if(overlay&&!overlay.hidden&&remoteStatus)remoteStatus.textContent=text;};
  const activeSharedGame=()=>Object.values(resources.games||{}).find(game=>game.id==='game-2f777638-936f-4a50-94c3-38369f415d19'||(()=>{const found=findNode(tree,game.id);return /monkey island/i.test(found?.node?.label||'')||/monkey island/i.test(projectName());})());
  const sharedClient=()=>createSharedSaveClient({apiBase:location.origin,gameId:'monkeyisland7',draftStore:sharedDrafts});
  const localSharedState=()=>{const game=activeSharedGame();if(!game)throw new Error('Cargá Monkey Island 7 en el editor antes de sincronizar.');const found=findNode(tree,game.id);if(!found)throw new Error('No encuentro el nodo del juego en el proyecto.');return{schemaVersion:1,gameId:'monkeyisland7',projectNode:JSON.parse(JSON.stringify(found.node)),game:JSON.parse(JSON.stringify(game))};};
  const assetUrl=hash=>`${location.origin}/api/v1/games/monkeyisland7/assets/${hash}`;
+ let passwordRequest=null;
+ function requestRuntimePassword(){
+  if(passwordRequest)return passwordRequest;
+  passwordRequest=new Promise(resolve=>{
+   const dialog=document.createElement('dialog'),form=document.createElement('form'),label=document.createElement('label'),input=document.createElement('input'),submit=document.createElement('button'),cancel=document.createElement('button');
+   label.textContent='Contraseña de edición del juego';input.type='password';input.autocomplete='off';input.required=true;label.append(input);
+   submit.type='submit';submit.textContent='Validar';cancel.type='button';cancel.textContent='Cancelar';
+   form.append(label,submit,cancel);dialog.append(form);document.body.append(dialog);
+   let result='';form.addEventListener('submit',event=>{event.preventDefault();result=input.value;input.value='';dialog.close();});
+   cancel.addEventListener('click',()=>dialog.close());
+   dialog.addEventListener('close',()=>{input.value='';dialog.remove();resolve(result);},{once:true});
+   dialog.showModal();input.focus();
+  }).finally(()=>{passwordRequest=null;});
+  return passwordRequest;
+ }
  async function authorizeMi7Edit({gameId,allowEmptyCloud=false}={}){
   if(gameId!=='game-2f777638-936f-4a50-94c3-38369f415d19'){setSharedStatus('La clave compartida solo habilita Monkey Island 7.');return false;}
   if(cloudReady)try{await cloudReady;}catch{}
   if(observedRevision===0&&!observedCloud?.state&&!allowEmptyCloud){setSharedStatus('La nube está vacía. Migrá primero el export vigente de Monkey Island 7.');return false;}
   const status=await sharedClient().editStatus();if(status.authorized)return true;
-  const candidate=sharedPassword.value;
+  let candidate=sharedPassword.value;
+  if(!candidate&& !document.getElementById('runtimeOverlay').hidden)candidate=await requestRuntimePassword();
   if(!candidate){sharedPassword.focus();setSharedStatus('Ingresá la contraseña del juego para editar o guardar.');return false;}
   const result=await sharedClient().checkEditPassword(candidate);sharedPassword.value='';
   if(!result.authorized){setSharedStatus(result.reason==='password_not_configured'?'El servidor todavía no tiene una clave de edición configurada.':'Contraseña incorrecta.');return false;}
   setSharedStatus('Clave validada en este navegador.');return true;
  }
  authorizeSharedEditing=authorizeMi7Edit;
- async function storeAsset(bytes,mime){return(await sharedClient().uploadAsset(bytes,mime||'application/octet-stream')).slice('sha256:'.length);}
+ const uploadedAssets=new Map();
+ async function storeAsset(blob){
+  return uploadD1Blob(blob,async(bytes,type)=>{
+   const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
+   if(!uploadedAssets.has(digest))uploadedAssets.set(digest,sharedClient().uploadAsset(bytes,type).catch(error=>{uploadedAssets.delete(digest);throw error;}));
+   return uploadedAssets.get(digest);
+  });
+ }
  async function externalizeAssets(snapshot){
-  const visit=async value=>{if(Array.isArray(value)){for(const item of value)await visit(item);return;}if(!value||typeof value!=='object')return;
-   for(const key of ['url','assetUrl','sourceUrl']){const valueUrl=value[key];if(typeof valueUrl!=='string'||!valueUrl)continue;if(valueUrl.startsWith('data:'))throw new Error('El estado tiene un asset inline; primero hay que subirlo como objeto.');if(value.assetRef?.startsWith('sha256:')){value[key]=assetUrl(value.assetRef.slice(7));continue;}const response=await fetch(new URL(valueUrl,location.href),{cache:'no-store'});if(!response.ok)throw new Error(`No pude leer el asset ${valueUrl} (${response.status}).`);const blob=await response.blob();const hash=await storeAsset(new Uint8Array(await blob.arrayBuffer()),blob.type||'application/octet-stream');value.assetRef=`sha256:${hash}`;value[key]=assetUrl(hash);}
+  const checked=new Map();
+  const exists=ref=>{
+   if(!checked.has(ref))checked.set(ref,fetch(assetUrl(ref.slice(7)),{method:'HEAD',credentials:'same-origin',redirect:'error',cache:'no-store'}).then(r=>r.ok));
+   return checked.get(ref);
+  };
+  const read=(url,encoding,type)=>readProjectAsset(url,{origin:location.origin,encoding,mimeType:type});
+  async function convert(value,background=false){
+   if(!value||typeof value!=='object')return;
+   const keys=['url','assetUrl','sourceUrl'];
+   const urlKey=keys.find(key=>typeof value[key]==='string'&&value[key]);
+   const localKey=typeof value.assetKey==='string'&&!isD1Ref(value.assetKey)?value.assetKey:null;
+   const inline=typeof value.dataUrl==='string'&&value.dataUrl.startsWith('data:');
+   let ref=isD1Ref(value.assetRef)?value.assetRef:isD1Ref(value.assetKey)?value.assetKey:null;
+   if(ref&&!await exists(ref))ref=null;
+   if(inline||localKey||urlKey||ref){
+    if(!ref){
+     let blob=localKey?await roomBackgroundStore.get(localKey):null;
+     if(!blob&&inline)blob=dataUrlBlob(value.dataUrl);
+     if(!blob&&urlKey)blob=await read(value[urlKey],value.sourceEncoding,value.type);
+     if(!blob)throw new Error('Falta un archivo local para guardar en D1.');
+     ref=await storeAsset(blob);
+    }
+    value.assetRef=ref;
+    if(background||'assetKey' in value)value.assetKey=ref;
+    if(inline){delete value.dataUrl;value.url=assetUrl(ref.slice(7));}
+    if(localKey&&!background&&!urlKey)value.url=assetUrl(ref.slice(7));
+    if(urlKey)value[urlKey]=assetUrl(ref.slice(7));
+    if(background)value.sourceUrl=assetUrl(ref.slice(7));
+    delete value.sourceEncoding;
+   }
+  }
+  for(const room of Object.values(snapshot.game.rooms||{}))for(const bg of room.backgrounds||[])await convert(bg,true);
+  for(const character of Object.values(snapshot.game.characters||{})){
+   for(const [state,animation] of Object.entries(character.animations||{})){
+    if(typeof animation==='string'&&animation){character.animations[state]={url:animation};}
+    if(character.animations[state])await convert(character.animations[state]);
+   }
+  }
+  async function visit(value){
+   if(Array.isArray(value)){for(const item of value)await visit(item);return;}
+   if(!value||typeof value!=='object')return;
+   await convert(value);
    for(const child of Object.values(value))await visit(child);
-  };await visit(snapshot.game);
-  for(const room of Object.values(snapshot.game.rooms||{}))for(const bg of room.backgrounds||[]){if(!bg.assetKey)continue;if(bg.assetRef?.startsWith('sha256:')){bg.sourceUrl=assetUrl(bg.assetRef.slice(7));bg.assetKey=bg.assetRef;continue;}const blob=await roomBackgroundStore.get(bg.assetKey,bg.sourceUrl,bg.sourceEncoding,bg.type);if(!blob)throw new Error(`Falta el fondo local ${bg.name||bg.assetKey}.`);const hash=await storeAsset(new Uint8Array(await blob.arrayBuffer()),blob.type||bg.type||'application/octet-stream');bg.assetRef=`sha256:${hash}`;bg.assetKey=bg.assetRef;bg.sourceUrl=assetUrl(hash);delete bg.sourceEncoding;}
-  const normalizeKeys=async value=>{if(Array.isArray(value)){for(const child of value)await normalizeKeys(child);return;}if(!value||typeof value!=='object')return;if(typeof value.assetKey==='string'&&!value.assetKey.startsWith('sha256:')){if(!value.assetRef?.startsWith('sha256:'))throw new Error(`La referencia local ${value.assetKey} no se pudo asociar a un objeto.`);value.assetKey=value.assetRef;}for(const child of Object.values(value))await normalizeKeys(child);};await normalizeKeys(snapshot.game);
+  }
+  await visit(snapshot.game);
   return snapshot;
  }
  async function localCounts(){const game=localSharedState().game;return{scenes:Object.keys(game.rooms||{}).length,characters:Object.keys(game.characters||{}).length,inventory:Object.keys(game.inventory||{}).length,dialogues:Object.keys(game.dialogues||{}).length};}
@@ -249,9 +324,22 @@ if(sharedSaveEnabled()&&sharedSavePanel){
   const current=activeSharedGame();if(current)await sharedDrafts.put(`monkeyisland7:backup:${Date.now()}`,{state:localSharedState(),status:'cloud-replaced-local-backup',updatedAt:Date.now()});
   const gameId=incoming.projectNode.id;resources.games??={};resources.games[gameId]=incoming.game;
   const found=findNode(tree,gameId);if(found?.parent){const index=found.parent.children.findIndex(node=>node.id===gameId);found.parent.children[index]=incoming.projectNode;}else{let root=tree.find(node=>node.id==='games');if(!root){root={id:'games',kind:'root',label:'Games',itemType:'game',open:true,children:[]};tree.push(root);}root.children??=[];root.children.push(incoming.projectNode);}
+  for(const [roomId,room] of Object.entries(incoming.game.rooms||{}))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(room.actionZones||[]));
   save();treeController.render();renderWorkspace();
  }
- async function refreshCloud({apply=false}={}){observedCloud=await sharedClient().read();observedRevision=observedCloud.revision;if(apply&&observedCloud.state?.game){await applyCloudSnapshot(observedCloud.state);setSharedStatus(`La nube manda · revisión ${observedRevision} cargada. El estado local previo quedó respaldado.`);return observedCloud;}const counts=observedCloud.state?.game?{scenes:Object.keys(observedCloud.state.game.rooms||{}).length,characters:Object.keys(observedCloud.state.game.characters||{}).length}:null;setSharedStatus(`Cloudflare r${observedRevision}${counts?` · ${counts.scenes} escenas, ${counts.characters} personajes`:' · sin migrar'}`);return observedCloud;}
+ async function refreshCloud({apply=false}={}){
+  const latest=await sharedClient().read();
+  observedCloud=latest;
+  if(apply&&latest.state?.game){
+   await applyCloudSnapshot(latest.state);
+   observedRevision=latest.revision;
+   setSharedStatus(`La nube manda · revisión ${observedRevision} cargada. El estado local previo quedó respaldado.`);
+  }else{
+   if(apply&&latest.revision===0)observedRevision=0;
+   setSharedStatus(`Cloudflare r${latest.revision}${latest.state?'':' · sin migrar'}`);
+  }
+  return latest;
+ }
  async function migratePublished(){
   if(!await authorizeMi7Edit({gameId:'game-2f777638-936f-4a50-94c3-38369f415d19',allowEmptyCloud:true}))return;
   if(observedRevision===null)await refreshCloud();
@@ -262,22 +350,86 @@ if(sharedSaveEnabled()&&sharedSavePanel){
   if(!result.migrated){await refreshCloud({apply:true});setSharedStatus('La nube cambió durante la migración. Se cargó su revisión.');return;}
   observedRevision=result.revision;observedCloud={revision:result.revision,state};setSharedStatus(`Migración remota confirmada · revisión ${result.revision}.`);
  }
- async function commitSharedRevision(){
-  if(!await authorizeMi7Edit({gameId:'game-2f777638-936f-4a50-94c3-38369f415d19'}))return;
-  try{if(observedRevision===null)await refreshCloud({apply:true});if(observedRevision===null){setSharedStatus('No hay revisión base; no se confirmó ningún guardado.');return;}
-   setSharedStatus('Subiendo assets y guardando en Cloudflare…');const local=localSharedState(),state=await externalizeAssets(local),result=await sharedClient().save(state,observedRevision);
-   if(result.pending){await sharedDrafts.put('monkeyisland7',{state:local,baseRevision:observedRevision,status:'pending-assets',updatedAt:Date.now()});setSharedStatus('Sin conexión: borrador pendiente. Cloudflare no confirmó el guardado.');return;}
-   if(result.conflict){await refreshCloud();setSharedStatus(`Conflicto: Cloudflare está en r${result.currentRevision}. El borrador local sigue respaldado; compará antes de reintentar.`);return;}
-   observedRevision=result.revision;observedCloud={revision:result.revision,state};await sharedDrafts.clear('monkeyisland7');setSharedStatus(`Guardado confirmado por Cloudflare · revisión ${result.revision}.`);
-  }catch(error){if(error instanceof TypeError)try{await sharedDrafts.put('monkeyisland7',{state:localSharedState(),baseRevision:observedRevision,status:'pending-assets',updatedAt:Date.now()});}catch{}setSharedStatus(error instanceof TypeError?'Sin conexión: borrador pendiente. Cloudflare no confirmó el guardado.':`Guardado rechazado: ${error.message}.`);}
+ let saveQueue=Promise.resolve(false);
+ let conflictRevision=null;
+ function commitSharedRevision(options={}){
+  if(options?.gameId&&options.gameId!=='game-2f777638-936f-4a50-94c3-38369f415d19')return Promise.resolve(false);
+  if(observedRevision===null){setSharedStatus('Cargá primero la revisión de la nube.');return Promise.resolve(false);}
+  let local;
+  try{local=localSharedState();}catch{return Promise.resolve(false);}
+  const run=async()=>{
+   if(!await authorizeMi7Edit({gameId:'game-2f777638-936f-4a50-94c3-38369f415d19'}))return false;
+   if(observedRevision===null){setSharedStatus('No hay revisión base cargada. Volvé a cargar la revisión de la nube antes de guardar.');return false;}
+   if(conflictRevision!==null){setSharedStatus(`Conflicto con r${conflictRevision}. Respaldá y compará los cambios antes de cargar la nube.`);return false;}
+   const baseRevision=observedRevision;
+   try{
+    setSharedStatus('Subiendo assets y guardando en Cloudflare…');
+    const state=await externalizeAssets(local),result=await sharedClient().save(state,baseRevision);
+    if(result.pending){
+     await sharedDrafts.put('monkeyisland7',{state:local,baseRevision,status:'pending-assets',updatedAt:Date.now()});
+     setSharedStatus('Sin conexión: borrador pendiente. Cloudflare no confirmó el guardado.');return false;
+    }
+    if(result.conflict){
+     conflictRevision=result.currentRevision;
+     await sharedDrafts.put('monkeyisland7',{state:local,baseRevision,status:'conflict',updatedAt:Date.now()});
+     setSharedStatus(`Conflicto: Cloudflare está en r${conflictRevision}. El borrador sigue respaldado. Cargá la nube para resolverlo.`);
+     return false;
+    }
+    if(!Number.isSafeInteger(result.revision))throw new Error('Respuesta de guardado inválida');
+    observedRevision=result.revision;observedCloud={revision:result.revision,state};
+    await sharedDrafts.clear('monkeyisland7');
+    setSharedStatus(`Guardado confirmado por Cloudflare · revisión ${result.revision}.`);return true;
+   }catch(error){
+    try{await sharedDrafts.put('monkeyisland7',{state:local,baseRevision,status:'pending',updatedAt:Date.now()});}catch{}
+    setSharedStatus(`Guardado remoto sin confirmar: ${error.message}.`);return false;
+   }
+  };
+  const result=saveQueue.then(run,run);
+  saveQueue=result.catch(()=>false);
+  return result;
  }
  document.getElementById('sharedSaveAuthorize').addEventListener('click',()=>authorizeMi7Edit({gameId:'game-2f777638-936f-4a50-94c3-38369f415d19'}).catch(error=>setSharedStatus(error.message)));
- document.getElementById('sharedSaveInspect').addEventListener('click',()=>refreshCloud({apply:true}).catch(error=>setSharedStatus(`No se pudo leer Cloudflare: ${error.message}`)));
+ document.getElementById('sharedSaveInspect').addEventListener('click',()=>refreshCloud().then(()=>setSharedStatus('Revisión consultada. Usá Aplicar para cargarla y respaldar el estado local.')).catch(error=>setSharedStatus(`No se pudo leer Cloudflare: ${error.message}`)));
  document.getElementById('sharedSaveMigrate').addEventListener('click',()=>migratePublished().catch(error=>setSharedStatus(`Migración rechazada: ${error.message}.`)));
  commitRuntimeChanges=commitSharedRevision;
- document.getElementById('sharedSaveCommit').addEventListener('click',commitSharedRevision);remoteSaveButton.addEventListener('click',commitSharedRevision);
- document.getElementById('sharedSaveResume').addEventListener('click',async()=>{try{if(!await authorizeMi7Edit({gameId:'game-2f777638-936f-4a50-94c3-38369f415d19'}))return;const pending=await sharedDrafts.get('monkeyisland7');if(!pending){setSharedStatus('No hay borrador pendiente.');return;}if(observedRevision===null)await refreshCloud();if(pending.baseRevision!==observedRevision){setSharedStatus(`Conflicto al reanudar: nube r${observedRevision}; el borrador sigue pendiente para comparar.`);return;}setSharedStatus('Reanudando borrador…');const state=await externalizeAssets(pending.state),result=await sharedClient().save(state,pending.baseRevision);if(result.pending){setSharedStatus('Todavía sin conexión; el borrador sigue pendiente.');return;}if(result.conflict){await refreshCloud();setSharedStatus(`Conflicto al reanudar: nube r${result.currentRevision}; el borrador sigue pendiente.`);return;}observedRevision=result.revision;observedCloud={revision:result.revision,state};await sharedDrafts.clear('monkeyisland7');setSharedStatus(`Borrador confirmado por Cloudflare · revisión ${result.revision}.`);}catch(error){setSharedStatus(`No se pudo reanudar: ${error.message}.`);}});
- document.getElementById('sharedSaveApply').addEventListener('click',async()=>{try{if(!observedCloud?.state?.game){setSharedStatus('No hay una revisión leída para aplicar.');return;}if(!confirm(`Aplicar la revisión Cloudflare r${observedRevision}? Se respalda el estado local de MI7 antes del reemplazo.`))return;await applyCloudSnapshot(observedCloud.state);setSharedStatus(`Revisión Cloudflare r${observedRevision} aplicada.`);}catch(error){setSharedStatus(`No se aplicó: ${error.message}.`);}});
+ document.getElementById('sharedSaveCommit').addEventListener('click',()=>void commitSharedRevision());remoteSaveButton.addEventListener('click',()=>void commitSharedRevision());
+ document.getElementById('sharedSaveResume').addEventListener('click',()=>{
+  const resume=async()=>{
+   try{
+    if(!await authorizeMi7Edit({gameId:'game-2f777638-936f-4a50-94c3-38369f415d19'}))return;
+    const pending=await sharedDrafts.get('monkeyisland7');
+    if(!pending){setSharedStatus('No hay borrador pendiente.');return;}
+    const latest=await refreshCloud();
+    if(conflictRevision!==null||pending.baseRevision!==observedRevision||pending.baseRevision!==latest.revision){
+     setSharedStatus('El borrador y la nube tienen revisiones distintas. El borrador sigue respaldado.');return;
+    }
+    if(!confirm('Reanudar el borrador pendiente y reemplazar la copia local después de confirmar el guardado remoto?'))return;
+    setSharedStatus('Reanudando borrador…');
+    const state=await externalizeAssets(pending.state),result=await sharedClient().save(state,pending.baseRevision);
+    if(result.pending){setSharedStatus('Todavía sin conexión; el borrador sigue pendiente.');return;}
+    if(result.conflict){conflictRevision=result.currentRevision;setSharedStatus('Conflicto al reanudar. El borrador sigue pendiente.');return;}
+    if(!Number.isSafeInteger(result.revision))throw new Error('Respuesta de guardado inválida');
+    observedRevision=result.revision;observedCloud={revision:result.revision,state};
+    await applyCloudSnapshot(state);
+    await sharedDrafts.clear('monkeyisland7');
+    setSharedStatus(`Borrador confirmado por Cloudflare · revisión ${result.revision}.`);
+   }catch(error){setSharedStatus(`No se pudo reanudar: ${error.message}.`);}
+  };
+  saveQueue=saveQueue.then(resume,resume).catch(()=>false);
+ });
+ document.getElementById('sharedSaveApply').addEventListener('click',()=>{
+  const apply=async()=>{
+   try{
+    const latest=await refreshCloud();
+    if(!latest?.state?.game){setSharedStatus('No hay una revisión leída para aplicar.');return;}
+    if(!confirm(`Aplicar la revisión Cloudflare r${latest.revision}? Se exportará primero el proyecto local para recuperar el borrador si hace falta.`))return;
+    await saveProjectFile();
+    await applyCloudSnapshot(latest.state);observedRevision=latest.revision;conflictRevision=null;
+    setSharedStatus(`Revisión Cloudflare r${observedRevision} aplicada.`);
+   }catch(error){setSharedStatus(`No se aplicó: ${error.message}.`);}
+  };
+  saveQueue=saveQueue.then(apply,apply).catch(()=>false);
+ });
  cloudReady=refreshCloud({apply:true});void cloudReady.catch(error=>setSharedStatus(`No se pudo leer Cloudflare: ${error.message}. El guardado no está confirmado.`));
  addEventListener('online',()=>setSharedStatus('Conexión restaurada; reanudá el borrador pendiente contra la misma revisión base.'));
 }

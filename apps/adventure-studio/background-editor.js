@@ -1,3 +1,4 @@
+import {validateD1Blob} from './live-edit-assets.js';
 import{ensureResource,findNode,uid}from'./project-model.js';
 
 export function createBackgroundEditor({els,getTree,getActiveSection,getResources,save,assets,renderWorkspace,renderTree}){
@@ -42,7 +43,7 @@ export function createBackgroundEditor({els,getTree,getActiveSection,getResource
   async function addFiles(files){
     const current=context();if(!current||!files?.length)return;
     for(const file of files){
-      const dims=await readDimensions(file),id=uid('background'),assetKey=`${current.room.gameId}:${current.room.id}:background:${id}`;
+      validateD1Blob(file);const dims=await readDimensions(file),id=uid('background'),assetKey=`${current.room.gameId}:${current.room.id}:background:${id}`;
       await assets.put(assetKey,file);
       current.resource.backgrounds.push({id,name:stripExtension(file.name)||`Background ${current.resource.backgrounds.length+1}`,assetKey,width:dims.width,height:dims.height,type:file.type,size:file.size,scaleMode:'original',scale:1,initialX:0,initialY:0});
       if(!current.resource.defaultBackgroundId)current.resource.defaultBackgroundId=id;

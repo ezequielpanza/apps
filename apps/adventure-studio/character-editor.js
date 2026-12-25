@@ -1,3 +1,5 @@
+import {roomBackgroundStore,cachedAssetUrl,loadAssetUrl} from './asset-store.js?v=d1-1';
+import {validateD1Blob,projectAssetUrl} from './live-edit-assets.js';
 const STATES=['stand','walk','talk'];
 const LABELS={stand:'Stand',walk:'Walk',talk:'Talk'};
 
@@ -21,7 +23,10 @@ export function createCharacterEditor({root,getResource,getActiveNode,save}){
     root.classList.toggle('is-mirrored',character.mirrorHorizontal);
     for(const state of STATES){
       const animation=character.animations[state];
-      const src=typeof animation==='string'?animation:animation?.dataUrl||animation?.url||'';
+      const src=projectAssetUrl(typeof animation==='string'?animation:animation?.dataUrl||animation?.url||cachedAssetUrl(animation?.assetKey)||'',location.origin);
+      const key=animation?.assetKey;
+      previews[state].dataset.assetKey=key||'';
+      if(!src&&key&&!key.startsWith('sha256:'))loadAssetUrl(key).then(url=>{if(previews[state].dataset.assetKey===key){previews[state].src=url;previews[state].hidden=false;empty[state].hidden=true;}}).catch(()=>{});
       previews[state].src=src;
       previews[state].hidden=!src;
       empty[state].hidden=Boolean(src);
@@ -37,10 +42,13 @@ export function createCharacterEditor({root,getResource,getActiveNode,save}){
     });
     for(const state of STATES)inputs[state].addEventListener('change',async()=>{
       const file=inputs[state].files?.[0],character=getResource();if(!file||!character)return;
-      if(!/^image\/(gif|png|apng|webp|avif)$/.test(file.type)){alert('Elegí un archivo GIF, PNG o WebP.');inputs[state].value='';return;}
-      normalize(character);
-      const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);});
-      character.animations[state]={name:file.name,type:file.type,dataUrl};
+      try{
+        validateD1Blob(file);
+        const assetKey='character-animation/'+crypto.randomUUID();
+        await roomBackgroundStore.put(assetKey,file);
+        normalize(character);
+        character.animations[state]={name:file.name,type:file.type,assetKey};
+      }catch(error){alert(error.message);inputs[state].value='';return;}
       save();render(character);
     });
   }

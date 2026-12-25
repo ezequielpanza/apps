@@ -155,6 +155,11 @@ export default {
       if (!row) return withCors(fail(404, "revision_not_found"), corsHeaders);
       return withCors(json({ gameId, revision: Number(revisionPath), state: JSON.parse(row.state_json), sha256: row.state_sha256 }), corsHeaders);
     }
+    if (resource.startsWith("assets/") && request.method === "HEAD") {
+      const asset = await env.DB.prepare("SELECT mime_type, byte_length FROM game_assets WHERE game_id = ? AND sha256 = ?").bind(gameId, assetHash).first();
+      if (!asset) return withCors(new Response(null, {status:404}), corsHeaders);
+      return withCors(new Response(null, {status:200, headers:{"content-type":asset.mime_type,"content-length":String(asset.byte_length),"cache-control":"no-store"}}), corsHeaders);
+    }
     if (resource.startsWith("assets/") && request.method === "GET") {
       const asset = await env.DB.prepare("SELECT mime_type, bytes FROM game_assets WHERE game_id = ? AND sha256 = ?").bind(gameId, assetHash).first();
       if (!asset) return withCors(fail(404, "asset_not_found"), corsHeaders);
