@@ -276,8 +276,8 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   await clickWorld(page, 1720, 570, mobile);
   await assertStatus(page, 'Guybrush pasó a Aduana de la marea.');
   await assertSceneBackground(page, 1672);
-  await ensureWorldPointVisible(page, 100, 480, mobile);
-  await clickWorld(page, 100, 480, mobile);
+  await ensureWorldPointVisible(page, 350, 480, mobile);
+  await clickWorld(page, 350, 480, mobile);
   await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
   await ensureWorldPointVisible(page, 240, 460, mobile);
   await clickWorld(page, 240, 460, mobile);
