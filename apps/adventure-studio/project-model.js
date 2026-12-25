@@ -134,7 +134,7 @@ export function loadTree(){
   }catch{return initialTree();}
 }
 
-function defaultGameResource(id){return{id,type:'game',settings:{width:1280,height:720},rooms:{},characters:{},inventory:{},dialogues:{},audio:{}};}
+function defaultGameResource(id){return{id,type:'game',settings:{width:1280,height:720},rooms:{},characters:{},inventory:{},variables:{},dialogues:{},audio:{}};}
 function normalizeGameResource(id,resource){
   const game=resource&&typeof resource==='object'?resource:defaultGameResource(id);
   game.id=id;game.type='game';
@@ -142,6 +142,7 @@ function normalizeGameResource(id,resource){
   game.rooms=game.rooms&&typeof game.rooms==='object'?game.rooms:{};
   game.characters=game.characters&&typeof game.characters==='object'?game.characters:{};
   game.inventory=game.inventory&&typeof game.inventory==='object'?game.inventory:{};
+  game.variables=game.variables&&typeof game.variables==='object'&&!Array.isArray(game.variables)?game.variables:{};
   game.dialogues=game.dialogues&&typeof game.dialogues==='object'?game.dialogues:{};
   game.audio=game.audio&&typeof game.audio==='object'?game.audio:{};
   return game;
