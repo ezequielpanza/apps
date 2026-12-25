@@ -258,7 +258,7 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   await clickWorld(page, 1700, 720, mobile);
   await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
   const walkTrace = await page.evaluate(() => window.__mi7NavigationTrace);
-  assert.ok(walkTrace.statuses.some(status => status.includes('Caminando hacia Reja derecha hacia el Muelle')), `la salida pasa por caminata: ${JSON.stringify(walkTrace)}`);
+  assert.ok(walkTrace.statuses.some(status => status.includes('Caminando hacia Puerta del Calabozo')), `la salida pasa por caminata: ${JSON.stringify(walkTrace)}`);
   assert.ok(walkTrace.maxLeft > 85, `Guybrush llega al umbral derecho antes de cambiar: ${JSON.stringify(walkTrace)}`);
   await assertSceneBackground(page, 1672);
 
