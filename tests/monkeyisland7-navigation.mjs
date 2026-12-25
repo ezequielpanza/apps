@@ -262,8 +262,8 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   assert.ok(walkTrace.maxLeft > 85, `Guybrush llega al umbral derecho antes de cambiar: ${JSON.stringify(walkTrace)}`);
   await assertSceneBackground(page, 1672);
 
-  await ensureWorldPointVisible(page, 100, 460, mobile);
-  await clickWorld(page, 100, 460, mobile);
+  await ensureWorldPointVisible(page, 240, 460, mobile);
+  await clickWorld(page, 240, 460, mobile);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await page.waitForTimeout(800);
   assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo de las mareas/);
@@ -279,8 +279,8 @@ async function runViewport(viewport, mobile, { legacy = true, serviceWorker = tr
   await ensureWorldPointVisible(page, 100, 480, mobile);
   await clickWorld(page, 100, 480, mobile);
   await assertStatus(page, 'Guybrush pasó a Muelle del contrabando.');
-  await ensureWorldPointVisible(page, 100, 460, mobile);
-  await clickWorld(page, 100, 460, mobile);
+  await ensureWorldPointVisible(page, 240, 460, mobile);
+  await clickWorld(page, 240, 460, mobile);
   await assertStatus(page, 'Guybrush pasó a Pasadizo de las mareas.');
   await page.waitForTimeout(800);
   assert.match(await page.locator('#runtimeStatus').innerText(), /Guybrush pasó a Pasadizo de las mareas/);
