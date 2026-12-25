@@ -168,7 +168,7 @@ const treeController=createProjectTreeController({treeElement:els.tree,menuEleme
 let authorizeSharedEditing=async()=>false;
 let commitRuntimeChanges=()=>Promise.resolve(false);
 const liveCommittedActionZones=new Map();for(const[gameId,game]of Object.entries(resources.games||{}))for(const[roomId,room]of Object.entries(game.rooms||{}))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(room.actionZones||[]));
-const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId,walkAreas,actionZones})=>{const room=resources.games?.[gameId]?.rooms?.[roomId];if(room&&Array.isArray(walkAreas))room.walkAreas=walkAreas;if(room&&Array.isArray(actionZones))room.actionZones=actionZones;if(Array.isArray(actionZones))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(actionZones));save();localStorage.removeItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId);localStorage.removeItem("adventureStudioLiveActionZonesV1:"+gameId+":"+roomId);},onInventarioChange:({gameId})=>{save();treeController.render();},onCreateDialogue:createDialogueResource,onDialogueChange:({gameId,includeActionZones=false}={})=>{const game=resources.games?.[gameId],draftZones=[];if(game&&includeActionZones)for(const[roomId,room]of Object.entries(game.rooms||{}))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(room.actionZones||[]));if(game&&!includeActionZones)for(const[roomId,room]of Object.entries(game.rooms||{})){draftZones.push([room,room.actionZones]);const committed=liveCommittedActionZones.get(gameId+':'+roomId);if(committed!==undefined)room.actionZones=JSON.parse(committed);}save();for(const[room,zones]of draftZones)room.actionZones=zones;treeController.render();},onSceneChange:()=>{save();treeController.render();return true;},editingEnabled:true,onCommit:options=>commitRuntimeChanges(options),authorizeEdit:options=>authorizeSharedEditing(options),requiresEditPassword:({gameId}={})=>gameId==='game-2f777638-936f-4a50-94c3-38369f415d19'});
+const runtimePlayer=createRuntimePlayer({getTree:()=>tree,getResources:()=>resources,getActiveNode,assets:roomBackgroundStore,playButton:document.getElementById('playButton'),onWalkAreasChange:({gameId,roomId,walkAreas,actionZones})=>{const room=resources.games?.[gameId]?.rooms?.[roomId];if(room&&Array.isArray(walkAreas))room.walkAreas=walkAreas;if(room&&Array.isArray(actionZones))room.actionZones=actionZones;if(Array.isArray(actionZones))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(actionZones));save();localStorage.removeItem("adventureStudioLiveWalkAreasV1:"+gameId+":"+roomId);localStorage.removeItem("adventureStudioLiveActionZonesV1:"+gameId+":"+roomId);},onInventarioChange:({gameId})=>{save();treeController.render();},onCreateDialogue:createDialogueResource,onDialogueChange:({gameId,includeActionZones=false}={})=>{const game=resources.games?.[gameId],draftZones=[];if(game&&includeActionZones)for(const[roomId,room]of Object.entries(game.rooms||{}))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(room.actionZones||[]));if(game&&!includeActionZones)for(const[roomId,room]of Object.entries(game.rooms||{})){draftZones.push([room,room.actionZones]);const committed=liveCommittedActionZones.get(gameId+':'+roomId);if(committed!==undefined)room.actionZones=JSON.parse(committed);}save();if(!includeActionZones)void commitRuntimeChanges({gameId});for(const[room,zones]of draftZones)room.actionZones=zones;treeController.render();},onSceneChange:()=>{save();treeController.render();return true;},editingEnabled:true,onCommit:options=>commitRuntimeChanges(options),authorizeEdit:options=>authorizeSharedEditing(options),requiresEditPassword:({gameId}={})=>gameId==='game-2f777638-936f-4a50-94c3-38369f415d19'});
 document.getElementById('playButton').addEventListener('click',()=>runtimePlayer.open());
 const panelLimits={project:{min:170,max:420,key:STORAGE_KEYS.projectWidth,css:'--project-width'},inspector:{min:220,max:480,key:STORAGE_KEYS.inspectorWidth,css:'--inspector-width'}};
 function clamp(value,min,max){return Math.min(Math.max(value,min),max);}
@@ -250,6 +250,7 @@ if(sharedSaveEnabled()&&sharedSavePanel){
   const current=activeSharedGame();if(current)await sharedDrafts.put(`monkeyisland7:backup:${Date.now()}`,{state:localSharedState(),status:'cloud-replaced-local-backup',updatedAt:Date.now()});
   const gameId=incoming.projectNode.id;resources.games??={};resources.games[gameId]=incoming.game;
   const found=findNode(tree,gameId);if(found?.parent){const index=found.parent.children.findIndex(node=>node.id===gameId);found.parent.children[index]=incoming.projectNode;}else{let root=tree.find(node=>node.id==='games');if(!root){root={id:'games',kind:'root',label:'Games',itemType:'game',open:true,children:[]};tree.push(root);}root.children??=[];root.children.push(incoming.projectNode);}
+  for(const [roomId,room] of Object.entries(incoming.game.rooms||{}))liveCommittedActionZones.set(gameId+':'+roomId,JSON.stringify(room.actionZones||[]));
   save();treeController.render();renderWorkspace();
  }
  async function refreshCloud({apply=false}={}){
@@ -342,7 +343,18 @@ if(sharedSaveEnabled()&&sharedSavePanel){
   };
   saveQueue=saveQueue.then(resume,resume).catch(()=>false);
  });
- document.getElementById('sharedSaveApply').addEventListener('click',async()=>{try{if(!observedCloud?.state?.game){setSharedStatus('No hay una revisión leída para aplicar.');return;}if(!confirm(`Aplicar la revisión Cloudflare r${observedCloud.revision}? Se respalda el estado local de MI7 antes del reemplazo.`))return;await applyCloudSnapshot(observedCloud.state);observedRevision=observedCloud.revision;conflictRevision=null;setSharedStatus(`Revisión Cloudflare r${observedRevision} aplicada.`);}catch(error){setSharedStatus(`No se aplicó: ${error.message}.`);}});
+ document.getElementById('sharedSaveApply').addEventListener('click',()=>{
+  const apply=async()=>{
+   try{
+    const latest=await refreshCloud();
+    if(!latest?.state?.game){setSharedStatus('No hay una revisión leída para aplicar.');return;}
+    if(!confirm(`Aplicar la revisión Cloudflare r${latest.revision}? Se respalda el estado local de MI7 antes del reemplazo.`))return;
+    await applyCloudSnapshot(latest.state);observedRevision=latest.revision;conflictRevision=null;
+    setSharedStatus(`Revisión Cloudflare r${observedRevision} aplicada.`);
+   }catch(error){setSharedStatus(`No se aplicó: ${error.message}.`);}
+  };
+  saveQueue=saveQueue.then(apply,apply).catch(()=>false);
+ });
  cloudReady=refreshCloud({apply:true});void cloudReady.catch(error=>setSharedStatus(`No se pudo leer Cloudflare: ${error.message}. El guardado no está confirmado.`));
  addEventListener('online',()=>setSharedStatus('Conexión restaurada; reanudá el borrador pendiente contra la misma revisión base.'));
 }
