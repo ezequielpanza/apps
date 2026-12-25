@@ -16,14 +16,23 @@ export function dataUrlBlob(url) {
   return new Blob([Uint8Array.from(binary, c => c.charCodeAt(0))], {type: match[1]});
 }
 
+export function projectAssetUrl(url, origin) {
+  if(typeof url!=='string'||!url)return '';
+  if(url.startsWith('data:')||url.startsWith('blob:'))return url;
+  try {
+    const resolved=new URL(url,origin);
+    return resolved.origin===origin&&!/(?:^|\/)(?:r2|r2-storage)(?:\/|$)/i.test(resolved.pathname)?resolved.href:'';
+  } catch { return ''; }
+}
+
 export async function readProjectAsset(url, {origin, fetchImpl = fetch, encoding, mimeType} = {}) {
   if (typeof url !== 'string' || !url) throw new Error('Falta el archivo local.');
   if (url.startsWith('data:')) return dataUrlBlob(url);
-  const resolved = new URL(url, origin);
-  if (resolved.origin !== origin || /(?:^|\/)(?:r2|r2-storage)(?:\/|$)/i.test(resolved.pathname)) {
+  const safeUrl=projectAssetUrl(url,origin);
+  if (!safeUrl || safeUrl.startsWith('blob:')) {
     throw new Error('La referencia es externa. Recuperá el archivo local para guardarlo en D1.');
   }
-  const response = await fetchImpl(resolved.href, {cache:'no-store', redirect:'error', credentials:'same-origin'});
+  const response = await fetchImpl(safeUrl, {cache:'no-store', redirect:'error', credentials:'same-origin'});
   if (!response.ok) throw new Error('No se pudo leer el archivo del proyecto (' + response.status + ').');
   if (encoding === 'base64') {
     const binary = atob((await response.text()).replace(/\s+/g, ''));
