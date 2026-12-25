@@ -97,7 +97,7 @@ test('runtime enforces conditions, completion, transitions and persisted session
     assert.deepEqual(restored.position, {x:120,y:180});
     assert.equal(restored.facing, -1);
     page.once('dialog', dialog => dialog.accept());
-    await page.getByRole('button', {name:'Menú', exact:true}).click();
+    await page.locator('#runtimeMenuButton').click();
     await page.getByRole('button', {name:'Nueva partida', exact:true}).click();
     await waitZone('door');
     const fresh = await page.evaluate(() => JSON.parse(localStorage.getItem('adventureStudioPlayStateV1:g')));
