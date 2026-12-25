@@ -1,0 +1,31 @@
+name: Adventure Studio conditional interactions
+
+on:
+  pull_request:
+    paths:
+      - "apps/adventure-studio/**"
+      - ".github/workflows/adventure-studio-conditional-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/adventure-studio/**"
+      - ".github/workflows/adventure-studio-conditional-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.57.0-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Playwright API
+        run: npm install --no-save --prefix /tmp/adventure-playwright playwright@1.57.0
+      - name: Test logic and browser integration
+        env:
+          ADVENTURE_STUDIO_BROWSER_TEST: "1"
+          NODE_PATH: /tmp/adventure-playwright/node_modules
+        run: node --test apps/adventure-studio/tests/*.test.mjs

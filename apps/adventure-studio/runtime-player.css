@@ -874,3 +874,8 @@ dialog:has(form input[type="password"]) form { display: flex; flex-wrap: wrap; g
 dialog:has(form input[type="password"]) label { display: grid; gap: 8px; flex-basis: 100%; }
 dialog:has(form input[type="password"]) input { padding: 8px; font: inherit; }
 dialog:has(form input[type="password"])::backdrop { background: #0008; }
+
+.runtime-variable-action-row{display:flex;flex-direction:column;gap:8px}
+.runtime-variable-action-row label[hidden]{display:none!important}
+#runtimeVariablesWindow .runtime-inventory-visibility{display:flex;align-items:center;gap:8px}
+#runtimeVariablesWindow select{min-width:0}

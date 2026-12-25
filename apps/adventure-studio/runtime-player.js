@@ -1,11 +1,11 @@
+import{createVariableState,meetsCondition,applyVariableAssignment}from'./conditional-variables.js?v=1';
 import {cachedAssetUrl,loadAssetUrl} from './asset-store.js?v=d1-1';
 import {MAX_D1_ASSET_BYTES,dataUrlBlob,projectAssetUrl} from './live-edit-assets.js';
 import {actionKind,setActionKind,validPolygon,newWalkArea} from './live-edit-state.js';
-import{ensureGameResource,ensureResource,findNode,walk}from'./project-model.js?v=inventory-1';
 
 function setHidden(element,value){if(element)element.hidden=Boolean(value);}
 
-export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,playButton,onWalkAreasChange=()=>{},onInventarioChange=()=>{},onCreateDialogue=null,onDialogueChange=()=>{},onSceneChange=()=>true,editingEnabled=true,authorizeEdit=null,requiresEditPassword=()=>false,onCommit=()=>{}}){
+export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,playButton,onWalkAreasChange=()=>{},onInventarioChange=()=>{},onVariablesChange=()=>{},onCreateDialogue=null,onDialogueChange=()=>{},onSceneChange=()=>true,editingEnabled=true,authorizeEdit=null,requiresEditPassword=()=>false,onCommit=()=>{}}){
   const overlay=document.getElementById('runtimeOverlay');
   const stage=document.getElementById('runtimeStage');
   const worldLayer=document.getElementById('runtimeWorldLayer')||stage;
@@ -47,6 +47,18 @@ export function createRuntimePlayer({getTree,getResources,getActiveNode,assets,p
     liveToggle.closest('.runtime-live-switch')?.after(notice);
   }
   const resumeButton=document.getElementById('runtimeMenuResumeButton');
+  const resetVariablesButton=document.createElement('button');
+  resetVariablesButton.type='button';resetVariablesButton.className='menu-button runtime-menu-action';
+  resetVariablesButton.textContent='Nueva partida';
+  resumeButton?.after(resetVariablesButton);
+  resetVariablesButton.addEventListener('click',async()=>{
+    if(!context||!window.confirm('¿Iniciar una partida nueva? Se reemplazará el progreso guardado de este juego.'))return;
+    const gameId=context.gameId,next=activeContext();if(!next||next.gameId!==gameId)return;
+    if(!await loadRoom(next))return;
+    runtimeVariablesByGame.delete(gameId);runtimeInventoryByGame.delete(gameId);
+    try{localStorage.removeItem(playStorageKey(gameId));}catch{}
+    savePlayState();setMenuOpen(false);status.textContent='Partida nueva iniciada.';
+  });
   const toolbar=document.getElementById('runtimeToolbar');
   const liveEditCloseButton=document.getElementById('runtimeToolbarCloseButton');
   const toolbarCloseButton=liveEditCloseButton;
@@ -102,6 +114,43 @@ const scaleCorners={};for(const corner of ['nw','ne','sw','se']){const handle=do
   const perspectiveGuides=document.createElementNS('http://www.w3.org/2000/svg','svg');perspectiveGuides.classList.add('runtime-perspective-guides');perspectiveGuides.setAttribute('aria-hidden','true');perspectiveGuides.hidden=true;
   if(actor.parentElement)actor.parentElement.insertBefore(perspectiveGuides,actor);
   const inventoryButton=document.getElementById('runtimeInventarioButton');
+  const variablesButton=document.createElement('button');
+  variablesButton.type='button';variablesButton.id='runtimeVariablesButton';variablesButton.className='menu-button runtime-live-control';variablesButton.textContent='Variables';
+  inventoryButton?.parentElement?.after(variablesButton);
+  const runtimeVariablesByGame=new Map();
+  let variablesDraft=null,variableActionTimer=0;
+  const playStorageKey=id=>'adventureStudioPlayStateV1:'+id;
+  function readPlayState(gameId){
+    try{
+      const saved=JSON.parse(localStorage.getItem(playStorageKey(gameId))||'null');
+      return saved?.version===1&&saved.gameId===gameId?saved:null;
+    }catch{return null;}
+  }
+  function variableState(game=context?.game,gameId=context?.gameId){
+    if(!game||!gameId)return Object.create(null);
+    if(!runtimeVariablesByGame.has(gameId)){
+      const saved=readPlayState(gameId);
+      runtimeVariablesByGame.set(gameId,createVariableState(game,saved?.variables));
+    }
+    return runtimeVariablesByGame.get(gameId);
+  }
+  function savePlayState(){
+    if(!context||overlay.hidden||liveModeEnabled||editMode)return;
+    const gameId=context.gameId;
+    const saved={version:1,gameId,roomId:context.roomNode.id,position:{...position},facing,
+      variables:{...variableState()},inventory:[...runtimeInventoryForCurrentGame()]};
+    try{
+      localStorage.setItem(playStorageKey(gameId),JSON.stringify(saved));
+      if(remoteStatus.dataset.playSaveError){remoteStatus.textContent='';delete remoteStatus.dataset.playSaveError;}
+    }catch{
+      remoteStatus.dataset.playSaveError='true';
+      remoteStatus.textContent='No se pudo guardar el progreso en este navegador. Revisá el espacio y los permisos de almacenamiento.';
+    }
+  }
+  function completeVariableAction(zone,state,gameId){
+    applyVariableAssignment(zone,state);
+    if(context?.gameId===gameId)savePlayState();
+  }
   const inventoryPanel=document.getElementById('runtimeInventarioPanel');
   const inventoryItemsSelect=document.getElementById('runtimeInventarioItems');
   const inventoryAddButton=document.getElementById('runtimeInventarioAddButton');
@@ -275,6 +324,72 @@ const scaleCorners={};for(const corner of ['nw','ne','sw','se']){const handle=do
   inventoryWindow.body.append(inventoryPanel);
   setHidden(inventoryPanel,false);
 
+
+  const variablesWindow=makeLiveToolWindow('runtimeVariablesWindow','Variables');
+  const variablesCancel=variablesWindow.makeButton('×','Cancelar y cerrar Variables');
+  const variablesSave=variablesWindow.makeButton('✓','Guardar y cerrar Variables','as-icon-button--confirm');
+  variablesWindow.controls.append(variablesCancel,variablesSave);
+  const variableLabel=document.createElement('label');variableLabel.textContent='Variable';
+  const variableSelect=document.createElement('select');variableSelect.id='runtimeVariablesSelect';variableLabel.append(variableSelect);
+  const variableRow=document.createElement('div');variableRow.className='runtime-list-select-row';variableRow.append(variableLabel);
+  const variableButtons=document.createElement('div');variableButtons.className='runtime-list-actions';variableRow.append(variableButtons);
+  const variableButton=(text,label)=>{const b=document.createElement('button');b.type='button';b.className='runtime-list-icon-button';b.textContent=text;b.title=label;b.setAttribute('aria-label',label);variableButtons.append(b);return b;};
+  const variableAdd=variableButton('+','Nueva variable'),variableRename=variableButton('✎','Renombrar variable'),variableDelete=variableButton('−','Eliminar variable');
+  const variableInitialLabel=document.createElement('label');variableInitialLabel.className='runtime-inventory-visibility';
+  const variableInitial=document.createElement('input');variableInitial.type='checkbox';variableInitialLabel.append(variableInitial,document.createTextNode(' Valor inicial verdadero'));
+  variablesWindow.body.append(variableRow,variableInitialLabel);
+  function syncVariables(selected=''){
+    variableSelect.replaceChildren(new Option('Seleccionar variable',''));
+    for(const v of Object.values(variablesDraft||{}))variableSelect.append(new Option(v.name,v.id));
+    variableSelect.value=variablesDraft?.[selected]?selected:'';
+    const v=variablesDraft?.[variableSelect.value];
+    variableRename.disabled=variableDelete.disabled=variableInitial.disabled=!v;
+    variableInitial.checked=v?.initialValue===true;
+  }
+  function beginVariables(){
+    if(!context)return;
+    variablesDraft=JSON.parse(JSON.stringify(context.game.variables||{}));
+    setEditMode('variables');syncVariables();
+  }
+  function cancelVariables(){
+    variablesDraft=null;setEditMode(null);status.textContent='Cambios de Variables descartados.';
+  }
+  function saveVariables(){
+    if(!context||!variablesDraft)return;
+    const game=context.game;game.variables=variablesDraft;variablesDraft=null;
+    const old=runtimeVariablesByGame.get(context.gameId);
+    if(old)runtimeVariablesByGame.set(context.gameId,createVariableState(game,old));
+    onVariablesChange({gameId:context.gameId,game});onCommit({gameId:context.gameId});
+    setEditMode(null);status.textContent='Variables guardadas.';
+  }
+  function nameVariable(rename=false){
+    if(!variablesDraft)return;
+    const id=variableSelect.value,v=variablesDraft[id];if(rename&&!v)return;
+    const name=window.prompt(rename?'Nuevo nombre de la variable':'Nombre de la variable',rename?v.name:'');
+    if(name===null)return;const clean=name.trim();
+    if(!clean||Object.values(variablesDraft).some(other=>(!rename||other.id!==id)&&other.name.toLocaleLowerCase()===clean.toLocaleLowerCase())){
+      status.textContent='Ingresá un nombre único para la variable.';return;
+    }
+    if(rename){v.name=clean;syncVariables(id);return;}
+    const newId='variable-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9);
+    variablesDraft[newId]={id:newId,name:clean,initialValue:false};syncVariables(newId);
+  }
+  variablesButton.addEventListener('click',beginVariables);
+  variablesCancel.addEventListener('click',cancelVariables);
+  variablesSave.addEventListener('click',saveVariables);
+  variableSelect.addEventListener('change',()=>syncVariables(variableSelect.value));
+  variableAdd.addEventListener('click',()=>nameVariable());
+  variableRename.addEventListener('click',()=>nameVariable(true));
+  variableInitial.addEventListener('change',()=>{const v=variablesDraft?.[variableSelect.value];if(v)v.initialValue=variableInitial.checked;});
+  variableDelete.addEventListener('click',()=>{
+    const id=variableSelect.value,v=variablesDraft?.[id];if(!v)return;
+    const used=Object.values(context?.game?.rooms||{}).some(room=>(room.actionZones||[]).some(zone=>
+      zone.condition?.variableId===id||zone.setVariable?.variableId===id));
+    if(used){status.textContent='Esta variable se usa en Hot Spots. Desvinculala antes de eliminarla.';window.alert(status.textContent);return;}
+    if(!window.confirm('¿Eliminar «'+v.name+'»?'))return;
+    delete variablesDraft[id];syncVariables();
+  });
+
   const hotspotWindow=makeLiveToolWindow('runtimeHotspotWindow','Hot Spots');
   const hotspotCancelButton=hotspotWindow.makeButton('×','Cancelar y cerrar Hot Spots','');hotspotCancelButton.id='runtimeHotspotCancelButton';
   hotspotSaveButton.textContent='✓';hotspotSaveButton.setAttribute('aria-label','Guardar y cerrar Hot Spots');hotspotSaveButton.className='as-icon-button as-icon-button--confirm';hotspotSaveButton.title='Guardar y cerrar';
@@ -294,6 +409,26 @@ const scaleCorners={};for(const corner of ['nw','ne','sw','se']){const handle=do
   hotspotSelectedActions?.remove();
   hotspotActionsPanel.classList.add('runtime-hotspot-properties');
   setHidden(hotspotActionsPanel,true);
+  const variableFields={};
+  for(const [property,title,empty] of [['condition','Condición','Sin condición'],['setVariable','Al completar','Sin cambio']]){
+    const row=document.createElement('div');row.className='runtime-variable-action-row';
+    const label=document.createElement('label');label.textContent=title;
+    const select=document.createElement('select');select.id='runtimeHotspot'+(property==='condition'?'Condition':'SetVariable');label.append(select);
+    const valueLabel=document.createElement('label');valueLabel.textContent=property==='condition'?'Valor requerido':'Valor a asignar';
+    const value=document.createElement('select');value.append(new Option('Falso','false'),new Option('Verdadero','true'));valueLabel.append(value);
+    row.append(label,valueLabel);hotspotActionsPanel.append(row);variableFields[property]={select,value,valueLabel,empty};
+    const update=()=>{const id=select.value;updateSelectedHotspot(property,id?{variableId:id,value:value.value==='true'}:undefined);setHidden(valueLabel,!id);};
+    select.addEventListener('change',update);value.addEventListener('change',update);
+  }
+  function syncVariableFields(zone){
+    for(const [property,field] of Object.entries(variableFields)){
+      field.select.replaceChildren(new Option(field.empty,''));
+      for(const v of Object.values(context?.game?.variables||{}))field.select.append(new Option(v.name,v.id));
+      const config=zone?.[property];field.select.value=context?.game?.variables?.[config?.variableId]?config.variableId:'';
+      field.value.value=String(config?.value===true);setHidden(field.valueLabel,!field.select.value);
+    }
+  }
+
 
   const characterSvg=`<svg viewBox="0 0 100 180" role="img" aria-label="Guybrush"><ellipse cx="51" cy="174" rx="31" ry="5" fill="#000" opacity=".28"/><path d="M24 112 19 161 34 164 45 125 59 164 76 161 69 110Z" fill="#70462f" stroke="#34251e" stroke-width="4"/><path d="m29 152-11 12 5 8 22 1 2-8-8-8Zm36 0-2 13 4 8 24-1 3-8-14-12Z" fill="#3f2d27"/><path d="M25 71Q50 59 75 72L80 120Q52 136 20 120Z" fill="#286486" stroke="#15384d" stroke-width="4"/><path d="m29 84 43 2-2 10-39 1Z" fill="#b58b45"/><path d="M40 65Q39 45 53 40 70 41 72 63L67 83 39 79Z" fill="#f0c39a" stroke="#724a39" stroke-width="3"/><path d="m65 57 20 5-18 7Z" fill="#e9b38b"/><path d="M40 51Q38 34 54 30 70 32 71 48L65 43 60 49 51 43 44 52Z" fill="#d3a34e"/><path d="M30 37Q43 14 73 24L93 34 75 38 65 33 54 39Z" fill="#292b32" stroke="#14161b" stroke-width="4"/><path d="M47 107 57 107 61 117 52 122 44 116Z" fill="#9c3428"/><path d="M45 70h4m12 0h4" stroke="#34251e" stroke-width="3" stroke-linecap="round"/></svg>`;
   actor.innerHTML=characterSvg;
@@ -413,17 +548,17 @@ const scaleCorners={};for(const corner of ['nw','ne','sw','se']){const handle=do
   function renderActor(){const {width,height}=context.game.settings;actor.style.left=(position.x/width*100)+'%';actor.style.top=(position.y/height*100)+'%';actor.style.width=(6.2*width/stageContentWidth)+'%';actor.style.height=(16*height/stageContentHeight)+'%';setActorAnimation(target?'walk':performance.now()<talkUntil?'talk':'stand');updateCharacterScaleBox();centerStageOnActor();updatePerspectiveControls();}
 
   function cloneWalkAreas(areas){return(areas||[]).map(area=>({...area,points:(area.points||[]).map(point=>({...point}))}));}
-  function cloneActionZones(zones){return(zones||[]).map(zone=>({...zone,points:(zone.points||[]).map(point=>({...point}))}));}
+  function cloneActionZones(zones){return(zones||[]).map(zone=>({...zone,condition:zone.condition?{...zone.condition}:undefined,setVariable:zone.setVariable?{...zone.setVariable}:undefined,points:(zone.points||[]).map(point=>({...point}))}));}
   function updateWalkEditControls(active){areasToggle.setAttribute('aria-pressed',String(active));areasToggle.textContent=active?'Editando Área Caminable':'Área Caminable';areasToggle.disabled=active;setHidden(walkEditActions,!active);}
   function beginWalkAreaEdit(){if(!context||walkEditSnapshot||hotspotEditSnapshot)return;walkEditSnapshot=cloneWalkAreas(context.room.walkAreas||[]);walkWindow.heading.textContent='Área Caminable · '+(context.roomNode.label||context.room.name||context.roomNode.id);target=null;pendingActionZoneId=null;if(raf){cancelAnimationFrame(raf);raf=0;}renderActor();showAreas=true;stage.classList.add('floor-editing');setEditMode('floor');syncWalkAreas();renderAreas();updateWalkEditControls(true);status.textContent='Modo Live: arrastrá nodos, tocá un nodo para borrarlo o un borde para agregarlo.';}
   function saveWalkAreaEdit(){if(!context||!walkEditSnapshot)return;if(!context.room.walkAreas?.length||context.room.walkAreas.some(area=>!validPolygon(area.points))){status.textContent='Cada área necesita un polígono válido.';return;}const walkAreas=cloneWalkAreas(context.room.walkAreas||[]);onWalkAreasChange({gameId:context.gameId,roomId:context.roomNode.id,walkAreas});onCommit({gameId:context?.gameId});walkEditSnapshot=null;showAreas=false;stage.classList.remove('floor-editing');setEditMode(null);renderAreas();updateWalkEditControls(false);status.textContent='Área aplicada localmente. Consultá el estado del guardado remoto.';}
   function cancelWalkAreaEdit(showStatus=true){if(!context||!walkEditSnapshot)return;context.room.walkAreas=cloneWalkAreas(walkEditSnapshot);context.walkAreas=context.room.walkAreas.filter(area=>Array.isArray(area.points)&&area.points.length>=3);walkEditSnapshot=null;showAreas=false;stage.classList.remove('floor-editing');setEditMode(null);renderAreas();updateWalkEditControls(false);if(showStatus)status.textContent='Cambios descartados.';}
   function renderAreas(){const {width,height}=context.game.settings,sx=(worldLayer.clientWidth||stageScale*stageContentWidth)/width,sy=(worldLayer.clientHeight||stageScale*stageContentHeight)/height,rx=14/Math.max(.1,sx),ry=14/Math.max(.1,sy);walkLayer.setAttribute('viewBox',`0 0 ${width} ${height}`);walkLayer.setAttribute('preserveAspectRatio','none');walkLayer.innerHTML=context.walkAreas.map(area=>`<polygon data-walk-area-id="${area.id}" points="${area.points.map(point=>`${point.x},${point.y}`).join(' ')}"></polygon>`+area.points.map((point,index)=>`<ellipse class="runtime-walk-node" data-walk-area-id="${area.id}" data-node-index="${index}" cx="${point.x}" cy="${point.y}" rx="${rx}" ry="${ry}"></ellipse>`).join('')).join('');walkLayer.classList.toggle('show',showAreas);}
   function renderActionZones(){const {width,height}=context.game.settings,sx=(worldLayer.clientWidth||stageScale*stageContentWidth)/width,sy=(worldLayer.clientHeight||stageScale*stageContentHeight)/height,rx=14/Math.max(.1,sx),ry=14/Math.max(.1,sy);actionLayer.setAttribute('viewBox','0 0 '+width+' '+height);actionLayer.setAttribute('preserveAspectRatio','none');actionLayer.innerHTML=context.actionZones.map(zone=>'<polygon'+(hotspotEditSnapshot&&zone.id===selectedHotspotId?' class="selected"':'')+' data-action-zone-id="'+zone.id+'" points="'+zone.points.map(point=>point.x+','+point.y).join(' ')+'"></polygon>'+(hotspotEditSnapshot?zone.points.map((point,index)=>'<ellipse class="runtime-hotspot-node" data-action-zone-id="'+zone.id+'" data-node-index="'+index+'" cx="'+point.x+'" cy="'+point.y+'" rx="'+rx+'" ry="'+ry+'"></ellipse>').join(''):'')).join('');actionLayer.classList.toggle('show',showActionZones);updateHotspotSelectionControls();}
-  function animate(now){if(!target){raf=0;return;}const dt=Math.min(.05,(now-lastFrame)/1000||0);lastFrame=now;const dx=target.x-position.x,dy=target.y-position.y,d=Math.hypot(dx,dy),step=260*depthFactorAt(position.y)*dt;if(d<=step){position={...target};const entered=context.actionZones.find(zone=>activationMode(zone)==='enter'&&pointInPolygon(position,zone.points));if(entered){target=null;route=[];pendingActionZoneId=null;frame++;renderActor();raf=0;activateAction(entered);return;}if(route.length){target=route.shift();facing=target.x<position.x?-1:1;frame++;renderActor();raf=requestAnimationFrame(animate);return;}target=null;frame++;renderActor();const zone=pendingActionZoneId&&context.actionZones.find(item=>item.id===pendingActionZoneId);pendingActionZoneId=null;status.textContent=zone?'Llegaste a '+zone.name+'.':'Guybrush llegó.';raf=0;if(zone)activateAction(zone);return;}position.x+=dx/d*step;position.y+=dy/d*step;frame++;renderActor();const entered=context.actionZones.find(zone=>activationMode(zone)==='enter'&&pointInPolygon(position,zone.points));if(entered){target=null;route=[];pendingActionZoneId=null;renderActor();raf=0;activateAction(entered);return;}raf=requestAnimationFrame(animate);}
-  async function loadRoom(next,message,arrivalHotspotId=null){stopDialogue();if(!next){status.textContent='La Escena de destino no tiene fondo.';return false;}const requestId=++roomLoadToken,w=Number(next.game.settings.width)||1920,h=Number(next.game.settings.height)||1080,blob=await assets.get(next.bg.assetKey,next.bg.sourceUrl,next.bg.sourceEncoding,next.bg.type);if(requestId!==roomLoadToken)return false;if(!blob){status.textContent='No pude cargar el fondo de esta habitación.';return false;}const nextUrl=URL.createObjectURL(blob),preload=new Image();preload.src=nextUrl;try{await preload.decode();}catch{URL.revokeObjectURL(nextUrl);if(requestId===roomLoadToken)status.textContent='No pude decodificar el fondo de esta habitación.';return false;}if(requestId!==roomLoadToken){URL.revokeObjectURL(nextUrl);return false;}const previousUrl=blobUrl;context=next;manualPanActive=false;stage.style.transform='none';stage.style.transformOrigin='center center';sizeStage(w,h);applyBackgroundLayout(context.bg,w,h);bgImage.src=nextUrl;blobUrl=nextUrl;position=(arrivalHotspotId&&context.actionZones.find(zone=>zone.id===arrivalHotspotId)?findWalkPointBesideHotspot(context.actionZones.find(zone=>zone.id===arrivalHotspotId)):null)||findSpawn(w,h,context.walkAreas);target=null;route=[];pendingActionZoneId=null;facing=1;talkUntil=0;renderAreas();renderActionZones();renderActor();if(previousUrl)URL.revokeObjectURL(previousUrl);status.textContent=message||'Hacé clic en el piso para caminar o en una zona para interactuar.';return true;}
+  function animate(now){if(!target){raf=0;return;}const dt=Math.min(.05,(now-lastFrame)/1000||0);lastFrame=now;const previous={...position};const dx=target.x-position.x,dy=target.y-position.y,d=Math.hypot(dx,dy),step=260*depthFactorAt(position.y)*dt;if(d<=step){position={...target};const entered=enteredHotspot(previous,position);if(entered){target=null;route=[];pendingActionZoneId=null;frame++;renderActor();raf=0;activateAction(entered);return;}if(route.length){target=route.shift();facing=target.x<position.x?-1:1;frame++;renderActor();raf=requestAnimationFrame(animate);return;}target=null;frame++;renderActor();const zone=pendingActionZoneId&&context.actionZones.find(item=>item.id===pendingActionZoneId);pendingActionZoneId=null;status.textContent=zone?'Llegaste a '+zone.name+'.':'Guybrush llegó.';raf=0;savePlayState();if(zone)activateAction(zone);return;}position.x+=dx/d*step;position.y+=dy/d*step;frame++;renderActor();const entered=enteredHotspot(previous,position);if(entered){target=null;route=[];pendingActionZoneId=null;renderActor();raf=0;activateAction(entered);return;}raf=requestAnimationFrame(animate);}
+  async function loadRoom(next,message,arrivalHotspotId=null,restoredPosition=null,restoredFacing=null){stopDialogue();if(!next){status.textContent='La Escena de destino no tiene fondo.';return false;}const requestId=++roomLoadToken,w=Number(next.game.settings.width)||1920,h=Number(next.game.settings.height)||1080,blob=await assets.get(next.bg.assetKey,next.bg.sourceUrl,next.bg.sourceEncoding,next.bg.type);if(requestId!==roomLoadToken)return false;if(!blob){status.textContent='No pude cargar el fondo de esta habitación.';return false;}const nextUrl=URL.createObjectURL(blob),preload=new Image();preload.src=nextUrl;try{await preload.decode();}catch{URL.revokeObjectURL(nextUrl);if(requestId===roomLoadToken)status.textContent='No pude decodificar el fondo de esta habitación.';return false;}if(requestId!==roomLoadToken){URL.revokeObjectURL(nextUrl);return false;}const previousUrl=blobUrl;context=next;manualPanActive=false;stage.style.transform='none';stage.style.transformOrigin='center center';sizeStage(w,h);applyBackgroundLayout(context.bg,w,h);bgImage.src=nextUrl;blobUrl=nextUrl;position=(Number.isFinite(restoredPosition?.x)&&Number.isFinite(restoredPosition?.y)&&traversable(restoredPosition)?{x:restoredPosition.x,y:restoredPosition.y}:null)||(arrivalHotspotId&&context.actionZones.find(zone=>zone.id===arrivalHotspotId)?findWalkPointBesideHotspot(context.actionZones.find(zone=>zone.id===arrivalHotspotId)):null)||findSpawn(w,h,context.walkAreas);target=null;route=[];pendingActionZoneId=null;facing=restoredFacing===-1?-1:1;talkUntil=0;renderAreas();renderActionZones();renderActor();if(previousUrl)URL.revokeObjectURL(previousUrl);status.textContent=message||'Hacé clic en el piso para caminar o en una zona para interactuar.';return true;}
   function setMenuOpen(open){setHidden(menuPanel,!open);menuButton.setAttribute('aria-expanded',String(open));}
-  function setEditMode(mode){if(mode&&!editingEnabled)return;if(mode!=='character')activeCharacterSubmenu=null;const previousMode=editMode;editMode=mode;hotspotActionsOpen=false;setHidden(hotspotActionsPanel,true);overlay.classList.remove('live-hotspot-actions');if(mode!=='hotspots'){pendingHotspotPlacement=false;pendingHotspotName=null;selectedHotspotId=null;}overlay.classList.toggle('live-floor-editing',mode==='floor');overlay.classList.toggle('live-hotspot-editing',mode==='hotspots');overlay.classList.toggle('live-character-editing',mode==='character');overlay.classList.toggle('live-inventory-editing',mode==='inventory');overlay.classList.toggle('live-scene-editing',mode==='scene');setHidden(characterPanel,mode!=='character');setHidden(characterWindow.win,mode!=='character'||Boolean(activeCharacterSubmenu));setHidden(characterAnimationsWindow.win,mode!=='character'||activeCharacterSubmenu!=='animations');setHidden(characterPerspectiveWindow.win,mode!=='character'||activeCharacterSubmenu!=='perspective');setHidden(inventoryPanel,mode!=='inventory');setHidden(inventoryWindow.win,mode!=='inventory');setHidden(scenePanel,mode!=='scene');setHidden(sceneWindow.win,mode!=='scene');setHidden(walkWindow.win,mode!=='floor');setHidden(hotspotWindow.win,mode!=='hotspots');setHidden(toolbar,!liveModeEnabled||Boolean(mode)||overlay.classList.contains('live-dialogues-open'));editModeLabel.textContent=mode==='floor'?'Área Caminable':mode==='hotspots'?'Edición de Hot Spots':mode==='character'?'Edición de Personaje':mode==='inventory'?'Edición de Inventario':mode==='scene'?'Edición de Escenas':'';setHidden(editModeLabel,!mode);if(mode)setMenuOpen(false);updateHotspotSelectionControls();if(previousMode!==mode)requestAnimationFrame(()=>{if(context&&!overlay.hidden){resizeRuntime();centerStageOnActor();}});}
+  function setEditMode(mode){if(mode&&!editingEnabled)return;if(mode!=='character')activeCharacterSubmenu=null;const previousMode=editMode;editMode=mode;hotspotActionsOpen=false;setHidden(hotspotActionsPanel,true);overlay.classList.remove('live-hotspot-actions');if(mode!=='hotspots'){pendingHotspotPlacement=false;pendingHotspotName=null;selectedHotspotId=null;}overlay.classList.toggle('live-floor-editing',mode==='floor');overlay.classList.toggle('live-hotspot-editing',mode==='hotspots');overlay.classList.toggle('live-character-editing',mode==='character');overlay.classList.toggle('live-inventory-editing',mode==='inventory');overlay.classList.toggle('live-scene-editing',mode==='scene');setHidden(characterPanel,mode!=='character');setHidden(characterWindow.win,mode!=='character'||Boolean(activeCharacterSubmenu));setHidden(characterAnimationsWindow.win,mode!=='character'||activeCharacterSubmenu!=='animations');setHidden(characterPerspectiveWindow.win,mode!=='character'||activeCharacterSubmenu!=='perspective');setHidden(inventoryPanel,mode!=='inventory');setHidden(inventoryWindow.win,mode!=='inventory');setHidden(variablesWindow.win,mode!=='variables');setHidden(scenePanel,mode!=='scene');setHidden(sceneWindow.win,mode!=='scene');setHidden(walkWindow.win,mode!=='floor');setHidden(hotspotWindow.win,mode!=='hotspots');setHidden(toolbar,!liveModeEnabled||Boolean(mode)||overlay.classList.contains('live-dialogues-open'));editModeLabel.textContent=mode==='floor'?'Área Caminable':mode==='hotspots'?'Edición de Hot Spots':mode==='character'?'Edición de Personaje':mode==='variables'?'Edición de Variables':mode==='inventory'?'Edición de Inventario':mode==='scene'?'Edición de Escenas':'';setHidden(editModeLabel,!mode);if(mode)setMenuOpen(false);updateHotspotSelectionControls();if(previousMode!==mode)requestAnimationFrame(()=>{if(context&&!overlay.hidden){resizeRuntime();centerStageOnActor();}});}
   function characterTreeSection(){const gameNode=findNode(getTree(),context?.gameId)?.node;return gameNode?.children?.find(node=>node.kind==='game-section'&&node.sectionKey==='characters')||null;}
   function characterNodes(){const section=characterTreeSection(),nodes=[];if(section)walk([section],node=>{if(node.kind==='item'&&node.itemType==='character'&&node.gameId===context?.gameId)nodes.push(node);});return nodes;}
   let selectedRuntimeCharacterId='';
@@ -481,19 +616,87 @@ const scaleCorners={};for(const corner of ['nw','ne','sw','se']){const handle=do
   function addInventarioItem(){if(!context)return;const inventory=context.game.inventory||(context.game.inventory={}),number=Object.keys(inventory).length+1,name=prompt('Nombre del item','Item '+number);if(name===null)return;const cleanName=name.trim();if(!cleanName){status.textContent='Ingresá un nombre para el item.';return;}const id='inventory-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);inventory[id]={id,type:'inventory',name:cleanName,logical:false,visibleInPouch:true};const gameNode=findNode(getTree(),context.gameId)?.node,section=gameNode?.children?.find(node=>node.kind==='game-section'&&node.sectionKey==='inventory');if(section){section.children??=[];section.children.push({id,kind:'item',label:cleanName,rootId:'games',gameId:context.gameId,sectionKey:'inventory',itemType:'inventory'});section.open=true;}syncInventarioItems();inventoryItemsSelect.value=id;inventoryDeleteButton.disabled=false;inventoryRenameButton.disabled=false;inventoryVisibleInput.disabled=false;inventoryVisibleInput.checked=true;inventoryLogicalInput.disabled=false;inventoryLogicalInput.checked=false;onInventarioChange({gameId:context.gameId,inventory,tree:getTree()});onCommit({gameId:context?.gameId});status.textContent=cleanName+' agregado al Inventario.';}
   function deleteInventarioItem(){if(!context)return;const id=inventoryItemsSelect.value;if(!id)return;const inventory=context.game.inventory||{},item=inventory[id];if(!item)return;delete inventory[id];const found=findNode(getTree(),id);if(found?.parent?.children){found.parent.children=found.parent.children.filter(node=>node.id!==id);}onInventarioChange({gameId:context.gameId,inventory,tree:getTree()});onCommit({gameId:context?.gameId});inventoryItemsSelect.value='';syncInventarioItems();status.textContent=(item.name||'Item')+' eliminado del Inventario.';}
   function renameInventarioItem(){if(!context)return;const id=inventoryItemsSelect.value,item=context.game.inventory?.[id];if(!item)return;const name=window.prompt('Nuevo nombre del Item',item.name||'');if(name===null)return;const clean=name.trim();if(!clean){status.textContent='Ingresá un nombre para el Item.';return;}if(Object.values(context.game.inventory||{}).some(other=>other&&other.id!==id&&String(other.name||'').trim().toLocaleLowerCase()===clean.toLocaleLowerCase())){status.textContent='Ya existe un Item con ese nombre.';return;}item.name=clean;const found=findNode(getTree(),id);if(found?.node)found.node.label=clean;onInventarioChange({gameId:context.gameId,inventory:context.game.inventory,tree:getTree()});onCommit({gameId:context?.gameId});syncInventarioItems();inventoryItemsSelect.value=id;syncInventarioItems();status.textContent=clean+' renombrado.';}
-  function setLiveMode(active){liveModeEnabled=editingEnabled&&Boolean(active);liveToggle.checked=liveModeEnabled;liveState.textContent=liveModeEnabled?'Activado':'Desactivado';setHidden(menuButton,liveModeEnabled);menuButton.setAttribute('aria-expanded','false');overlay.classList.toggle('live-active',liveModeEnabled);setHidden(toolbar,!liveModeEnabled);setHidden(hint,!liveModeEnabled);if(liveModeEnabled){status.textContent='Live Edit activo · Elegí una herramienta.';requestAnimationFrame(()=>toolbarCloseButton?.focus());}if(!liveModeEnabled){if(characterEditSnapshot)cancelPersonajeEdit();if(sceneEditSnapshot)void cancelSceneEdit();closeDialogueManager();overlay.classList.remove('live-inventory-editing');setHidden(inventoryPanel,true);if(walkEditSnapshot)cancelWalkAreaEdit(false);if(hotspotEditSnapshot)cancelHotspotEdit(false);showAreas=false;showActionZones=false;stage.classList.remove('floor-editing','hotspot-editing');updateWalkEditControls(false);updateHotspotControls(false);if(context){renderAreas();renderActionZones();}}}
+  function setLiveMode(active){liveModeEnabled=editingEnabled&&Boolean(active);liveToggle.checked=liveModeEnabled;liveState.textContent=liveModeEnabled?'Activado':'Desactivado';setHidden(menuButton,liveModeEnabled);menuButton.setAttribute('aria-expanded','false');overlay.classList.toggle('live-active',liveModeEnabled);setHidden(toolbar,!liveModeEnabled);setHidden(hint,!liveModeEnabled);if(liveModeEnabled){status.textContent='Live Edit activo · Elegí una herramienta.';requestAnimationFrame(()=>toolbarCloseButton?.focus());}if(!liveModeEnabled){if(variablesDraft)cancelVariables();if(characterEditSnapshot)cancelPersonajeEdit();if(sceneEditSnapshot)void cancelSceneEdit();closeDialogueManager();overlay.classList.remove('live-inventory-editing');setHidden(inventoryPanel,true);if(walkEditSnapshot)cancelWalkAreaEdit(false);if(hotspotEditSnapshot)cancelHotspotEdit(false);showAreas=false;showActionZones=false;stage.classList.remove('floor-editing','hotspot-editing');updateWalkEditControls(false);updateHotspotControls(false);if(context){renderAreas();renderActionZones();}}}
   function toggleMenu(){setMenuOpen(menuPanel.hidden===true);}
-  async function open(){const selected=activeContext();if(!selected){status.textContent='Elegí una habitación con fondo y área caminable.';return;}if(walkEditSnapshot)cancelWalkAreaEdit(false);showAreas=false;showActionZones=false;updateWalkEditControls(false);setLiveMode(false);setMenuOpen(false);setHidden(overlay,false);document.body.classList.add('runtime-open');status.textContent='Preparando habitación…';await new Promise(resolve=>requestAnimationFrame(resolve));const ready=await loadRoom(selected);if(!ready){closeButton.focus();return;}menuButton.focus();}
+  async function open(){let selected=activeContext();if(!selected){status.textContent='Elegí una habitación con fondo y área caminable.';return;}if(walkEditSnapshot)cancelWalkAreaEdit(false);showAreas=false;showActionZones=false;updateWalkEditControls(false);setLiveMode(false);setMenuOpen(false);setHidden(overlay,false);document.body.classList.add('runtime-open');status.textContent='Preparando habitación…';await new Promise(resolve=>requestAnimationFrame(resolve));runtimeVariablesByGame.delete(selected.gameId);runtimeInventoryByGame.delete(selected.gameId);
+    const saved=readPlayState(selected.gameId);
+    const savedRoom=saved?.roomId?activeContext(saved.roomId):null;
+    if(savedRoom?.gameId===selected.gameId)selected=savedRoom;
+    const ready=await loadRoom(selected,undefined,null,savedRoom?.gameId===selected.gameId?saved.position:null,savedRoom?.gameId===selected.gameId?saved.facing:null);
+    if(!ready){closeButton.focus();return;}savePlayState();menuButton.focus();}
   function readingDuration(text){const value=String(text||'').trim(),words=value?value.split(/\s+/).length:0,pauses=(value.match(/[,;:—–]/g)||[]).length*180+(value.match(/[.!?…]/g)||[]).length*320;return Math.max(1400,Math.min(12000,words/3*1000+pauses));}
   function showDialogueLine(){if(!dialoguePlayback)return;const line=dialoguePlayback.lines[dialoguePlayback.index],duration=readingDuration(line.text);dialogueSpeaker.textContent=String(line.speaker||context.character?.name||'Guybrush');dialogueText.textContent=String(line.text||'');talkUntil=performance.now()+duration;renderActor();clearTimeout(talkAnimationTimer);clearTimeout(dialogueTimer);dialogueTimer=setTimeout(advanceDialogue,duration);}
-  function startDialogue(id){const dialogue=context?.game?.dialogues?.[id];const lines=Array.isArray(dialogue?.steps)?dialogue.steps.filter(line=>line&&String(line.text||'').trim()):[];if(!dialogue){status.textContent='No se encontró el diálogo asociado a este Hot Spot.';return false;}if(!lines.length){status.textContent='Este diálogo todavía no tiene intervenciones.';return false;}dialoguePlayback={id,lines,index:0};setHidden(dialogueBox,false);showDialogueLine();return true;}
-  function advanceDialogue(){if(!dialoguePlayback)return;clearTimeout(dialogueTimer);if(dialoguePlayback.index<dialoguePlayback.lines.length-1){dialoguePlayback.index++;showDialogueLine();return;}dialoguePlayback=null;setHidden(dialogueBox,true);clearTimeout(talkAnimationTimer);talkUntil=0;renderActor();status.textContent='Diálogo finalizado.';}
-  function stopDialogue(){dialoguePlayback=null;if(dialogueBox)setHidden(dialogueBox,true);clearTimeout(dialogueTimer);clearTimeout(talkAnimationTimer);talkUntil=0;}
-  function runtimeInventoryForCurrentGame(){if(!context)return new Set();const key=String(context.gameId);if(!runtimeInventoryByGame.has(key)){const initial=Object.values(context.game.inventory||{}).filter(item=>item&&item.id&&item.visibleInPouch!==false).map(item=>String(item.id));runtimeInventoryByGame.set(key,new Set(initial));}return runtimeInventoryByGame.get(key);}
-  async function activateAction(zone){if(!zone)return;if(actionKind(zone)==='none'){target=null;route=[];pendingActionZoneId=null;return;}const action=actionKind(zone);if(action==='talk'){target=null;pendingActionZoneId=null;if(zone.dialogueId){startDialogue(zone.dialogueId);return;}talkUntil=performance.now()+1400;renderActor();status.textContent='Guybrush habla con '+(zone.name||'el objeto')+'.';return;}if(action==='inventory'){target=null;pendingActionZoneId=null;const itemId=String(zone.inventoryItemId||''),item=context?.game?.inventory?.[itemId];if(!item){status.textContent='Elegí un ítem del Inventario para este Hot Spot.';return;}const inventory=runtimeInventoryForCurrentGame(),operation=zone.inventoryOperation==='remove'?'remove':'add',name=String(item.name||'Ítem');if(operation==='remove'){status.textContent=inventory.delete(itemId)?'Sacaste '+name+' del Inventario.':name+' no estaba en el Inventario.';}else if(inventory.has(itemId)){status.textContent=name+' ya está en el Inventario.';}else{inventory.add(itemId);status.textContent='Agregaste '+name+' al Inventario.';}return;}if(!zone.targetRoomId){status.textContent='Elegí una Escena de destino para este Hot Spot.';return;}const next=activeContext(zone.targetRoomId);if(!next){status.textContent='La Escena de destino todavía no tiene fondo y área caminable.';return;}await loadRoom(next,'Guybrush pasó a '+next.roomNode.label+'.',zone.targetHotspotId||null);}
-  function moveToPoint(point,interaction){manualPanActive=false;const direct=traversable(point)&&pathIsWalkable(position,point);const nextRoute=direct?[]:nearestReachableRoute(point);if(!direct&&!nextRoute?.length){status.textContent='No encontré un punto alcanzable en el piso.';return;}route=nextRoute||[];pendingActionZoneId=interaction?.id||null;target=route.length?route.shift():{x:point.x,y:point.y};facing=target.x<position.x?-1:1;talkUntil=0;lastFrame=performance.now();renderActor();if(!raf)raf=requestAnimationFrame(animate);status.textContent=interaction?'Caminando hacia '+interaction.name+'…':'Caminando…';}
-  function clickAction(zone,event){const mode=activationMode(zone),rect=worldLayer.getBoundingClientRect(),w=Number(context.game.settings.width)||1920,h=Number(context.game.settings.height)||1080,point={x:(event.clientX-rect.left)/rect.width*w,y:(event.clientY-rect.top)/rect.height*h};if(mode==='click-instant'){target=null;route=[];pendingActionZoneId=null;activateAction(zone);return;}if(mode==='enter'){moveToPoint(point);return;}moveToPoint(point,zone);}
-  function close(){++roomLoadToken;if(sceneEditSnapshot)void cancelSceneEdit(false);stopDialogue();closeDialogueManager();setMenuOpen(false);setLiveMode(false);if(walkEditSnapshot)cancelWalkAreaEdit(false);if(hotspotEditSnapshot)cancelHotspotEdit(false);setHidden(overlay,true);target=null;pendingActionZoneId=null;if(raf)cancelAnimationFrame(raf);raf=0;document.body.classList.remove('runtime-open');if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null;}}
+  function startDialogue(id,onComplete=null){
+    const dialogue=context?.game?.dialogues?.[id];
+    const lines=Array.isArray(dialogue?.steps)?dialogue.steps.filter(line=>line&&String(line.text||'').trim()):[];
+    if(!dialogue){status.textContent='No se encontró el diálogo asociado a este Hot Spot.';return false;}
+    if(!lines.length){status.textContent='Este diálogo todavía no tiene intervenciones.';return false;}
+    dialoguePlayback={id,lines,index:0,onComplete};setHidden(dialogueBox,false);showDialogueLine();return true;
+  }
+  function advanceDialogue(){
+    if(!dialoguePlayback)return;clearTimeout(dialogueTimer);
+    if(dialoguePlayback.index<dialoguePlayback.lines.length-1){dialoguePlayback.index++;showDialogueLine();return;}
+    const complete=dialoguePlayback.onComplete;dialoguePlayback=null;setHidden(dialogueBox,true);
+    clearTimeout(talkAnimationTimer);talkUntil=0;renderActor();status.textContent='Diálogo finalizado.';complete?.();
+  }
+  function stopDialogue(){
+    dialoguePlayback=null;if(dialogueBox)setHidden(dialogueBox,true);
+    clearTimeout(dialogueTimer);clearTimeout(talkAnimationTimer);clearTimeout(variableActionTimer);variableActionTimer=0;talkUntil=0;
+  }
+  function runtimeInventoryForCurrentGame(){
+    if(!context)return new Set();
+    const key=String(context.gameId);
+    if(!runtimeInventoryByGame.has(key)){
+      const items=context.game.inventory||{},saved=readPlayState(key);
+      const initial=Array.isArray(saved?.inventory)
+        ?saved.inventory.filter(id=>typeof id==='string'&&Object.hasOwn(items,id))
+        :Object.values(items).filter(item=>item&&item.id&&item.visibleInPouch!==false).map(item=>String(item.id));
+      runtimeInventoryByGame.set(key,new Set(initial));
+    }
+    return runtimeInventoryByGame.get(key);
+  }
+  function hotspotAllowed(zone){return meetsCondition(zone,variableState());}
+  async function activateAction(zone){
+    if(!zone||!context)return;
+    const state=variableState(),gameId=context.gameId;
+    if(!meetsCondition(zone,state)){status.textContent='La condición de este Hot Spot no se cumple.';return;}
+    stopDialogue();
+    const complete=()=>completeVariableAction(zone,state,gameId);
+    const action=actionKind(zone);
+    target=null;route=[];pendingActionZoneId=null;
+    if(action==='none'){complete();return;}
+    if(action==='talk'){
+      if(zone.dialogueId){startDialogue(zone.dialogueId,complete);return;}
+      talkUntil=performance.now()+1400;renderActor();status.textContent='Guybrush habla con '+(zone.name||'el objeto')+'.';
+      variableActionTimer=setTimeout(()=>{variableActionTimer=0;complete();},1400);return;
+    }
+    if(action==='inventory'){
+      const itemId=String(zone.inventoryItemId||''),item=context.game.inventory?.[itemId];
+      if(!item){status.textContent='Elegí un ítem del Inventario para este Hot Spot.';return;}
+      const inventory=runtimeInventoryForCurrentGame(),operation=zone.inventoryOperation==='remove'?'remove':'add',name=String(item.name||'Ítem');
+      if(operation==='remove'){
+        if(!inventory.delete(itemId)){status.textContent=name+' no estaba en el Inventario.';return;}
+        status.textContent='Sacaste '+name+' del Inventario.';
+      }else{
+        if(inventory.has(itemId)){status.textContent=name+' ya está en el Inventario.';return;}
+        inventory.add(itemId);status.textContent='Agregaste '+name+' al Inventario.';
+      }
+      complete();return;
+    }
+    if(!zone.targetRoomId){status.textContent='Elegí una Escena de destino para este Hot Spot.';return;}
+    const next=activeContext(zone.targetRoomId);
+    if(!next){status.textContent='La Escena de destino todavía no tiene fondo y área caminable.';return;}
+    if(await loadRoom(next,'Guybrush pasó a '+next.roomNode.label+'.',zone.targetHotspotId||null))complete();
+  }
+  function enteredHotspot(previous,next){
+    return context.actionZones.find(zone=>activationMode(zone)==='enter'&&
+      !pointInPolygon(previous,zone.points)&&pointInPolygon(next,zone.points)&&hotspotAllowed(zone));
+  }
+  function moveToPoint(point,interaction){if(variableActionTimer)stopDialogue();manualPanActive=false;const direct=traversable(point)&&pathIsWalkable(position,point);const nextRoute=direct?[]:nearestReachableRoute(point);if(!direct&&!nextRoute?.length){status.textContent='No encontré un punto alcanzable en el piso.';return;}route=nextRoute||[];pendingActionZoneId=interaction?.id||null;target=route.length?route.shift():{x:point.x,y:point.y};facing=target.x<position.x?-1:1;talkUntil=0;lastFrame=performance.now();renderActor();if(!raf)raf=requestAnimationFrame(animate);status.textContent=interaction?'Caminando hacia '+interaction.name+'…':'Caminando…';}
+  function clickAction(zone,event){
+    if(!hotspotAllowed(zone)){status.textContent='La condición de este Hot Spot no se cumple.';return;}
+    const mode=activationMode(zone),rect=worldLayer.getBoundingClientRect(),w=Number(context.game.settings.width)||1920,h=Number(context.game.settings.height)||1080,point={x:(event.clientX-rect.left)/rect.width*w,y:(event.clientY-rect.top)/rect.height*h};if(mode==='click-instant'){target=null;route=[];pendingActionZoneId=null;activateAction(zone);return;}if(mode==='enter'){moveToPoint(point);return;}moveToPoint(point,zone);}
+  function close(){savePlayState();++roomLoadToken;if(sceneEditSnapshot)void cancelSceneEdit(false);stopDialogue();closeDialogueManager();setMenuOpen(false);setLiveMode(false);if(walkEditSnapshot)cancelWalkAreaEdit(false);if(hotspotEditSnapshot)cancelHotspotEdit(false);setHidden(overlay,true);target=null;pendingActionZoneId=null;if(raf)cancelAnimationFrame(raf);raf=0;document.body.classList.remove('runtime-open');if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null;}}
   function updateHotspotControls(active){actionZonesToggle.setAttribute('aria-pressed',String(active));actionZonesToggle.textContent='Hot Spots';actionZonesToggle.disabled=active;setHidden(hotspotEditActions,true);updateHotspotSelectionControls();}
   function updateHotspotSelectionControls(){const zones=context?.actionZones||[],selected=Boolean(selectedHotspotId&&zones.some(zone=>zone.id===selectedHotspotId));hotspotSelect.replaceChildren(new Option('Seleccionar Hot Spot',''));for(const zone of zones)hotspotSelect.append(new Option(zone.name||'Hot Spot',zone.id));hotspotSelect.value=selected?selectedHotspotId:'';hotspotDeleteButton.disabled=!selected;hotspotRenameButton.disabled=!selected;hotspotActionsButton.disabled=!selected;hotspotActionsButton.textContent=hotspotActionsOpen?'Ocultar acciones':'Acciones';hotspotActionsButton.setAttribute('aria-label',hotspotActionsOpen?'Ocultar acciones':'Acciones');setHidden(hotspotActionsButton,!selected);setHidden(hotspotActionsPanel,!selected||!hotspotActionsOpen);setHidden(hotspotEmpty,true);}
   function selectHotspot(zone){if(!zone)return;selectedHotspotId=zone.id;const selectedName=String(zone.name||'Hot Spot').trim(),label=/^hot\s*spot\b/i.test(selectedName)?selectedName+' seleccionado':'Hot Spot '+selectedName+' seleccionado';editModeLabel.textContent='Hot Spots';hotspotActionsOpen=false;updateHotspotSelectionControls();return label;}
@@ -516,7 +719,7 @@ const scaleCorners={};for(const corner of ['nw','ne','sw','se']){const handle=do
   function populateDestinationRooms(selectedId=''){const gameNode=findNode(getTree(),context?.gameId)?.node,rooms=[];if(gameNode)walk([gameNode],node=>{if(node.kind==='item'&&node.itemType==='room'&&node.id!==context?.roomNode.id)rooms.push(node);});hotspotTargetRoomSelect.replaceChildren(new Option('Seleccionar Escena',''));for(const room of rooms){const resource=getResources().games?.[context?.gameId]?.rooms?.[room.id]||context?.game?.rooms?.[room.id];const hasBackground=Boolean(resource?.backgrounds?.length);hotspotTargetRoomSelect.append(new Option((room.label||room.name||'Escena')+(hasBackground?'':' · Sin fondo'),room.id));}if(selectedId&&!rooms.some(room=>room.id===selectedId))hotspotTargetRoomSelect.append(new Option('Escena no disponible',selectedId));hotspotTargetRoomSelect.value=selectedId||'';}
   function populateHotspotDialogues(selectedId=''){const options=dialogueOpciones();hotspotDialogueSelect.replaceChildren(new Option('Seleccionar diálogo',''));for(const item of options)hotspotDialogueSelect.append(new Option(item.label,item.id));if(selectedId&&!options.some(item=>item.id===selectedId))hotspotDialogueSelect.append(new Option('Diálogo no disponible',selectedId));hotspotDialogueSelect.append(new Option('Nuevo Diálogo','__new_dialogue__'));hotspotDialogueSelect.value=selectedId||'';}
   function populateDestinationHotspots(roomId,selectedId=''){hotspotTargetHotspotSelect.replaceChildren(new Option('Seleccionar Hot Spot',''));const resource=getResources().games?.[context?.gameId]?.rooms?.[roomId]||context?.game?.rooms?.[roomId];const zones=(resource?.actionZones||[]).filter(zone=>Array.isArray(zone.points)&&zone.points.length>=3);for(const zone of zones)hotspotTargetHotspotSelect.append(new Option(zone.name||'Hot Spot',zone.id));if(selectedId&&!zones.some(zone=>zone.id===selectedId))hotspotTargetHotspotSelect.append(new Option('Hot Spot no disponible',selectedId));hotspotTargetHotspotSelect.value=selectedId||'';hotspotTargetHotspotSelect.disabled=!roomId||!zones.length&&!selectedId;}
-  function openHotspotActions(){const zone=context?.actionZones.find(item=>item.id===selectedHotspotId);if(!zone)return;hotspotActionsOpen=true;hotspotActionsButton.textContent='Ocultar acciones';hotspotActionsButton.setAttribute('aria-label','Ocultar acciones');setHidden(hotspotActionsPanel,false);setHidden(hotspotEmpty,true);editModeLabel.textContent='Hot Spots · '+(zone.name||'Hot Spot');if(hotspotNameInput)hotspotNameInput.value=zone.name||'';hotspotActionTypeSelect.value=actionKind(zone);hotspotTriggerSelect.value=activationMode(zone);const gameNode=findNode(getTree(),context.gameId)?.node,rooms=[];if(gameNode)walk([gameNode],node=>{if(node.kind==='item'&&node.itemType==='room')rooms.push(node);});hotspotTargetRoomSelect.replaceChildren(new Option('Seleccionar Escena',''));for(const room of rooms){if(room.id===context.roomNode.id)continue;hotspotTargetRoomSelect.append(new Option(room.label||room.name||'Escena',room.id));}hotspotTargetRoomSelect.value=zone.targetRoomId||'';populateDestinationHotspots(zone.targetRoomId||'',zone.targetHotspotId||'');const dialogues=dialogueOpciones();hotspotDialogueSelect.replaceChildren(new Option('Seleccionar diálogo',''));for(const dialogue of dialogues)hotspotDialogueSelect.append(new Option(dialogue.label,dialogue.id));hotspotDialogueSelect.append(new Option('Nuevo Diálogo','__new_dialogue__'));hotspotDialogueSelect.value=zone.dialogueId||'';hotspotInventoryItemSelect.replaceChildren(new Option('Seleccionar ítem',''));for(const item of Object.values(context.game.inventory||{})){if(item&&typeof item==='object'&&item.id)hotspotInventoryItemSelect.append(new Option(String(item.name||'Ítem'),String(item.id)));}hotspotInventoryItemSelect.value=zone.inventoryItemId||'';hotspotInventoryOperationSelect.value=zone.inventoryOperation==='remove'?'remove':'add';syncHotspotActionFields();}
+  function openHotspotActions(){const zone=context?.actionZones.find(item=>item.id===selectedHotspotId);if(!zone)return;hotspotActionsOpen=true;hotspotActionsButton.textContent='Ocultar acciones';hotspotActionsButton.setAttribute('aria-label','Ocultar acciones');setHidden(hotspotActionsPanel,false);setHidden(hotspotEmpty,true);editModeLabel.textContent='Hot Spots · '+(zone.name||'Hot Spot');if(hotspotNameInput)hotspotNameInput.value=zone.name||'';hotspotActionTypeSelect.value=actionKind(zone);hotspotTriggerSelect.value=activationMode(zone);const gameNode=findNode(getTree(),context.gameId)?.node,rooms=[];if(gameNode)walk([gameNode],node=>{if(node.kind==='item'&&node.itemType==='room')rooms.push(node);});hotspotTargetRoomSelect.replaceChildren(new Option('Seleccionar Escena',''));for(const room of rooms){if(room.id===context.roomNode.id)continue;hotspotTargetRoomSelect.append(new Option(room.label||room.name||'Escena',room.id));}hotspotTargetRoomSelect.value=zone.targetRoomId||'';populateDestinationHotspots(zone.targetRoomId||'',zone.targetHotspotId||'');const dialogues=dialogueOpciones();hotspotDialogueSelect.replaceChildren(new Option('Seleccionar diálogo',''));for(const dialogue of dialogues)hotspotDialogueSelect.append(new Option(dialogue.label,dialogue.id));hotspotDialogueSelect.append(new Option('Nuevo Diálogo','__new_dialogue__'));hotspotDialogueSelect.value=zone.dialogueId||'';hotspotInventoryItemSelect.replaceChildren(new Option('Seleccionar ítem',''));for(const item of Object.values(context.game.inventory||{})){if(item&&typeof item==='object'&&item.id)hotspotInventoryItemSelect.append(new Option(String(item.name||'Ítem'),String(item.id)));}hotspotInventoryItemSelect.value=zone.inventoryItemId||'';hotspotInventoryOperationSelect.value=zone.inventoryOperation==='remove'?'remove':'add';syncVariableFields(zone);syncHotspotActionFields();}
   function closeHotspotActions(){hotspotActionsOpen=false;setHidden(hotspotActionsPanel,true);hotspotActionsButton.textContent='Acciones';hotspotActionsButton.setAttribute('aria-label','Acciones');setHidden(hotspotEmpty,true);editModeLabel.textContent='Hot Spots';}
   function syncHotspotActionFields(){const zone=context?.actionZones.find(item=>item.id===selectedHotspotId),isScene=hotspotActionTypeSelect.value==='scene',isTalk=hotspotActionTypeSelect.value==='talk',isInventory=hotspotActionTypeSelect.value==='inventory';if(isScene){populateDestinationRooms(zone?.targetRoomId||hotspotTargetRoomSelect.value||'');populateDestinationHotspots(hotspotTargetRoomSelect.value,zone?.targetHotspotId||hotspotTargetHotspotSelect.value||'');}if(isTalk)populateHotspotDialogues(zone?.dialogueId||hotspotDialogueSelect.value||'');setHidden(hotspotSceneTargetWrap,!isScene);hotspotTargetRoomSelect.disabled=!isScene;setHidden(hotspotTargetHotspotWrap,!isScene||!hotspotTargetRoomSelect.value);hotspotTargetHotspotSelect.disabled=!isScene||!hotspotTargetRoomSelect.value||hotspotTargetHotspotSelect.options.length<=1;setHidden(hotspotDialogueWrap,!isTalk);hotspotDialogueSelect.disabled=!isTalk;setHidden(hotspotInventoryWrap,!isInventory);setHidden(hotspotInventoryOperationWrap,!isInventory);hotspotInventoryItemSelect.disabled=!isInventory||hotspotInventoryItemSelect.options.length<=1;hotspotInventoryOperationSelect.disabled=!isInventory||hotspotInventoryItemSelect.options.length<=1;}
   function updateSelectedHotspot(property,value){const zone=context?.actionZones.find(item=>item.id===selectedHotspotId);if(!zone)return;if(property==='trigger'){zone.trigger=value;zone.clickBehavior=value==='click-instant'?'instant':'walk-to';}else if(property==='actionType'){setActionKind(zone,value);hotspotTargetRoomSelect.value=zone.targetRoomId||'';hotspotTargetHotspotSelect.value=zone.targetHotspotId||'';hotspotDialogueSelect.value=zone.dialogueId||'';hotspotInventoryItemSelect.value=zone.inventoryItemId||'';}else zone[property]=value;if(property==='targetRoomId'){zone.targetHotspotId='';populateDestinationHotspots(value,'');}if(property==='actionType')syncHotspotActionFields();if(property==='trigger')syncHotspotActionFields();context.room.actionZones=context.actionZones;if(property==='name')updateHotspotSelectionControls();}
@@ -541,12 +744,13 @@ const scaleCorners={};for(const corner of ['nw','ne','sw','se']){const handle=do
   stageWrap?.addEventListener('click',event=>{if(dialoguePlayback)return;if(lastDragClick){const recent=performance.now()-lastDragClick.time<100,samePoint=Math.hypot(event.clientX-lastDragClick.x,event.clientY-lastDragClick.y)<8;lastDragClick=null;if(recent&&samePoint)return;}moveToEvent(event);});
   if(stageWrap){let pendingTouchTap=null;stageWrap.addEventListener('click',event=>{const candidate=pendingTouchTap;if(!candidate||performance.now()-candidate.time>=750||Math.hypot(event.clientX-candidate.x,event.clientY-candidate.y)>=8)return;pendingTouchTap=null;if(candidate.handled){event.stopImmediatePropagation();}},true);stageWrap.addEventListener('pointerup',event=>{if(context?.gameId!=='game-2f777638-936f-4a50-94c3-38369f415d19'||event.pointerType!=='touch'||event.target.closest('button,input,select,textarea,a,[contenteditable="true"]'))return;const candidate={x:event.clientX,y:event.clientY,time:performance.now(),handled:false},target=event.target,clientX=event.clientX,clientY=event.clientY;pendingTouchTap=candidate;setTimeout(()=>{if(pendingTouchTap!==candidate||overlay.hidden)return;if(lastDragClick&&performance.now()-lastDragClick.time<100&&Math.hypot(clientX-lastDragClick.x,clientY-lastDragClick.y)<8){pendingTouchTap=null;return;}candidate.handled=true;moveToEvent({target,clientX,clientY,preventDefault(){},stopPropagation(){}});},0);});}
   window?.addEventListener('resize',resizeRuntime,{passive:true});if(window.visualViewport)window.visualViewport?.addEventListener('resize',resizeRuntime,{passive:true});if(typeof ResizeObserver==='function'&&stageWrap){const stageResizeObserver=new ResizeObserver(()=>{if(!overlay.hidden)resizeRuntime();});stageResizeObserver.observe(stageWrap);}
-  menuButton?.addEventListener('click',()=>{if(overlay.classList.contains('live-dialogues-open')){closeDialogueManager();status.textContent='Menú Live Edit.';return;}if(editMode==='scene'){void cancelSceneEdit();return;}if(editMode==='character'){cancelPersonajeEdit();status.textContent='Cambios de Personaje descartados.';return;}if(editMode==='inventory'){setEditMode(null);status.textContent='Menú Live Edit.';return;}if(editMode==='floor'){cancelWalkAreaEdit(true);return;}if(editMode==='hotspots'){if(hotspotActionsOpen){closeHotspotActions();return;}cancelHotspotEdit(true);return;}toggleMenu();});
+  menuButton?.addEventListener('click',()=>{if(overlay.classList.contains('live-dialogues-open')){closeDialogueManager();status.textContent='Menú Live Edit.';return;}if(editMode==='scene'){void cancelSceneEdit();return;}if(editMode==='character'){cancelPersonajeEdit();status.textContent='Cambios de Personaje descartados.';return;}if(editMode==='variables'){cancelVariables();return;}if(editMode==='inventory'){setEditMode(null);status.textContent='Menú Live Edit.';return;}if(editMode==='floor'){cancelWalkAreaEdit(true);return;}if(editMode==='hotspots'){if(hotspotActionsOpen){closeHotspotActions();return;}cancelHotspotEdit(true);return;}toggleMenu();});
   resumeButton?.addEventListener('click',()=>setMenuOpen(false));
   walkCancelButton?.addEventListener('click',()=>cancelWalkAreaEdit(true));
   hotspotCancelButton?.addEventListener('click',()=>cancelHotspotEdit(true));
-  liveEditCloseButton?.addEventListener('click',()=>{if(editMode==='scene'&&sceneEditSnapshot){void cancelSceneEdit();}else if(editMode==='floor'&&walkEditSnapshot){cancelWalkAreaEdit(false);}else if(editMode==='hotspots'&&hotspotEditSnapshot){cancelHotspotEdit(false);}else{setEditMode(null);}closeDialogueManager();setLiveMode(false);setMenuOpen(false);status.textContent='Modo Live cerrado.';});
+  liveEditCloseButton?.addEventListener('click',()=>{if(editMode==='variables'){cancelVariables();}else if(editMode==='scene'&&sceneEditSnapshot){void cancelSceneEdit();}else if(editMode==='floor'&&walkEditSnapshot){cancelWalkAreaEdit(false);}else if(editMode==='hotspots'&&hotspotEditSnapshot){cancelHotspotEdit(false);}else{setEditMode(null);}closeDialogueManager();setLiveMode(false);setMenuOpen(false);status.textContent='Modo Live cerrado.';});
   liveToggle?.addEventListener('change',async()=>{const requested=liveToggle.checked;if(requested&&(!editingEnabled||requiresEditPassword({gameId:context?.gameId}))){liveToggle.checked=false;liveToggle.disabled=true;try{const authorized=await authorizeEdit?.({gameId:context?.gameId});if(!authorized){liveState.textContent='Desactivado';status.textContent='No se habilitó Live Edit.';return;}editingEnabled=true;}catch(error){liveState.textContent='Desactivado';status.textContent=error?.message||'No se pudo validar la contraseña.';return;}finally{liveToggle.disabled=false;}}setLiveMode(requested);if(requested)setMenuOpen(false);});
+  window.addEventListener('pagehide',savePlayState);
   closeButton?.addEventListener('click',close);
   areasToggle?.addEventListener('click',beginWalkAreaEdit);
   walkSaveButton?.addEventListener('click',saveWalkAreaEdit);
@@ -604,7 +808,7 @@ const scaleCorners={};for(const corner of ['nw','ne','sw','se']){const handle=do
   inventoryVisibleInput?.addEventListener('change',()=>{if(!context)return;const item=context.game.inventory?.[inventoryItemsSelect.value];if(!item)return;item.visibleInPouch=inventoryVisibleInput.checked;onInventarioChange({gameId:context.gameId,inventory:context.game.inventory,tree:getTree()});onCommit({gameId:context?.gameId});status.textContent=item.visibleInPouch?item.name+' estará en el Inventario al iniciar la partida.':item.name+' no estará en el Inventario al iniciar la partida.';});
   inventoryLogicalInput?.addEventListener('change',()=>{if(!context)return;const item=context.game.inventory?.[inventoryItemsSelect.value];if(!item)return;item.logical=inventoryLogicalInput.checked;onInventarioChange({gameId:context.gameId,inventory:context.game.inventory,tree:getTree()});onCommit({gameId:context?.gameId});status.textContent=item.logical?item.name+' es un item lógico.':item.name+' es un objeto del Bolso.';});
   const talk=()=>{if(!context)return;target=null;pendingActionZoneId=null;talkUntil=performance.now()+1400;renderActor();status.textContent='Guybrush está hablando.';};
-  window?.addEventListener('keydown',event=>{if(event.key==='Escape'&&!overlay.hidden){if(!dialoguesWindow.hidden){event.preventDefault();if(!dialogueNameForm.hidden)cancelDialogueNaming();else if(dialogueEditingId)cancelDialogueEdit();else closeDialogueManager();return;}if(!menuPanel.hidden)setMenuOpen(false);else if(editMode==='hotspots')cancelHotspotEdit(true);else if(editMode==='floor')cancelWalkAreaEdit(true);else if(editMode==='scene')void cancelSceneEdit();else if(editMode==='character')cancelPersonajeEdit();else if(editMode==='inventory')setEditMode(null);else close();}if(event.key.toLowerCase()==='t'&&!overlay.hidden&&liveModeEnabled)talk();});
+  window?.addEventListener('keydown',event=>{if(event.key==='Escape'&&!overlay.hidden){if(editMode==='variables'){cancelVariables();return;}if(!dialoguesWindow.hidden){event.preventDefault();if(!dialogueNameForm.hidden)cancelDialogueNaming();else if(dialogueEditingId)cancelDialogueEdit();else closeDialogueManager();return;}if(!menuPanel.hidden)setMenuOpen(false);else if(editMode==='hotspots')cancelHotspotEdit(true);else if(editMode==='floor')cancelWalkAreaEdit(true);else if(editMode==='scene')void cancelSceneEdit();else if(editMode==='character')cancelPersonajeEdit();else if(editMode==='inventory')setEditMode(null);else close();}if(event.key.toLowerCase()==='t'&&!overlay.hidden&&liveModeEnabled)talk();});
   document.getElementById('runtimeDialogueWindowClose')?.addEventListener('click',closeDialogueManager);
   dialogueSelect?.addEventListener('change',()=>{const id=dialogueSelect.value;dialogueRenameButton.disabled=!id;dialogueDeleteButton.disabled=!id;if(dialogueEditingId)cancelDialogueEdit();if(id==='__new_dialogue__')createDialogueItem();else if(id)showDialogueEditor(id);});
   dialogueNameContinue?.addEventListener('click',continueDialogueNaming);
