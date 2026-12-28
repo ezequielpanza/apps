@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.31
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-devicelink-0331.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish signed Android artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/6a8ae1a57237b5c443be3c4780721db3adcd473c" --jq .content | base64 -d > DeviceLink-v0.3.31.apk
+          echo '9497726304d7e49177871abf289be40cdb33f01ce7f3fe331109b0262321e5eb  DeviceLink-v0.3.31.apk' | sha256sum -c -
+          gh api "repos/$GH_REPO/git/blobs/5b536347b4dd9e2df2aa2dfe2f719711dcf04d05" --jq .content | base64 -d > DeviceLink-v0.3.31-source.zip
+          echo '417c397aa6f69ef811f3d028cb31f4bef0723e8255f306e6d19c2401d7dc510d  DeviceLink-v0.3.31-source.zip' | sha256sum -c -
+          gh release create devicelink-v0.3.31 --target "$GITHUB_SHA" --title "DeviceLink 0.3.31" --notes "Seguimiento automático con consentimiento local, cierre configurable e historial compacto." DeviceLink-v0.3.31.apk DeviceLink-v0.3.31-source.zip
