@@ -11,6 +11,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class AndroidControlActivity : AppCompatActivity() {
     private lateinit var column: LinearLayout
@@ -22,18 +24,34 @@ class AndroidControlActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(24))
         }
-        setContentView(ScrollView(this).apply { addView(column) })
+        val scroll = ScrollView(this).apply { addView(column) }
+        setContentView(scroll)
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            column.setPadding(dp(20) + bars.left, dp(24) + bars.top, dp(20) + bars.right, dp(24) + bars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(scroll)
     }
     override fun onResume() { super.onResume(); render() }
     private fun render() {
         column.removeAllViews()
         column.addView(TextView(this).apply {
             text = "Control de Android\nLas funciones nuevas están desactivadas. Elegí cada permiso y las aplicaciones autorizadas localmente."
-            textSize = 18f
+            textSize = 20f
+            setTextColor(getColor(R.color.dl_text))
+            setPadding(0, 0, 0, dp(12))
         })
         for (f in AndroidControl.features) {
-            column.addView(SwitchCompat(this).apply {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(8), dp(16), dp(16))
+                setBackgroundResource(R.drawable.dl_card)
+            }
+            column.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+            card.addView(SwitchCompat(this).apply {
                 text = f.title
+                minHeight = dp(48)
                 setPadding(0, dp(16), 0, 0)
                 isChecked = AndroidControl.enabled(this@AndroidControlActivity, f.key)
                 setOnCheckedChangeListener { _, checked ->
@@ -46,14 +64,15 @@ class AndroidControlActivity : AppCompatActivity() {
                     } else AndroidControl.enable(this@AndroidControlActivity, f.key, checked)
                 }
             })
-            column.addView(TextView(this).apply {
+            card.addView(TextView(this).apply {
                 text = f.explanation + "\n" + if (f.key in setOf("alarm", "timer", "volume")) {
                     "Permiso normal de Android · concedido al instalar"
                 } else "Sin permiso especial de Android"
-                textSize = 13f
+                textSize = 14f
+                setTextColor(getColor(R.color.dl_muted))
             })
             if (f.key in setOf("alarm", "timer", "volume")) {
-                column.addView(Button(this).apply {
+                card.addView(Button(this).apply {
                     text = "Permisos de la aplicación"
                     setOnClickListener {
                         try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageName))) }
@@ -62,7 +81,7 @@ class AndroidControlActivity : AppCompatActivity() {
                 })
             }
             if (f.key == "apps") {
-                column.addView(Button(this).apply {
+                card.addView(Button(this).apply {
                     text = "Elegir aplicaciones permitidas"
                     setOnClickListener { chooseApps() }
                 })

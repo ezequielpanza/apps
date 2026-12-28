@@ -1,10 +1,8 @@
 package com.chezteam.devicelink
 
 import android.content.Intent
-import android.content.SharedPreferences
 import android.os.Bundle
 import android.widget.TextView
-import android.widget.PopupMenu
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -12,20 +10,15 @@ import java.text.DateFormat
 import java.util.Date
 
 class MainActivity : AppCompatActivity() {
-    private lateinit var console: TextView
     private lateinit var dashboard: SensorDashboard
     private val usageHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var usageRefresh: Runnable? = null
-    private val logListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        runOnUiThread { refreshConsole() }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NetworkGate.init(this)
         setContentView(R.layout.activity_main)
         applySafePadding()
-        console = findViewById(R.id.console)
         val display = findViewById<TextView>(R.id.connection_indicator)
         val usage = findViewById<TextView>(R.id.data_usage)
         val handler = usageHandler
@@ -43,18 +36,9 @@ class MainActivity : AppCompatActivity() {
         usageRefresh = refresh
         dashboard = SensorDashboard(this)
         findViewById<TextView>(R.id.version).text = "Versión ${BuildConfig.VERSION_NAME}"
-        findViewById<android.widget.ImageButton>(R.id.menu).setOnClickListener { anchor ->
-            PopupMenu(this, anchor).apply {
-                menuInflater.inflate(R.menu.main_menu, menu)
-                setOnMenuItemClickListener {
-                    if (it.itemId == R.id.settings) {
-                        startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
-                        true
-                    } else false
-                }
-            }.show()
+        findViewById<android.widget.ImageButton>(R.id.menu).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
         }
-        refreshConsole()
         appendLog(if (DeviceCredentialStore.read(this) == null) "Sin vincular" else "Dispositivo vinculado")
         DeviceLinkService.start(this)
         handlePairing(intent)
@@ -83,13 +67,10 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         usageRefresh?.let { usageHandler.post(it) }
-        AppLog.observe(this, logListener)
-        refreshConsole()
     }
 
     override fun onStop() {
         usageRefresh?.let { usageHandler.removeCallbacks(it) }
-        AppLog.stopObserving(this, logListener)
         super.onStop()
     }
 
@@ -97,12 +78,6 @@ class MainActivity : AppCompatActivity() {
         AndroidControl.paused(this)
         dashboard.stop()
         super.onPause()
-    }
-
-    private fun refreshConsole() {
-        console.text = AppLog.read(this).joinToString("\n", postfix = "\n")
-        val scroll = findViewById<android.widget.ScrollView>(R.id.console_scroll)
-        scroll.post { scroll.fullScroll(android.view.View.FOCUS_DOWN) }
     }
 
     private fun handlePairing(intent: Intent?) {
@@ -119,12 +94,12 @@ class MainActivity : AppCompatActivity() {
         val stamp = DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date())
         val line = "[$stamp] $message"
         AppLog.append(this, line)
-        refreshConsole()
     }
 
     private fun applySafePadding() {
         val root = findViewById<android.view.View>(R.id.root)
         val side = (20 * resources.displayMetrics.density).toInt()
+        root.setPadding(side, side, side, side)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(side + bars.left, side + bars.top, side + bars.right, side + bars.bottom)

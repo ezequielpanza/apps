@@ -1,88 +1,111 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/settings_content"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Configuración"
-        android:textSize="28sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/connection_status"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:textSize="14sp" />
-
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/connection_enabled" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Permitir conexión con Cloud" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/wifi_only" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Solo Wi-Fi" />
-    <TextView android:id="@+id/network_status" android:layout_width="match_parent" android:layout_height="wrap_content" />
-    <Button android:id="@+id/android_control" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Control de Android" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp"
-        android:text="WebSocket exclusivo. La vinculación inicial usa HTTPS. Las órdenes y los resultados viajan por WSS." />
-    <TextView android:id="@+id/transport_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:accessibilityLiveRegion="polite" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Intervalo de Ping WebSocket" />
-    <Spinner android:id="@+id/ping_interval" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Intervalo de Ping" />
-    <TextView android:id="@+id/ping_estimate" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Intervalo de muestreo GPS" />
-    <Spinner android:id="@+id/gps_interval" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Intervalo de muestreo GPS" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp"
-        android:text="Para la vista GPS y el monitoreo normal activo. Las sesiones y alarmas de velocidad usan lecturas rápidas mientras están activas. Las consultas puntuales esperan una lectura nueva." />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Timeout GPS sin conexión" />
-    <Spinner android:id="@+id/gps_disconnect_timeout" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Timeout GPS sin conexión" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp"
-        android:text="Cancela las demandas remotas al superar este plazo desde la pérdida detectada de WSS. El Ping y Android pueden demorar la detección. Las reglas locales siguen activas." />
-    <Button
-        android:id="@+id/pair"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:text="Vincular dispositivo" />
-    <androidx.appcompat.widget.SwitchCompat
-        android:id="@+id/notifications"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:text="Notificaciones de mensajes y eventos" />
-    <Button android:id="@+id/request_notifications" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Conceder permiso de notificaciones de DeviceLink" />
-    <Button android:id="@+id/request_location" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Conceder permiso de ubicación" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="DATOS COMPARTIBLES" android:textStyle="bold" android:textSize="14sp" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Activá solo los datos que quieras que DeviceLink pueda entregar cuando se los consulten." android:textSize="13sp" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/gps" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Ubicación GPS" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Coordenadas, precisión, hora y antigüedad. Requiere ubicación precisa." android:textSize="12sp" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/speed" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Velocidad GPS" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Velocidad y calidad de la lectura. Requiere ubicación precisa." android:textSize="12sp" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/motion" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Movimiento promedio" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aceleración sin gravedad, calculada sobre una ventana de hasta 5 segundos. No requiere permiso adicional." android:textSize="12sp" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Brújula magnética" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Orientación magnética y dirección cardinal. No requiere permiso adicional." android:textSize="12sp" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/battery" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Batería y carga" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Porcentaje de batería y conexión a corriente. No requiere permiso adicional." android:textSize="12sp" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="VOZ" android:textStyle="bold" android:textSize="14sp" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/voice" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Leer frases recibidas" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Permite que ChatGPT reproduzca una frase en este teléfono. No usa el micrófono ni requiere un permiso adicional." android:textSize="12sp" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/voice_silent" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Silenciar voz" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Recibe y confirma las frases, pero no reproduce audio." android:textSize="12sp" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Idioma" android:textStyle="bold" />
-    <Spinner android:id="@+id/voice_language" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Idioma de voz" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Voz" android:textStyle="bold" />
-    <Spinner android:id="@+id/voice_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Voz de Android" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Velocidad" android:textStyle="bold" />
-    <TextView android:id="@+id/voice_rate_value" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" />
-    <SeekBar android:id="@+id/voice_rate" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Velocidad de voz" />
-    <Button android:id="@+id/voice_test" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Probar voz local" />
-
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="FUNCIONES Y EVENTOS" android:textStyle="bold" android:textSize="14sp" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/continuous_gps" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Mantener GPS activo" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Mantiene lecturas GPS en segundo plano y consume más batería. Requiere ubicación precisa." android:textSize="12sp" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/geofences" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Geocercas: entrada y salida" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/speed_alarms" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Alarmas de velocidad" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/recurring_timers" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Timers recurrentes" />
-    <androidx.appcompat.widget.SwitchCompat android:id="@+id/no_sleep" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Mantener pantalla encendida" />
+<?xml version='1.0' encoding='utf-8'?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/dl_bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+        <Button android:id="@+id/settings_back" android:layout_width="48dp" android:layout_height="48dp" android:text="‹" android:textSize="28sp" android:contentDescription="Volver" android:backgroundTint="@color/dl_surface" android:textColor="@color/dl_text" android:visibility="gone" android:minWidth="0dp" android:padding="0dp" />
+        <TextView android:id="@+id/settings_title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Configuración" android:textSize="26sp" android:textStyle="bold" android:textColor="@color/dl_text" android:padding="8dp" android:accessibilityHeading="true" />
+    </LinearLayout>
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:id="@+id/settings_scroll" android:layout_weight="1" android:fillViewport="false">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/settings_content" android:paddingBottom="24dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/category_menu">
+                <TextView android:text="Preferencias de DeviceLink" android:textSize="14sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="12dp" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/nav_connection" android:orientation="vertical" android:gravity="center_vertical" android:minHeight="64dp" android:padding="14dp" android:layout_marginBottom="8dp" android:background="@drawable/dl_row" android:clickable="true" android:focusable="true" android:importantForAccessibility="yes">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Conexión" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
+                    <TextView android:text="Cloud, Wi-Fi, Ping y vinculación" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/nav_sensors" android:orientation="vertical" android:gravity="center_vertical" android:minHeight="64dp" android:padding="14dp" android:layout_marginBottom="8dp" android:background="@drawable/dl_row" android:clickable="true" android:focusable="true" android:importantForAccessibility="yes">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="GPS y sensores" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
+                    <TextView android:text="Muestreo, permisos y datos compartibles" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/nav_voice" android:orientation="vertical" android:gravity="center_vertical" android:minHeight="64dp" android:padding="14dp" android:layout_marginBottom="8dp" android:background="@drawable/dl_row" android:clickable="true" android:focusable="true" android:importantForAccessibility="yes">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Voz" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
+                    <TextView android:text="Idioma, voz y reproducción" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/nav_control" android:orientation="vertical" android:gravity="center_vertical" android:minHeight="64dp" android:padding="14dp" android:layout_marginBottom="8dp" android:background="@drawable/dl_row" android:clickable="true" android:focusable="true" android:importantForAccessibility="yes">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Control de Android" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
+                    <TextView android:text="Funciones y aplicaciones permitidas" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/nav_rules" android:orientation="vertical" android:gravity="center_vertical" android:minHeight="64dp" android:padding="14dp" android:layout_marginBottom="8dp" android:background="@drawable/dl_row" android:clickable="true" android:focusable="true" android:importantForAccessibility="yes">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Funciones y eventos" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
+                    <TextView android:text="Geocercas, alarmas y pantalla" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/nav_diagnostics" android:orientation="vertical" android:gravity="center_vertical" android:minHeight="64dp" android:padding="14dp" android:layout_marginBottom="8dp" android:background="@drawable/dl_row" android:clickable="true" android:focusable="true" android:importantForAccessibility="yes">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Diagnóstico" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
+                    <TextView android:text="Estado y registro de eventos" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/nav_about" android:orientation="vertical" android:gravity="center_vertical" android:minHeight="64dp" android:padding="14dp" android:layout_marginBottom="8dp" android:background="@drawable/dl_row" android:clickable="true" android:focusable="true" android:importantForAccessibility="yes">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Acerca de" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
+                    <TextView android:text="Versión de DeviceLink" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                </LinearLayout>
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_connection" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
+                <TextView android:id="@+id/connection_status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textSize="14sp" android:textColor="@color/dl_text" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/connection_enabled" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Permitir conexión con Cloud" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/wifi_only" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Solo Wi-Fi" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <TextView android:id="@+id/network_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/dl_muted" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:text="WebSocket exclusivo. La vinculación inicial usa HTTPS. Las órdenes y los resultados viajan por WSS." android:textColor="@color/dl_muted" />
+                <TextView android:id="@+id/transport_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:accessibilityLiveRegion="polite" android:textColor="@color/dl_muted" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Intervalo de Ping WebSocket" android:textColor="@color/dl_text" android:textStyle="bold" android:layout_marginTop="16dp" />
+                <Spinner android:id="@+id/ping_interval" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Intervalo de Ping" android:minHeight="48dp" />
+                <TextView android:id="@+id/ping_estimate" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/dl_muted" />
+                <Button android:id="@+id/pair" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="Vincular dispositivo" android:minHeight="48dp" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_sensors" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Intervalo de muestreo GPS" android:textColor="@color/dl_text" android:textStyle="bold" />
+                <Spinner android:id="@+id/gps_interval" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Intervalo de muestreo GPS" android:minHeight="48dp" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:text="Para la vista GPS y el monitoreo normal activo. Las sesiones y alarmas de velocidad usan lecturas rápidas mientras están activas. Las consultas puntuales esperan una lectura nueva." android:textColor="@color/dl_muted" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Timeout GPS sin conexión" android:textColor="@color/dl_text" android:textStyle="bold" />
+                <Spinner android:id="@+id/gps_disconnect_timeout" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Timeout GPS sin conexión" android:minHeight="48dp" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:text="Cancela las demandas remotas al superar este plazo desde la pérdida detectada de WSS. El Ping y Android pueden demorar la detección. Las reglas locales siguen activas." android:textColor="@color/dl_muted" />
+                <Button android:id="@+id/request_location" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Conceder permiso de ubicación" android:minHeight="48dp" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="DATOS COMPARTIBLES" android:textStyle="bold" android:textSize="14sp" android:textColor="@color/dl_text" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Activá solo los datos que quieras que DeviceLink pueda entregar cuando se los consulten." android:textSize="13sp" android:textColor="@color/dl_muted" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/gps" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Ubicación GPS" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Coordenadas, precisión, hora y antigüedad. Requiere ubicación precisa." android:textSize="12sp" android:textColor="@color/dl_muted" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/speed" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Velocidad GPS" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Velocidad y calidad de la lectura. Requiere ubicación precisa." android:textSize="12sp" android:textColor="@color/dl_muted" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/motion" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Movimiento promedio" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aceleración sin gravedad, calculada sobre una ventana de hasta 5 segundos. No requiere permiso adicional." android:textSize="12sp" android:textColor="@color/dl_muted" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Brújula magnética" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Orientación magnética y dirección cardinal. No requiere permiso adicional." android:textSize="12sp" android:textColor="@color/dl_muted" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/battery" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Batería y carga" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Porcentaje de batería y conexión a corriente. No requiere permiso adicional." android:textSize="12sp" android:textColor="@color/dl_muted" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_voice" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/voice" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Leer frases recibidas" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Permite que ChatGPT reproduzca una frase en este teléfono. No usa el micrófono ni requiere un permiso adicional." android:textSize="12sp" android:textColor="@color/dl_muted" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/voice_silent" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Silenciar voz" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Recibe y confirma las frases, pero no reproduce audio." android:textSize="12sp" android:textColor="@color/dl_muted" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Idioma" android:textStyle="bold" android:textColor="@color/dl_text" />
+                <Spinner android:id="@+id/voice_language" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Idioma de voz" android:minHeight="48dp" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Voz" android:textStyle="bold" android:textColor="@color/dl_text" />
+                <Spinner android:id="@+id/voice_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Voz de Android" android:minHeight="48dp" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Velocidad" android:textStyle="bold" android:textColor="@color/dl_text" />
+                <TextView android:id="@+id/voice_rate_value" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/dl_muted" />
+                <SeekBar android:id="@+id/voice_rate" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Velocidad de voz" />
+                <Button android:id="@+id/voice_test" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Probar voz local" android:minHeight="48dp" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_control" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
+                <Button android:id="@+id/android_control" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Control de Android" android:minHeight="48dp" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_rules" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/notifications" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="Notificaciones de mensajes y eventos" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <Button android:id="@+id/request_notifications" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Conceder permiso de notificaciones de DeviceLink" android:minHeight="48dp" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="FUNCIONES Y EVENTOS" android:textStyle="bold" android:textSize="14sp" android:textColor="@color/dl_text" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/continuous_gps" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Mantener GPS activo" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Mantiene lecturas GPS en segundo plano y consume más batería. Requiere ubicación precisa." android:textSize="12sp" android:textColor="@color/dl_muted" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/geofences" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Geocercas: entrada y salida" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/speed_alarms" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Alarmas de velocidad" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/recurring_timers" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Timers recurrentes" android:minHeight="48dp" android:textColor="@color/dl_text" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/no_sleep" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Mantener pantalla encendida" android:minHeight="48dp" android:textColor="@color/dl_text" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_diagnostics" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
+                <TextView android:id="@+id/diagnostic_status" android:textSize="15sp" android:textColor="@color/dl_text" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                <TextView android:text="Registro local" android:textStyle="bold" android:textSize="18sp" android:textColor="@color/dl_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" />
+                <TextView android:id="@+id/diagnostic_log" android:textSize="13sp" android:fontFamily="monospace" android:textIsSelectable="true" android:textColor="@color/dl_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="12dp" android:background="@drawable/dl_row" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_about" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
+                <TextView android:id="@+id/about_version" android:textSize="17sp" android:textColor="@color/dl_text" android:layout_width="match_parent" android:layout_height="wrap_content" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
 </LinearLayout>
-</ScrollView>

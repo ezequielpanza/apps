@@ -19,6 +19,7 @@ class SettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
         applySafePadding()
+        configureNavigation(savedInstanceState)
         NetworkGate.init(this)
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.wifi_only).apply {
             isChecked = NetworkGate.wifiOnly(this@SettingsActivity)
@@ -146,6 +147,60 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private val categories = listOf(
+        Triple("connection", R.id.nav_connection, R.id.group_connection),
+        Triple("sensors", R.id.nav_sensors, R.id.group_sensors),
+        Triple("voice", R.id.nav_voice, R.id.group_voice),
+        Triple("control", R.id.nav_control, R.id.group_control),
+        Triple("rules", R.id.nav_rules, R.id.group_rules),
+        Triple("diagnostics", R.id.nav_diagnostics, R.id.group_diagnostics),
+        Triple("about", R.id.nav_about, R.id.group_about)
+    )
+    private val categoryTitles = mapOf(
+        "connection" to "Conexión", "sensors" to "GPS y sensores", "voice" to "Voz",
+        "control" to "Control de Android", "rules" to "Funciones y eventos",
+        "diagnostics" to "Diagnóstico", "about" to "Acerca de"
+    )
+    private var category: String? = null
+    private fun configureNavigation(state: Bundle?) {
+        categories.forEach { (key, nav, _) ->
+            findViewById<android.view.View>(nav).setOnClickListener { showCategory(key) }
+        }
+        findViewById<android.view.View>(R.id.settings_back).setOnClickListener { showCategory(null) }
+        findViewById<TextView>(R.id.about_version).text =
+            "DeviceLink\nVersión ${BuildConfig.VERSION_NAME} · compilación ${BuildConfig.VERSION_CODE}"
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (category != null) showCategory(null)
+                else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+            }
+        })
+        showCategory(state?.getString("category")?.takeIf { key -> categories.any { it.first == key } })
+    }
+    private fun showCategory(key: String?) {
+        category = key
+        findViewById<android.view.View>(R.id.category_menu).visibility =
+            if (key == null) android.view.View.VISIBLE else android.view.View.GONE
+        categories.forEach { (name, _, group) ->
+            findViewById<android.view.View>(group).visibility =
+                if (name == key) android.view.View.VISIBLE else android.view.View.GONE
+        }
+        findViewById<android.view.View>(R.id.settings_back).visibility =
+            if (key == null) android.view.View.GONE else android.view.View.VISIBLE
+        findViewById<TextView>(R.id.settings_title).text = categoryTitles[key] ?: "Configuración"
+        if (key == "diagnostics") {
+            findViewById<TextView>(R.id.diagnostic_status).text =
+                "WebSocket · ${DeviceSocketTransport.status()}\n${NetworkGate.status(this)}"
+            findViewById<TextView>(R.id.diagnostic_log).text =
+                AppLog.read(this).joinToString("\n").ifBlank { "Sin eventos registrados" }
+        }
+        findViewById<android.widget.ScrollView>(R.id.settings_scroll).scrollTo(0, 0)
+    }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("category", category)
+    }
+
     private fun showPingEstimate() {
         val seconds = TransportSettings.pingSeconds(this)
         findViewById<TextView>(R.id.ping_estimate).text = String.format(java.util.Locale.getDefault(),
@@ -232,6 +287,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun applySafePadding() {
         val root = findViewById<android.view.View>(R.id.root)
         val side = (20 * resources.displayMetrics.density).toInt()
+        root.setPadding(side, side, side, side)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(side + bars.left, side + bars.top, side + bars.right, side + bars.bottom)

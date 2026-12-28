@@ -1,64 +1,29 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical">
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="80dp">
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="DeviceLink"
-                android:textSize="31sp"
-                android:textStyle="bold" />
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center"
-                android:text="Sensores y comunicación con ChatGPT"
-                android:textSize="15sp" />
-            <TextView
-                android:id="@+id/version"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:textSize="12sp" />
+<?xml version='1.0' encoding='utf-8'?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/dl_bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingBottom="12dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="DeviceLink" android:textSize="28sp" android:textColor="@color/dl_text" android:textStyle="bold" android:accessibilityHeading="true" />
+            <TextView android:id="@+id/version" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
         </LinearLayout>
-        <ImageButton
-            android:id="@+id/menu"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_gravity="end|center_vertical"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Menú"
-            android:src="@drawable/ic_menu" />
-    </FrameLayout>
-
-    <TextView android:id="@+id/connection_indicator" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="Esperando conexión" android:textStyle="bold" />
-    <TextView android:id="@+id/data_usage" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" android:padding="6dp" />
-    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true" android:background="#EFF4F8" android:padding="12dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="INFORMACIÓN DEL CELULAR" android:textStyle="bold" android:textColor="#243B53" android:textSize="13sp" />
-            <TextView android:id="@+id/gps_data" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="GPS · Esperando lectura" android:textSize="16sp" android:textColor="#102A43" android:textIsSelectable="true" />
-            <TextView android:id="@+id/speed_data" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Velocidad · —" android:textSize="20sp" android:textStyle="bold" android:textColor="#102A43" />
-            <TextView android:id="@+id/motion_data" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Movimiento promedio · —" android:textSize="16sp" android:textColor="#102A43" />
-            <TextView android:id="@+id/compass_data" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Brújula magnética · —" android:textSize="16sp" android:textColor="#102A43" />
-            <TextView android:id="@+id/battery_data" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Batería · —" android:textSize="16sp" android:textColor="#102A43" />
-            <Button android:id="@+id/copy_sensor_data" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Copiar datos" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Vista local en vivo. GPS y velocidad se consultan desde ChatGPT; movimiento y brújula aún no están expuestos como consultas remotas." android:textSize="12sp" android:textColor="#52667A" />
+        <ImageButton android:id="@+id/menu" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_settings" android:background="@drawable/dl_row" android:contentDescription="Configuración" android:padding="12dp" android:tint="@color/dl_text" />
+    </LinearLayout>
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="false">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="20dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/dl_card" android:padding="16dp" android:layout_marginBottom="12dp">
+                <TextView android:text="Conexión" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/dl_accent" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                <TextView android:id="@+id/connection_indicator" android:text="Esperando conexión" android:textSize="19sp" android:textStyle="bold" android:textColor="@color/dl_text" android:accessibilityLiveRegion="polite" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" />
+                <TextView android:id="@+id/data_usage" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" />
+            </LinearLayout>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sensores locales" android:textSize="20sp" android:textColor="@color/dl_text" android:textStyle="bold" android:accessibilityHeading="true" android:layout_marginBottom="8dp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/dl_card" android:padding="16dp">
+                <TextView android:id="@+id/speed_data" android:text="Velocidad · —" android:textSize="20sp" android:textColor="@color/dl_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" android:textStyle="bold" />
+                <TextView android:id="@+id/gps_data" android:text="GPS · Esperando lectura" android:textSize="16sp" android:textColor="@color/dl_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" />
+                <TextView android:id="@+id/motion_data" android:text="Movimiento promedio · —" android:textSize="16sp" android:textColor="@color/dl_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" />
+                <TextView android:id="@+id/compass_data" android:text="Brújula magnética · —" android:textSize="16sp" android:textColor="@color/dl_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" />
+                <TextView android:id="@+id/battery_data" android:text="Batería · —" android:textSize="16sp" android:textColor="@color/dl_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" />
+                <Button android:id="@+id/copy_sensor_data" android:text="Copiar datos" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp" />
+            </LinearLayout>
+            <TextView android:text="Los sensores se muestran mientras esta vista está activa." android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" />
         </LinearLayout>
-    </ScrollView>
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="EVENTOS" android:textSize="12sp" android:textStyle="bold" />
-    <ScrollView android:id="@+id/console_scroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="4dp" android:layout_weight="1" android:background="#121826" android:padding="12dp">
-        <TextView android:id="@+id/console" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="monospace" android:textColor="#E5E7EB" android:textSize="13sp" />
     </ScrollView>
 </LinearLayout>

@@ -1,0 +1,8 @@
+<resources>
+    <color name="dl_bg">#101820</color>
+    <color name="dl_surface">#1B2732</color>
+    <color name="dl_text">#E7EFF5</color>
+    <color name="dl_muted">#B4C3CF</color>
+    <color name="dl_accent">#83D8DB</color>
+    <color name="dl_border">#344653</color>
+</resources>

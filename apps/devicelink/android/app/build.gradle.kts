@@ -13,7 +13,7 @@ val signingProperties = Properties().apply {
 android { namespace = "com.chezteam.devicelink"; compileSdk = 35; buildToolsVersion = "35.0.0"
     // DeviceLink is now a standalone application, with its own identifier and
     // release key. Future DeviceLink updates must retain both values.
-    defaultConfig { applicationId = "com.chezteam.devicelink"; minSdk = 26; targetSdk = 35; versionCode = 28; versionName = "0.3.28" }
+    defaultConfig { applicationId = "com.chezteam.devicelink"; minSdk = 26; targetSdk = 35; versionCode = 29; versionName = "0.3.29" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     lint { checkReleaseBuilds = false }
     signingConfigs {

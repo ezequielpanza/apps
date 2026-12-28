@@ -1,6 +1,9 @@
 <resources>
     <style name="Theme.DeviceLink" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#2563EB</item>
+        <item name="android:colorAccent">@color/dl_accent</item>
+        <item name="colorPrimary">@color/dl_accent</item>
+        <item name="colorSecondary">@color/dl_accent</item>
+        <item name="android:windowBackground">@color/dl_bg</item>
     </style>
 </resources>
