@@ -1,0 +1,32 @@
+name: Deploy DeviceLink channel
+on:
+  push:
+    branches: [devicelink-0325, main]
+    paths:
+      - 'apps/devicelink-channel/**'
+      - '.github/workflows/deploy-devicelink-channel.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: devicelink-channel-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate channel source
+        run: node --check apps/devicelink-channel/worker.mjs
+      - name: Deploy isolated Worker and SQLite Durable Object
+        working-directory: apps/devicelink-channel
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          test -n "$CLOUDFLARE_ACCOUNT_ID" && test -n "$CLOUDFLARE_API_TOKEN"
+          npx --yes wrangler@4.51.0 deploy --config wrangler.toml
