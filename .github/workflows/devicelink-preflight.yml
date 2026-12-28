@@ -1,0 +1,27 @@
+name: DeviceLink consolidation preflight
+on:
+  push:
+    branches: [devicelink-0326]
+    paths: ['.github/workflows/devicelink-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check existing Cloudflare resources
+        env:
+          A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          if(!process.env.A||!process.env.T)process.exit(1);
+          const base="https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(process.env.A);
+          for(const [label,path] of [["workers","/workers/scripts"],["pages","/pages/projects"]]) {
+            const r=await fetch(base+path,{headers:{Authorization:"Bearer "+process.env.T}});
+            if(!r.ok){console.log(label+" HTTP "+r.status);process.exit(2)}
+            const j=await r.json();if(!j.success)process.exit(3);
+            console.log(label+" devicelink "+(j.result.some(x=>(x.id==="devicelink"||x.name==="devicelink"))?"exists":"available"));
+            if(label==="workers")console.log("Legacy worker "+(j.result.some(x=>x.id==="devicelink-channel")?"present":"missing"));
+          }
+          NODE
