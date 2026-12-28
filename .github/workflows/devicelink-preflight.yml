@@ -9,7 +9,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Check existing Cloudflare access without changing resources
+      - name: Check existing Workers access and target availability
         env:
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -17,12 +17,18 @@ jobs:
           node --input-type=module <<'NODE'
           const {CF_ACCOUNT:a,CF_TOKEN:t}=process.env;
           if(!a||!t){console.log("Repository Cloudflare secrets unavailable");process.exit(1)}
+          const base="https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(a);
+          const headers={Authorization:"Bearer "+t};
           try {
-            const r=await fetch("https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(a)+"/workers/scripts",{headers:{Authorization:"Bearer "+t}});
+            const r=await fetch(base+"/workers/scripts",{headers});
             console.log("Workers list HTTP "+r.status);
-            if(!r.ok) process.exit(2);
-            const j=await r.json();
-            if(!j.success) process.exit(3);
-            console.log("Workers read access confirmed");
-          } catch { console.log("Cloudflare request unavailable");process.exit(4) }
+            if(!r.ok)process.exit(2);
+            const j=await r.json(); if(!j.success)process.exit(3);
+            const exists=j.result.some(x=>x.id==="devicelink-channel");
+            console.log("DeviceLink channel name "+(exists?"already exists":"available"));
+            if(exists)process.exit(4);
+            const sub=await fetch(base+"/workers/subdomain",{headers});
+            console.log("Workers subdomain HTTP "+sub.status);
+            if(sub.ok){const v=await sub.json();console.log("Workers subdomain "+(v.result?.subdomain||"unconfigured"))}
+          } catch {console.log("Cloudflare request unavailable");process.exit(5)}
           NODE
