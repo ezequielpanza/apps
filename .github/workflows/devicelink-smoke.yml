@@ -14,8 +14,8 @@ jobs:
           node --input-type=module <<'NODE'
           import https from "node:https";
           const token="dl_00000000-0000-0000-0000-000000000000_00000000-0000-0000-0000-000000000000";
-          for(const [label,url] of [["pair","https://devicelink-pair.ezequielpanza.chatgpt.site/api/device/channel/session"],["verify","https://devicelink-pair.ezequielpanza.chatgpt.site/api/device/channel/verify"]]){
-            try {const r=await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({proof:"invalid"}),redirect:"manual"});console.log(label+" HTTP "+r.status+" redirect "+(r.headers.get("location") ? new URL(r.headers.get("location"),url).origin+new URL(r.headers.get("location"),url).pathname : "none"))} catch {console.log(label+" unavailable")}
+          for(const [label,url] of [["legacy","https://devicelink-pair.ezequielpanza.chatgpt.site/api/device/commands"],["pair","https://devicelink-pair.ezequielpanza.chatgpt.site/api/device/channel/session"],["verify","https://devicelink-pair.ezequielpanza.chatgpt.site/api/device/channel/verify"]]){
+            try {const r=await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({proof:"invalid"}),redirect:"manual"});console.log(label+" HTTP "+r.status+" headers "+[...r.headers.keys()].join(",")+" bodylen "+(await r.text()).length)} catch {console.log(label+" unavailable")}
           }
           await new Promise(resolve=>{
             const req=https.request("https://devicelink-channel.ezequielpanza.workers.dev/socket",{headers:{Upgrade:"websocket",Connection:"Upgrade","Sec-WebSocket-Version":"13","Sec-WebSocket-Key":"MDEyMzQ1Njc4OWFiY2RlZg==",Authorization:"Bearer "+token}},r=>{console.log("socket HTTP "+r.statusCode);r.resume();r.on("end",resolve)});
