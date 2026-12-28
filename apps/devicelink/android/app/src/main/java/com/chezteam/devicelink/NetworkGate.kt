@@ -46,6 +46,12 @@ object NetworkGate {
                 .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(), callback)
+            // Observe the network actually used by the socket, including cellular and VPN.
+            cm.registerNetworkCallback(NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(),
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onLost(network: Network) { DeviceSocketTransport.networkLost(network) }
+                })
             // Seed the cache before the first callback. Missing information fails closed.
             cm.allNetworks.forEach { n -> if (valid(cm.getNetworkCapabilities(n))) wifiNetworks.add(n) }
         } catch (_: SecurityException) {
@@ -66,6 +72,10 @@ object NetworkGate {
     fun wifiAvailable(c: Context): Boolean {
         init(c)
         return synchronized(lock) { wifiNetworks.isNotEmpty() }
+    }
+    fun defaultNetwork(c: Context): Network? {
+        init(c)
+        return runCatching { manager?.activeNetwork }.getOrNull()
     }
     fun wifiSocketNetwork(c: Context): Network? {
         init(c)

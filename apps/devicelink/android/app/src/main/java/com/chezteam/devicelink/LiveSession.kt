@@ -14,7 +14,8 @@ object LiveSession {
     private val handler = Handler(Looper.getMainLooper())
     @Volatile var active = false
         private set
-    private var sessionId = ""
+    @Volatile private var sessionId = ""
+    fun isCurrent(id: String) = active && sessionId == id
     private var expires = 0L
     private var interval = 1000L
     private var fields = emptySet<String>()
@@ -22,6 +23,7 @@ object LiveSession {
     private val tick = object : Runnable {
         override fun run() {
             val c = app ?: return
+            RemoteGpsConnection.check()
             if (!active) return
             if (!ConnectionState.enabled(c) || SystemClock.elapsedRealtime() >= expires) {
                 stop(c)
@@ -56,7 +58,7 @@ object LiveSession {
             handler.postDelayed(this, interval)
         }
     }
-    fun start(c: Context, id: String, payload: JSONObject) {
+    @JvmOverloads fun start(c: Context, id: String, payload: JSONObject, ticket: Long = RemoteGpsConnection.ticket()) {
         val requested = payload.optJSONArray("fields")
         val selected = (0 until (requested?.length() ?: 0)).mapNotNull { requested?.optString(it) }.toSet()
         val permitted = selected.all { field ->
@@ -67,7 +69,7 @@ object LiveSession {
                 else -> false
             }
         }
-        if (!ConnectionState.enabled(c) || selected.isEmpty() || !permitted) {
+        if (!ConnectionState.enabled(c) || !RemoteGpsConnection.allowed(ticket) || selected.isEmpty() || !permitted) {
             EventSender.queueResponse(c, id, JSONObject().put("phase", "error").put("error", "Campos no habilitados o sesión inválida"))
             return
         }
@@ -86,11 +88,24 @@ object LiveSession {
         if (!active) return
         active = false
         handler.removeCallbacks(tick)
-        if (ConnectionState.enabled(c)) EventSender.sendLiveSample(c, JSONObject().put("sessionId", sessionId).put("phase", "stopped"))
+        if (ConnectionState.enabled(c) && RemoteGpsConnection.canSendLive())
+            EventSender.sendLiveSample(c, JSONObject().put("sessionId", sessionId).put("phase", "stopped"))
+        else EventSender.queueResponse(c, sessionId, JSONObject().put("phase", "stopped"))
         LocationFeatures.setLiveLocation(c, false, false)
         ConnectionState.status(c, if (ConnectionState.enabled(c)) "Esperando conexión" else "Desconectado")
         app = null
         fields = emptySet()
+    }
+    /** Stop sampling now and persist an explicit result for delivery on reconnection. */
+    fun abort(c: Context, reason: String) {
+        if (!active) return
+        val id = sessionId
+        active = false
+        handler.removeCallbacks(tick)
+        LocationFeatures.setLiveLocation(c, false, false)
+        app = null
+        fields = emptySet()
+        EventSender.queueResponse(c, id, JSONObject().put("phase", "error").put("error", reason))
     }
     fun cancel(c: Context) = stop(c)
 }

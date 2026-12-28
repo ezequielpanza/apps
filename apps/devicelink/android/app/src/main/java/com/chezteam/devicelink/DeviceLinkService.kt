@@ -14,6 +14,7 @@ class DeviceLinkService : Service() {
     private val timerTick = object : Runnable {
         override fun run() {
             if (!running) return
+            RemoteGpsConnection.check()
             RecurringTimers.tick(this@DeviceLinkService)
             if (++ticks % 5 == 0) LocationFeatures.refresh(this@DeviceLinkService)
             if (ticks % 30 == 0 && DeviceSocketTransport.status() == "Conectado")
@@ -41,14 +42,17 @@ class DeviceLinkService : Service() {
                 AppLog.append(this, "Abrí DeviceLink para reactivar la ubicación")
             }
         } else startForeground(NOTIFICATION_ID, notification())
-        if (!ConnectionState.enabled(this)) { stopSelf(); return START_NOT_STICKY }
-        if (!started && DeviceCredentialStore.read(this) != null) {
+        if (!ConnectionState.enabled(this) && !LocationFeatures.hasLocalDemand(this)) {
+            stopSelf(); return START_NOT_STICKY
+        }
+        if (!started) {
             started = true
             LocationFeatures.serviceStarted(this)
             timerHandler.removeCallbacks(timerTick)
             timerHandler.post(timerTick)
-            DeviceSocketTransport.start(this)
         }
+        if (ConnectionState.enabled(this) && DeviceCredentialStore.read(this) != null)
+            DeviceSocketTransport.start(this)
         return START_STICKY
     }
 
@@ -85,7 +89,8 @@ class DeviceLinkService : Service() {
 
         fun start(context: Context) {
             TransportSettings.migrate(context)
-            if (ConnectionState.enabled(context) && DeviceCredentialStore.read(context) != null) {
+            if (LocationFeatures.hasLocalDemand(context) ||
+                (ConnectionState.enabled(context) && DeviceCredentialStore.read(context) != null)) {
                 ContextCompat.startForegroundService(context, Intent(context, DeviceLinkService::class.java))
             }
         }

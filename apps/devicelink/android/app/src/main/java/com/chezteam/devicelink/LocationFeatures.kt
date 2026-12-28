@@ -57,6 +57,25 @@ object LocationFeatures {
         refresh(c)
     }
     fun gpsInterval(c: Context): Long = LocationSampling.normalSeconds(prefs(c).getLong("gps_interval", 30L)).toLong()
+    fun gpsDisconnectTimeout(c: Context): Long = prefs(c).getLong("gps_disconnect_timeout", 30L)
+        .let { if (it in listOf(5L, 15L, 30L, 60L, 120L)) it else 30L }
+    fun setGpsDisconnectTimeout(c: Context, seconds: Long) {
+        if (seconds !in listOf(5L, 15L, 30L, 60L, 120L)) return
+        prefs(c).edit().putLong("gps_disconnect_timeout", seconds).apply()
+        RemoteGpsConnection.settingsChanged(c)
+    }
+    fun hasLocalDemand(c: Context): Boolean {
+        if (enabled(c, "continuous_gps")) return true
+        val rs = rules(c)
+        return (0 until rs.length()).any {
+            val r = rs.getJSONObject(it)
+            !r.optBoolean("done") && enabled(c, r.optString("kind"))
+        }
+    }
+    fun cancelRemote(c: Context, reason: String) {
+        if (requests.isNotEmpty()) failRequests(c, reason)
+        refresh(c)
+    }
     fun setGpsInterval(c: Context, seconds: Long) {
         prefs(c).edit().putLong("gps_interval", LocationSampling.normalSeconds(seconds).toLong()).apply()
         handler.post { refresh(c) }
@@ -83,6 +102,7 @@ object LocationFeatures {
     /** Called on the main looper. One subscription serves overlapping demands. */
     fun refresh(c: Context): Unit {
         app = c.applicationContext
+        RemoteGpsConnection.check()
         val permitted = permission(c)
         if (!permitted) {
             if (requests.isNotEmpty()) failRequests(c, "Permiso de ubicación revocado")
@@ -123,6 +143,7 @@ object LocationFeatures {
     private val listener: LocationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             val c = app ?: return
+            RemoteGpsConnection.check()
             if (sampling.interval() == 0L || !permission(c)) { refresh(c); return }
             val now = SystemClock.elapsedRealtimeNanos()
             if (location.elapsedRealtimeNanos > now || now - location.elapsedRealtimeNanos > 5_000_000_000L) return
@@ -173,12 +194,13 @@ object LocationFeatures {
     }
     private fun error(c: Context, id: String, type: String, message: String) {
         AppLog.append(c, "$type: $message")
-        EventSender.queueResponse(c, id, JSONObject().put("error", message))
+        EventSender.queueResponse(c, id, JSONObject().put("phase", "error").put("error", message))
     }
-    fun command(c: Context, id: String, type: String, payload: JSONObject) = handler.post {
+    @JvmOverloads fun command(c: Context, id: String, type: String, payload: JSONObject, ticket: Long = RemoteGpsConnection.ticket()) = handler.post {
         try {
             when (type) {
                 "get_location", "get_speed" -> {
+                    check(RemoteGpsConnection.allowed(ticket)) { "Conexión WSS sin plazo GPS disponible" }
                     val key = if (type == "get_speed") "speed" else "gps"
                     check(enabled(c, key)) { "Función desactivada en Configuración" }
                     check(permission(c)) { "Falta permiso de ubicación precisa" }

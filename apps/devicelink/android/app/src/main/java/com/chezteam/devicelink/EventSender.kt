@@ -22,6 +22,10 @@ object EventSender {
         // Skip a sample if an earlier one is still queued or sending.
         if (live && !liveInFlight.compareAndSet(false, true)) return
         executor.execute {
+            if (live && (!RemoteGpsConnection.canSendLive() || !LiveSession.isCurrent(sample.optString("sessionId")))) {
+                liveInFlight.set(false)
+                return@execute
+            }
             try { request(context, "live", sample) }
             catch (_: Exception) { AppLog.append(context, "No se pudo enviar la muestra en vivo") }
             finally { if (live) liveInFlight.set(false) }
@@ -58,7 +62,8 @@ object EventSender {
             val jobs = JSONArray(prefs.getString(JOBS, "[]"))
             jobs.put(JSONObject().put("id", id).put("type", "response").put("response", response).put("text", "").put("dueAt", System.currentTimeMillis()))
             prefs.edit().putString(JOBS, jobs.toString()).apply()
-            deliverDue(context)
+            // Keep responses due immediately while offline; onOpen flushes them.
+            if (RemoteGpsConnection.canSendLive()) deliverDue(context)
         }
     }
 
@@ -107,7 +112,7 @@ object EventSender {
         prefs.edit().putString(JOBS, pending.toString()).apply()
     }
 
-    private fun dispatchCommands(context: Context, commands: JSONArray): String {
+    private fun dispatchCommands(context: Context, commands: JSONArray, ticket: Long): String {
         var outcome = "Sin comandos pendientes"
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val jobs = JSONArray(prefs.getString(JOBS, "[]"))
@@ -132,7 +137,7 @@ object EventSender {
                 "start_live", "stop_live" -> {
                     val id = command.getString("id")
                     LocationFeatures.handler.post {
-                        if (type == "start_live") LiveSession.start(context, id, payload)
+                        if (type == "start_live") LiveSession.start(context, id, payload, ticket)
                         else {
                             LiveSession.stop(context)
                             queueResponse(context, id, JSONObject().put("phase", "stopped"))
@@ -153,7 +158,7 @@ object EventSender {
                     outcome = if (type == "ping") "Ping recibido" else "Timer programado: $delay segundos"
                 }
                 "get_location", "get_speed", "set_geofence", "set_speed_alarm", "list_location_rules", "remove_location_rule" -> {
-                    LocationFeatures.command(context, command.getString("id"), type, payload)
+                    LocationFeatures.command(context, command.getString("id"), type, payload, ticket)
                     outcome = "Solicitud recibida: $type"
                 }
                 "set_recurring_timer", "list_recurring_timers", "remove_recurring_timer", "pause_recurring_timer" -> {
@@ -187,11 +192,11 @@ object EventSender {
         return outcome
     }
 
-    fun socketCommand(context: Context, command: JSONObject) {
+    fun socketCommand(context: Context, command: JSONObject, ticket: Long) {
         executor.execute {
             if (!ConnectionState.enabled(context)) return@execute
             try {
-                dispatchCommands(context, JSONArray().put(command))
+                dispatchCommands(context, JSONArray().put(command), ticket)
                 DeviceSocketTransport.ack(command.getString("id"))
             } catch (_: Exception) { DeviceSocketTransport.reconnect() }
         }

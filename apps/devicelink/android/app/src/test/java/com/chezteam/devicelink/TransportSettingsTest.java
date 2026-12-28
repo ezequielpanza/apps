@@ -85,28 +85,28 @@ public class TransportSettingsTest {
             networks.setAccessible(true); ((java.util.Set<?>)networks.get(null)).clear();
         } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
         NetworkGate.INSTANCE.init(app);
-        ConnectivityManager.NetworkCallback callback=shadowOf(cm).getNetworkCallbacks().iterator().next();
+        java.util.List<ConnectivityManager.NetworkCallback> callbacks=new java.util.ArrayList<>(shadowOf(cm).getNetworkCallbacks());
         Network wifi=ShadowNetwork.newInstance(88);
         NetworkCapabilities valid=ShadowNetworkCapabilities.newInstance();
         ShadowNetworkCapabilities vc=Shadow.extract(valid);
         vc.addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
         vc.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
         vc.addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-        callback.onCapabilitiesChanged(wifi,valid);
+        for (ConnectivityManager.NetworkCallback callback:callbacks) callback.onCapabilitiesChanged(wifi,valid);
         assertEquals(wifi,NetworkGate.INSTANCE.wifiSocketNetwork(app));
         NetworkCapabilities captive=ShadowNetworkCapabilities.newInstance();
         ShadowNetworkCapabilities cc=Shadow.extract(captive);
         cc.addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
         cc.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
         cc.removeCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-        callback.onCapabilitiesChanged(wifi,captive);
+        for (ConnectivityManager.NetworkCallback callback:callbacks) callback.onCapabilitiesChanged(wifi,captive);
         assertNull(NetworkGate.INSTANCE.wifiSocketNetwork(app));
-        callback.onLost(wifi);
+        for (ConnectivityManager.NetworkCallback callback:callbacks) callback.onLost(wifi);
         assertNull(NetworkGate.INSTANCE.wifiSocketNetwork(app));
-        callback.onCapabilitiesChanged(wifi,valid);
+        for (ConnectivityManager.NetworkCallback callback:callbacks) callback.onCapabilitiesChanged(wifi,valid);
         assertEquals(wifi,NetworkGate.INSTANCE.wifiSocketNetwork(app));
-        callback.onLost(wifi);
-        cm.unregisterNetworkCallback(callback);
+        for (ConnectivityManager.NetworkCallback callback:callbacks) callback.onLost(wifi);
+        for (ConnectivityManager.NetworkCallback callback:callbacks) cm.unregisterNetworkCallback(callback);
         app.getSharedPreferences("network_gate",0).edit().putBoolean("wifi_only",false).commit();
     }
     @Test public void noSocketMeansNoResultTransport() {

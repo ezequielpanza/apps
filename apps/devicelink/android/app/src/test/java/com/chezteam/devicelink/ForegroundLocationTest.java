@@ -44,6 +44,8 @@ public class ForegroundLocationTest {
     }
     @After public void cleanup() {
         LocationFeatures.INSTANCE.serviceStopped(app);
+        ConnectionState.INSTANCE.setEnabled(app,false);
+        RemoteGpsConnection.INSTANCE.cloudDisabled(app);
         LocationFeatures.INSTANCE.showDashboard(app, false, null);
         ShadowLooper.idleMainLooper();
     }
@@ -68,6 +70,8 @@ public class ForegroundLocationTest {
         assertEquals(0, interval());
     }
     @Test public void pointRequestWaitsForFreshFixAndReleases() throws Exception {
+        ConnectionState.INSTANCE.setEnabled(app,true);
+        RemoteGpsConnection.INSTANCE.authenticated(app);
         LocationFeatures.INSTANCE.serviceStarted(app);
         assertEquals(0, interval());
         LocationFeatures.INSTANCE.command(app, "test-request", "get_location", new JSONObject());
@@ -111,6 +115,8 @@ public class ForegroundLocationTest {
         assertEquals(0, interval());
     }
     @Test public void requestTimeoutReleasesLocation() throws Exception {
+        ConnectionState.INSTANCE.setEnabled(app,true);
+        RemoteGpsConnection.INSTANCE.authenticated(app);
         LocationFeatures.INSTANCE.serviceStarted(app);
         LocationFeatures.INSTANCE.command(app, "timeout", "get_location", new JSONObject().put("timeoutSeconds", 5));
         ShadowLooper.idleMainLooper();

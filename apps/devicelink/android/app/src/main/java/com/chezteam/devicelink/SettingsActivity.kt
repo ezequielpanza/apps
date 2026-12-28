@@ -24,7 +24,6 @@ class SettingsActivity : AppCompatActivity() {
             isChecked = NetworkGate.wifiOnly(this@SettingsActivity)
             setOnCheckedChangeListener { _, value ->
                 isEnabled = false
-                stopService(Intent(this@SettingsActivity, DeviceLinkService::class.java))
                 this@SettingsActivity.findViewById<TextView>(R.id.network_status).text = "Cambiando modo de red"
                 DeviceSocketTransport.stop {
                     NetworkGate.setWifiOnly(this@SettingsActivity, value) {
@@ -45,8 +44,10 @@ class SettingsActivity : AppCompatActivity() {
                 ConnectionState.setEnabled(this@SettingsActivity, on)
                 if (on) DeviceLinkService.start(this@SettingsActivity)
                 else {
+                    RemoteGpsConnection.cloudDisabled(this@SettingsActivity)
                     DeviceSocketTransport.stop()
-                    stopService(Intent(this@SettingsActivity, DeviceLinkService::class.java))
+                    if (!LocationFeatures.hasLocalDemand(this@SettingsActivity))
+                        stopService(Intent(this@SettingsActivity, DeviceLinkService::class.java))
                     ConnectionState.status(this@SettingsActivity, "Desconectado")
                 }
             }
@@ -82,6 +83,19 @@ class SettingsActivity : AppCompatActivity() {
                 }
             }
         }
+        findViewById<Spinner>(R.id.gps_disconnect_timeout).apply {
+            val seconds = listOf(5L, 15L, 30L, 60L, 120L)
+            adapter = ArrayAdapter(this@SettingsActivity, android.R.layout.simple_spinner_item,
+                seconds.map { "$it segundos" }).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            setSelection(seconds.indexOf(LocationFeatures.gpsDisconnectTimeout(this@SettingsActivity)).coerceAtLeast(0))
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                    if (LocationFeatures.gpsDisconnectTimeout(this@SettingsActivity) != seconds[position])
+                        LocationFeatures.setGpsDisconnectTimeout(this@SettingsActivity, seconds[position])
+                }
+            }
+        }
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.notifications).apply {
             isChecked = AppNotifications.enabled(this@SettingsActivity)
             setOnCheckedChangeListener { _, enabled ->
@@ -100,7 +114,9 @@ class SettingsActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _, value ->
                 LocationFeatures.setEnabled(this@SettingsActivity, key, value)
                 if (key == "no_sleep") applyNoSleep()
-                DeviceLinkService.start(this@SettingsActivity)
+                if (!ConnectionState.enabled(this@SettingsActivity) && !LocationFeatures.hasLocalDemand(this@SettingsActivity))
+                    stopService(Intent(this@SettingsActivity, DeviceLinkService::class.java))
+                else DeviceLinkService.start(this@SettingsActivity)
             }
         }
         findViewById<Button>(R.id.request_location).setOnClickListener {

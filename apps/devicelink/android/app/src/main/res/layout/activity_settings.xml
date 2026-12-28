@@ -33,6 +33,10 @@
     <Spinner android:id="@+id/gps_interval" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Intervalo de muestreo GPS" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp"
         android:text="Para la vista GPS y el monitoreo normal activo. Las sesiones y alarmas de velocidad usan lecturas rápidas mientras están activas. Las consultas puntuales esperan una lectura nueva." />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Timeout GPS sin conexión" />
+    <Spinner android:id="@+id/gps_disconnect_timeout" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Timeout GPS sin conexión" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp"
+        android:text="Cancela las demandas remotas al superar este plazo desde la pérdida detectada de WSS. El Ping y Android pueden demorar la detección. Las reglas locales siguen activas." />
     <Button
         android:id="@+id/pair"
         android:layout_width="match_parent"

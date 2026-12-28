@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.28
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-devicelink-0328.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish signed Android artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/da387ac0115414b5ba56160d5697e3f60ee327cc" --jq .content | base64 -d > DeviceLink-v0.3.28.apk
+          gh api "repos/$GH_REPO/git/blobs/0c891f77957c0cee141e9c70c44a056fdd2b1f23" --jq .content | base64 -d > DeviceLink-v0.3.28-source.zip
+          echo 'b02155f520952854d62ab6614e2a8f99e85913a046d75467f6b4861d258e0539  DeviceLink-v0.3.28.apk' | sha256sum -c -
+          echo '0689208c7bbb2f36f691d8370cc8431826bf80839532872882ab986d407dbd3f  DeviceLink-v0.3.28-source.zip' | sha256sum -c -
+          gh release create devicelink-v0.3.28 --target "$GITHUB_SHA" --title "DeviceLink 0.3.28" --notes "Adds a configurable GPS timeout after detected WSS loss. Local monitoring remains independent. Backend unchanged. Signed APK and signed source attached." DeviceLink-v0.3.28.apk DeviceLink-v0.3.28-source.zip

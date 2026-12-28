@@ -35,6 +35,7 @@ object DeviceSocketTransport {
     private var heartbeat: ScheduledFuture<*>? = null
     private var failures = 0
     private var lastPong = 0L
+    private var authenticated = false
     @Volatile private var state = "Desconectado"
     fun status() = state
     private fun permitted(c: Context) = ConnectionState.enabled(c) &&
@@ -53,6 +54,10 @@ object DeviceSocketTransport {
         if (state == "Conectado") scheduleHeartbeat(c, generation)
     } }
     private fun clear() {
+        if (authenticated) {
+            authenticated = false
+            app?.let { RemoteGpsConnection.disconnected(it) }
+        }
         generation++
         retry?.cancel(false); retry = null
         heartbeat?.cancel(false); heartbeat = null
@@ -61,9 +66,12 @@ object DeviceSocketTransport {
     }
     fun networkChanged() { worker.execute {
         val c = app ?: return@execute
-        if (!permitted(c) || (bound != null && !NetworkGate.isValidWifi(c, bound))) {
+        if (!permitted(c) || (NetworkGate.wifiOnly(c) && bound != null && !NetworkGate.isValidWifi(c, bound))) {
             clear(); state = "Esperando red permitida"; connect()
         } else if (socket == null && retry == null) connect()
+    } }
+    fun networkLost(network: Network) { worker.execute {
+        if (bound == network && app != null) { clear(); schedule() }
     } }
     fun reconnect() { worker.execute { clear(); schedule() } }
     private fun schedule() {
@@ -80,14 +88,14 @@ object DeviceSocketTransport {
             retry = worker.schedule({ retry = null; connect() }, 5, TimeUnit.SECONDS)
             return
         }
-        val network = if (NetworkGate.wifiOnly(c)) NetworkGate.wifiSocketNetwork(c) else null
-        if (NetworkGate.wifiOnly(c) && network == null) { schedule(); return }
+        val network = if (NetworkGate.wifiOnly(c)) NetworkGate.wifiSocketNetwork(c) else NetworkGate.defaultNetwork(c)
+        if (network == null) { state = "Esperando red permitida"; schedule(); return }
         val token = DeviceCredentialStore.read(c) ?: return
         val builder = client.newBuilder()
         if (network != null) {
             builder.socketFactory(network.socketFactory)
             builder.dns(object : Dns { override fun lookup(hostname: String): List<InetAddress> = network.getAllByName(hostname).toList() })
-            builder.proxy(Proxy.NO_PROXY)
+            if (NetworkGate.wifiOnly(c)) builder.proxy(Proxy.NO_PROXY)
         }
         val gen = ++generation
         bound = network
@@ -101,6 +109,8 @@ object DeviceSocketTransport {
                     return@execute
                 }
                 state = "Conectado"; failures = 0; lastPong = SystemClock.elapsedRealtime()
+                authenticated = true
+                RemoteGpsConnection.authenticated(c)
                 ConnectionState.status(c, "WebSocket conectado")
                 scheduleHeartbeat(c, gen)
                 EventSender.send(c) {}
@@ -110,7 +120,7 @@ object DeviceSocketTransport {
                 if (text == "pong") { lastPong = SystemClock.elapsedRealtime(); return@execute }
                 val msg = try { JSONObject(text) } catch (_: Exception) { clear(); schedule(); return@execute }
                 when (msg.optString("kind")) {
-                    "command" -> msg.optJSONObject("command")?.let { EventSender.socketCommand(c, it) }
+                    "command" -> msg.optJSONObject("command")?.let { EventSender.socketCommand(c, it, RemoteGpsConnection.ticket()) }
                     "reply" -> replies.remove(msg.optString("id"))?.let { future ->
                         if (msg.optBoolean("ok")) future.complete(msg.optJSONObject("data") ?: JSONObject())
                         else future.completeExceptionally(IOException("Servidor rechazó la operación"))
@@ -134,7 +144,7 @@ object DeviceSocketTransport {
         heartbeat?.cancel(false)
         heartbeat = worker.schedule({
             if (gen != generation) return@schedule
-            if (!permitted(c) || SystemClock.elapsedRealtime() - lastPong > seconds * 2500) {
+            if (!permitted(c) || RemoteConnectionWindow.pongExpired(SystemClock.elapsedRealtime(), lastPong, seconds)) {
                 clear(); schedule(); return@schedule
             }
             if (socket?.send("ping") != true) { clear(); schedule(); return@schedule }
