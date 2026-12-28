@@ -1,6 +1,6 @@
-# Verification 0.3.30
+# DeviceLink 0.3.31 verification
 
-- Release build and Android Robolectric unit suite passed. 29 tests, zero failures, one optional screenshot test skipped.
-- Isolated workerd/SQLite tests cover authenticated WSS, ownership isolation, durable ACK, duplicate handling, reconnect, legacy HTTP, typed settings and route retention. MCP event tests passed.
-- Local Android tests cover route sampling and persistence, remote settings validation and direct Android control navigation. No physical device was used.
-- Production Site and existing socket-owner deployment status must be checked separately. Device sleep, GPS accuracy, real battery use and actual ChatGPT event receipt require physical/platform verification.
+- Android release build and Robolectric tests exercise automatic start/stop, gaps, jitter/invalid accuracy, manual interruption, disarming, local consent, migration from the 0.3.30 database, and history navigation.
+- Isolated workerd/SQLite and MCP event tests cover existing WSS, authentication, isolation, ACK, deduplication and settings validation. New settings are additive. Existing Worker and transport are unchanged.
+- No physical device or real identity was used. Screen-off behavior, Doze, actual GPS accuracy, battery consumption, and Android background start restrictions need physical validation. No settings or route on the S24 were changed.
+- Release APK preserves the original package and certificate, versionCode 31. Signing material is excluded from source.

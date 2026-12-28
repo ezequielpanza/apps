@@ -65,7 +65,7 @@ object LocationFeatures {
         RemoteGpsConnection.settingsChanged(c)
     }
     fun hasLocalDemand(c: Context): Boolean {
-        if (RouteTracker.hasDemand(c) || enabled(c, "continuous_gps")) return true
+        if (RouteTracker.hasDemand(c) || TripAutomation.needsService(c) || enabled(c, "continuous_gps")) return true
         val rs = rules(c)
         return (0 until rs.length()).any {
             val r = rs.getJSONObject(it)
@@ -106,7 +106,7 @@ object LocationFeatures {
         val permitted = permission(c)
         if (!permitted) {
             if (requests.isNotEmpty()) failRequests(c, "Permiso de ubicación revocado")
-            latest = null; dwell.clear(); lastSample.clear()
+            latest = null; dwell.clear(); lastSample.clear(); TripAutomation.resetEvidence()
         }
         for ((id, request) in requests.toMap()) {
             if (SystemClock.elapsedRealtimeNanos() >= request.deadlineNs) {
@@ -129,7 +129,9 @@ object LocationFeatures {
             serviceActive && liveGps && enabled(c, "gps"), serviceActive && liveSpeed && enabled(c, "speed"), liveInterval,
             serviceActive && requests.isNotEmpty(), gpsInterval(c) * 1000)
         val routeInterval = if (serviceActive) RouteTracker.interval(c) else 0L
-        val combined = when { desired == 0L -> routeInterval; routeInterval == 0L -> desired; else -> minOf(desired, routeInterval) }
+        val autoInterval = if (serviceActive) TripAutomation.interval(c) else 0L
+        val tripInterval = listOf(routeInterval,autoInterval).filter { it>0 }.minOrNull() ?: 0L
+        val combined = when { desired == 0L -> tripInterval; tripInterval == 0L -> desired; else -> minOf(desired, tripInterval) }
         val available = combined == 0L || runCatching {
             c.getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER)
         }.getOrDefault(false)
@@ -150,7 +152,10 @@ object LocationFeatures {
             val now = SystemClock.elapsedRealtimeNanos()
             if (location.elapsedRealtimeNanos > now || now - location.elapsedRealtimeNanos > 5_000_000_000L) return
             latest = Location(location)
-            if (serviceActive) RouteTracker.accept(c, location)
+            if (serviceActive) {
+                RouteTracker.accept(c, location)
+                TripAutomation.accept(c, location)
+            }
             locationChanged?.invoke()
             for ((id, request) in requests.toMap()) {
                 if (now >= request.deadlineNs) {
@@ -172,7 +177,7 @@ object LocationFeatures {
         override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) { }
         override fun onProviderDisabled(provider: String) {
             val c = app ?: return
-            latest = null; dwell.clear(); lastSample.clear()
+            latest = null; dwell.clear(); lastSample.clear(); TripAutomation.resetEvidence()
             failRequests(c, "GPS desactivado")
             try { sampling.reconcile(0) } catch (_: RuntimeException) {}
         }

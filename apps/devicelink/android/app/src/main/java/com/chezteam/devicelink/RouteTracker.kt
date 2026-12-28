@@ -17,13 +17,21 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Explicit local demand. Points and their ACK state are committed to SQLite before network use. */
 object RouteTracker {
-    private class Store(c: Context) : SQLiteOpenHelper(c.applicationContext, "route_tracking.db", null, 1) {
+    private class Store(c: Context) : SQLiteOpenHelper(c.applicationContext, "route_tracking.db", null, 2) {
         override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("CREATE TABLE routes(id TEXT PRIMARY KEY, state TEXT NOT NULL, started INTEGER NOT NULL, deadline INTEGER NOT NULL, mode TEXT NOT NULL, policy TEXT NOT NULL, seconds INTEGER NOT NULL, meters REAL NOT NULL, notify INTEGER NOT NULL, command_id TEXT, sync_requested INTEGER NOT NULL DEFAULT 0, sync_command_id TEXT)")
+            db.execSQL("CREATE TABLE routes(id TEXT PRIMARY KEY, state TEXT NOT NULL, started INTEGER NOT NULL, deadline INTEGER NOT NULL, mode TEXT NOT NULL, policy TEXT NOT NULL, seconds INTEGER NOT NULL, meters REAL NOT NULL, notify INTEGER NOT NULL, command_id TEXT, sync_requested INTEGER NOT NULL DEFAULT 0, sync_command_id TEXT, end_mode TEXT NOT NULL DEFAULT 'duration', stop_kmh REAL NOT NULL DEFAULT 1, stop_seconds INTEGER NOT NULL DEFAULT 600, auto_started INTEGER NOT NULL DEFAULT 0, ended_at INTEGER NOT NULL DEFAULT 0)")
             db.execSQL("CREATE TABLE points(id TEXT PRIMARY KEY, route_id TEXT NOT NULL, seq INTEGER NOT NULL, measured INTEGER NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, accuracy REAL NOT NULL, speed REAL, ack INTEGER NOT NULL DEFAULT 0, UNIQUE(route_id,seq))")
             db.execSQL("CREATE INDEX pending_points ON points(ack,route_id,seq)")
+
         }
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = error("Unsupported database upgrade")
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            require(oldVersion==1 && newVersion==2)
+            db.execSQL("ALTER TABLE routes ADD COLUMN end_mode TEXT NOT NULL DEFAULT 'duration'")
+            db.execSQL("ALTER TABLE routes ADD COLUMN stop_kmh REAL NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE routes ADD COLUMN stop_seconds INTEGER NOT NULL DEFAULT 600")
+            db.execSQL("ALTER TABLE routes ADD COLUMN auto_started INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE routes ADD COLUMN ended_at INTEGER NOT NULL DEFAULT 0")
+        }
     }
     private var store: Store? = null
     @Synchronized private fun db(c: Context): SQLiteDatabase {
@@ -36,7 +44,8 @@ object RouteTracker {
             meters.isFinite() && meters in 100.0..100000.0 && policy in setOf("local","query","auto")
     }
     data class Route(val id: String, val state: String, val started: Long, val deadline: Long,
-                     val options: Options, val commandId: String?, val syncRequested: Boolean)
+                     val options: Options, val commandId: String?, val syncRequested: Boolean,
+                     val endMode: String, val stopKmh: Double, val stopSeconds: Long, val autoStarted: Boolean, val endedAt: Long)
     data class Point(val id: String, val route: String, val seq: Long, val measured: Long,
                      val lat: Double, val lon: Double, val accuracy: Double, val speed: Double?, val ack: Boolean) {
         fun json() = JSONObject().put("id",id).put("routeId",route).put("sequence",seq)
@@ -45,8 +54,8 @@ object RouteTracker {
     }
     private fun cursorRoute(r: Cursor) = Route(r.getString(0),r.getString(1),r.getLong(2),r.getLong(3),
         Options(r.getString(4),r.getLong(6),r.getDouble(7),r.getString(5),r.getInt(8)==1),
-        if (r.isNull(9)) null else r.getString(9),r.getInt(10)==1)
-    fun routes(c: Context): List<Route> = db(c).rawQuery("SELECT * FROM routes ORDER BY started DESC",null).use { r ->
+        if (r.isNull(9)) null else r.getString(9),r.getInt(10)==1,r.getString(11),r.getDouble(12),r.getLong(13),r.getInt(14)==1,r.getLong(15))
+    fun routes(c: Context): List<Route> = db(c).rawQuery("SELECT id,state,started,deadline,mode,policy,seconds,meters,notify,command_id,sync_requested,end_mode,stop_kmh,stop_seconds,auto_started,ended_at FROM routes ORDER BY started DESC",null).use { r ->
         buildList { while (r.moveToNext()) add(cursorRoute(r)) }
     }
     fun active(c: Context) = routes(c).firstOrNull { it.state == "active" }
@@ -55,6 +64,29 @@ object RouteTracker {
         buildList { while(r.moveToNext()) add(point(r)) }
     }
     private fun last(c: Context, id: String): Point? = db(c).rawQuery("SELECT * FROM points WHERE route_id=? ORDER BY seq DESC LIMIT 1",arrayOf(id)).use { if(it.moveToFirst()) point(it) else null }
+    fun lastPoint(c: Context, id: String): Point? = last(c,id)
+    /** Sum of straight segments between recorded fixes. Unknown if there are gaps. */
+    fun sampledDistance(c: Context, r: Route): Double? {
+        val maxGap=maxOf(120000L,r.options.seconds*2000)
+        return db(c).rawQuery("SELECT * FROM points WHERE route_id=? ORDER BY seq",arrayOf(r.id)).use { cursor ->
+            var previous:Point?=null
+            var total=0.0
+            var segments=0
+            while(cursor.moveToNext()) {
+                val p=point(cursor)
+                val a=previous
+                if(a!=null) {
+                    if(p.measured<=a.measured || p.measured-a.measured>maxGap) return@use null
+                    val d=FloatArray(1)
+                    Location.distanceBetween(a.lat,a.lon,p.lat,p.lon,d)
+                    if(!d[0].isFinite()) return@use null
+                    total+=d[0];segments++
+                }
+                previous=p
+            }
+            if(segments>0) total else null
+        }
+    }
     fun stats(c: Context, id: String): Pair<Long,Long> = db(c).rawQuery("SELECT COUNT(*),COALESCE(SUM(ack),0) FROM points WHERE route_id=?",arrayOf(id)).use {
         it.moveToFirst(); it.getLong(0) to it.getLong(1)
     }
@@ -84,13 +116,17 @@ object RouteTracker {
     private var nextAttempt = 0L
     private var windowRoute: String? = null
     private var lastElapsed = 0L
-    @Synchronized fun start(c: Context, o: Options, deadline: Long, commandId: String? = null): String {
-        require(o.valid() && deadline > System.currentTimeMillis() && deadline-System.currentTimeMillis() <= 7*86400000L) { "Límite inválido (máximo 7 días)" }
+    @Synchronized fun start(c: Context, o: Options, deadline: Long, commandId: String? = null, endMode: String="duration", automatic: Boolean=false): String {
+        require(endMode in setOf("duration","manual","stop"))
+        require(o.valid() && (if(endMode=="duration") deadline > System.currentTimeMillis() && deadline-System.currentTimeMillis() <= 7*86400000L else deadline==Long.MAX_VALUE)) { "Límite inválido (máximo 7 días)" }
         require(LocationFeatures.permission(c)) { "Falta permiso de ubicación precisa" }
         require(active(c)==null) { "Ya hay un seguimiento activo" }
         val id=UUID.randomUUID().toString()
         val v=ContentValues().apply {
             put("id",id);put("state","active");put("started",System.currentTimeMillis());put("deadline",deadline)
+            put("end_mode",endMode);put("auto_started",if(automatic) 1 else 0)
+            val cfg=TripAutomation.config(c)
+            put("stop_kmh",cfg.stopKmh);put("stop_seconds",cfg.stopSeconds)
             put("mode",o.mode);put("policy",o.policy);put("seconds",o.seconds);put("meters",o.meters);put("notify",if(o.notify) 1 else 0)
             if(commandId != null) put("command_id",commandId)
         }
@@ -99,7 +135,7 @@ object RouteTracker {
         return id
     }
     private fun resetWindow() { windowRoute=null; windowStart=0;nextAttempt=0;lastElapsed=0 }
-    @Synchronized fun change(c: Context, id: String, state: String) {
+    @Synchronized fun change(c: Context, id: String, state: String, manual: Boolean=true) {
         require(state in setOf("active","paused","ended"))
         val r=routes(c).firstOrNull { it.id==id } ?: error("Ruta inexistente")
         require(r.state!="ended") { "La ruta terminó" }
@@ -107,7 +143,10 @@ object RouteTracker {
             require(active(c)==null || active(c)?.id==id)
             require(r.deadline>System.currentTimeMillis() && LocationFeatures.permission(c))
         }
-        db(c).execSQL("UPDATE routes SET state=? WHERE id=?",arrayOf(state,id))
+        if(manual && state in setOf("paused","ended")) TripAutomation.manualInterruption(c)
+        if(state=="active" && manual) db(c).execSQL("UPDATE routes SET auto_started=0 WHERE id=?",arrayOf(id))
+        if(state=="ended") db(c).execSQL("UPDATE routes SET state=?,ended_at=? WHERE id=?",arrayOf(state,System.currentTimeMillis(),id))
+        else db(c).execSQL("UPDATE routes SET state=? WHERE id=?",arrayOf(state,id))
         resetWindow();LocationFeatures.refresh(c)
         if(state=="active") DeviceLinkService.start(c)
         else if(!ConnectionState.enabled(c) && !LocationFeatures.hasLocalDemand(c))
@@ -139,7 +178,7 @@ object RouteTracker {
     fun tick(c: Context) {
         val r=active(c) ?: return
         if(System.currentTimeMillis()>=r.deadline || !LocationFeatures.permission(c)) {
-            change(c,r.id,"ended");return
+            change(c,r.id,"ended",manual=false);return
         }
         // Refresh only when the planned subscription changes.
         LocationFeatures.refresh(c)
@@ -210,7 +249,8 @@ object RouteTracker {
     fun status(c: Context): JSONArray = JSONArray().also { a -> routes(c).forEach { r ->
         val (count,acked)=stats(c,r.id)
         a.put(JSONObject().put("id",r.id).put("state",r.state).put("startedAt",Instant.ofEpochMilli(r.started).toString())
-            .put("deadline",Instant.ofEpochMilli(r.deadline).toString()).put("options",optionsJson(r.options))
+            .put("deadline",if(r.endMode=="duration") Instant.ofEpochMilli(r.deadline).toString() else JSONObject.NULL)
+            .put("endMode",r.endMode).put("automatic",r.autoStarted).put("stopKmh",r.stopKmh).put("stopSeconds",r.stopSeconds).put("options",optionsJson(r.options))
             .put("points",count).put("synced",acked).put("pending",count-acked)
             .put("lastPoint",last(c,r.id)?.let { JSONObject()
                 .put("sequence",it.seq).put("measuredAt",Instant.ofEpochMilli(it.measured).toString())

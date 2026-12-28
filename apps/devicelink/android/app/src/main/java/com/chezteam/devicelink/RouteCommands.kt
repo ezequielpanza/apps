@@ -16,7 +16,8 @@ object RouteCommands {
                     val deadline=if(p.has("deadline")) Instant.parse(p.getString("deadline")).toEpochMilli()
                         else if(p.has("durationSeconds")) System.currentTimeMillis()+p.getLong("durationSeconds").also { require(it in 60..604800) }*1000
                         else RouteTracker.deadline(c) ?: (System.currentTimeMillis()+RouteTracker.durationMinutes(c)*60000)
-                    val route=RouteTracker.start(c,o,deadline,id)
+                    val mode=if(p.has("deadline") || p.has("durationSeconds")) "duration" else TripAutomation.endMode(c)
+                    val route=RouteTracker.start(c,o,if(mode=="duration") deadline else Long.MAX_VALUE,id,mode)
                     reply(JSONObject().put("phase","executed").put("routeId",route))
                 }
                 "route_pause","route_resume","route_stop" -> {
@@ -24,7 +25,14 @@ object RouteCommands {
                     RouteTracker.change(c,route,when(type) {"route_pause"->"paused";"route_resume"->"active";else->"ended"})
                     reply(JSONObject().put("phase","executed").put("routeId",route))
                 }
-                "route_status" -> reply(JSONObject().put("routes",RouteTracker.status(c)))
+                "route_status" -> {
+                    val cfg=TripAutomation.config(c)
+                    reply(JSONObject().put("routes",RouteTracker.status(c)).put("automation",JSONObject()
+                        .put("armed",TripAutomation.armed(c)).put("status",TripAutomation.status(c))
+                        .put("suppressed",TripAutomation.suppressed(c)).put("endMode",TripAutomation.endMode(c))
+                        .put("startKmh",cfg.startKmh).put("startSeconds",cfg.startSeconds)
+                        .put("stopKmh",cfg.stopKmh).put("stopSeconds",cfg.stopSeconds)))
+                }
                 "route_sync" -> {
                     RouteTracker.requestSync(c,p.getString("routeId"),id)
                     // Completion is reported after durable ACKs for the requested route.

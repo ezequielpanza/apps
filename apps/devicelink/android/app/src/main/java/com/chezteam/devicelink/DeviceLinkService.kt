@@ -33,16 +33,18 @@ class DeviceLinkService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val location = LocationFeatures.permission(this) && (RouteTracker.hasDemand(this) || listOf("continuous_gps", "gps", "speed", "geofences", "speed_alarms").any { LocationFeatures.enabled(this, it) })
+        TripAutomation.reconcile(this)
+        val location = LocationFeatures.permission(this) && (RouteTracker.hasDemand(this) || TripAutomation.needsService(this) || listOf("continuous_gps", "gps", "speed", "geofences", "speed_alarms").any { LocationFeatures.enabled(this, it) })
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             var types = if (android.os.Build.VERSION.SDK_INT >= 34) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
             if (location) types = types or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            try { startForeground(NOTIFICATION_ID, notification(), types) }
+            try { startForeground(NOTIFICATION_ID, notification(), types); TripAutomation.locationForegroundAllowed=location }
             catch (_: SecurityException) {
+                TripAutomation.locationForegroundAllowed=false
                 startForeground(NOTIFICATION_ID, notification(), if (android.os.Build.VERSION.SDK_INT >= 34) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
                 AppLog.append(this, "Abrí DeviceLink para reactivar la ubicación")
             }
-        } else startForeground(NOTIFICATION_ID, notification())
+        } else { startForeground(NOTIFICATION_ID, notification()); TripAutomation.locationForegroundAllowed=location }
         if (!ConnectionState.enabled(this) && !LocationFeatures.hasLocalDemand(this)) {
             stopSelf(); return START_NOT_STICKY
         }
@@ -66,7 +68,7 @@ class DeviceLinkService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lightning)
             .setContentTitle("DeviceLink activo")
-            .setContentText(if (LocationFeatures.enabled(this, "continuous_gps") && LocationFeatures.permission(this)) "GPS continuo activado · Esperando comandos" else "Esperando comandos de ChatGPT")
+            .setContentText(if (TripAutomation.armed(this)) "Seguimiento automático armado" else if (LocationFeatures.enabled(this, "continuous_gps") && LocationFeatures.permission(this)) "GPS continuo activado · Esperando comandos" else "Esperando comandos de ChatGPT")
             .setOngoing(true)
             .build()
     }
@@ -80,6 +82,8 @@ class DeviceLinkService : Service() {
         timerHandler.removeCallbacks(timerTick)
         LiveSession.cancel(this)
         VoiceOutput.shutdown()
+        TripAutomation.locationForegroundAllowed=false
+        TripAutomation.resetEvidence()
         LocationFeatures.serviceStopped(this)
         super.onDestroy()
     }
@@ -92,7 +96,8 @@ class DeviceLinkService : Service() {
             TransportSettings.migrate(context)
             if (LocationFeatures.hasLocalDemand(context) ||
                 (ConnectionState.enabled(context) && DeviceCredentialStore.read(context) != null)) {
-                ContextCompat.startForegroundService(context, Intent(context, DeviceLinkService::class.java))
+                try { ContextCompat.startForegroundService(context, Intent(context, DeviceLinkService::class.java)) }
+                catch (e: RuntimeException) { AppLog.append(context, "Android impidió iniciar el servicio: ${e.javaClass.simpleName}. Abrí DeviceLink para reintentarlo.") }
             }
         }
     }

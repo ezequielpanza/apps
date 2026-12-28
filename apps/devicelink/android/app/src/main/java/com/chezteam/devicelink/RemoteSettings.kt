@@ -26,12 +26,17 @@ object RemoteSettings {
             .put("voice_name",p.getString("voice_name",null) ?: JSONObject.NULL)
             .put("route_options",RouteTracker.optionsJson(RouteTracker.options(c)))
             .put("route_duration_minutes",RouteTracker.durationMinutes(c))
+            .put("route_end_mode",TripAutomation.endMode(c))
+            .put("trip_start_kmh",TripAutomation.config(c).startKmh)
+            .put("trip_start_seconds",TripAutomation.config(c).startSeconds)
+            .put("trip_stop_kmh",TripAutomation.config(c).stopKmh)
+            .put("trip_stop_seconds",TripAutomation.config(c).stopSeconds)
             .put("route_deadline",RouteTracker.deadline(c)?.let { java.time.Instant.ofEpochMilli(it).toString() } ?: "")
         flags.forEach { v.put(it,LocationFeatures.enabled(c,it)) }
         val controls=JSONObject()
         AndroidControl.features.forEach { controls.put(it.key,AndroidControl.enabled(c,it.key)) }
         return JSONObject().put("schemaVersion",VERSION).put("values",v).put("androidControlReadOnly",controls)
-            .put("remoteControlEnabled",allowed(c)).put("systemLocationGranted",LocationFeatures.permission(c))
+            .put("automaticArmedLocalOnly",TripAutomation.armed(c)).put("remoteControlEnabled",allowed(c)).put("systemLocationGranted",LocationFeatures.permission(c))
     }
     private fun integer(v: Any?): Long? = (v as? Number)?.let { n ->
         val d=n.toDouble(); if(d.isFinite() && d==n.toLong().toDouble()) n.toLong() else null
@@ -47,6 +52,9 @@ object RemoteSettings {
                 k=="voice_rate" -> require(v is Number && v.toDouble() in 0.5..2.0 && kotlin.math.abs(v.toDouble()*10-kotlin.math.round(v.toDouble()*10))<0.000001) { "Velocidad inválida" }
                 k=="voice_language" || k=="voice_name" -> require(v is String && v.length in 1..200) { "Voz inválida" }
                 k=="route_options" -> RouteTracker.parseOptions(patch.getJSONObject(k))
+                k=="route_end_mode" -> require(v is String && v in setOf("duration","manual","stop")) { "Modo inválido" }
+                k in setOf("trip_start_kmh","trip_stop_kmh") -> require(v is Number && v.toDouble().isFinite()) { "Velocidad inválida" }
+                k in setOf("trip_start_seconds","trip_stop_seconds") -> require(integer(v)!=null) { "Tiempo inválido" }
                 k=="route_duration_minutes" -> require(integer(v) in 1L..10080L) { "Duración inválida" }
                 k=="route_deadline" -> {
                     require(v is String && v.length<=40) { "Fecha inválida" }
@@ -58,6 +66,10 @@ object RemoteSettings {
                 else -> error("Ajuste no permitido: $k")
             }
         }
+        val old=TripAutomation.config(c)
+        require(TripAutomation.Config(patch.optDouble("trip_start_kmh",old.startKmh),
+            patch.optLong("trip_start_seconds",old.startSeconds),patch.optDouble("trip_stop_kmh",old.stopKmh),
+            patch.optLong("trip_stop_seconds",old.stopSeconds)).valid()) { "Umbrales de viaje inválidos" }
         require(!(patch.has("route_duration_minutes") && patch.has("route_deadline"))) { "Elegí duración o fecha límite" }
         if(patch.has("voice_language") || patch.has("voice_name")) {
             val p=c.getSharedPreferences(EventSender.PREFS,Context.MODE_PRIVATE)
@@ -121,6 +133,8 @@ object RemoteSettings {
                 "gps_disconnect_seconds" -> LocationFeatures.setGpsDisconnectTimeout(c,p.getLong(k))
                 "voice_rate" -> VoiceOutput.saveRate(c,p.getDouble(k).toFloat())
                 "voice_language","voice_name" -> Unit
+                "route_end_mode" -> TripAutomation.setEndMode(c,p.getString(k))
+                "trip_start_kmh","trip_start_seconds","trip_stop_kmh","trip_stop_seconds" -> Unit
                 "route_options" -> RouteTracker.saveOptions(c,RouteTracker.parseOptions(p.getJSONObject(k)))
                 "route_duration_minutes" -> RouteTracker.saveDuration(c,p.getLong(k),null)
                 "route_deadline" -> RouteTracker.saveDuration(c,RouteTracker.durationMinutes(c),
@@ -138,6 +152,12 @@ object RemoteSettings {
                     }
                 }
             }
+        }
+        if(listOf("trip_start_kmh","trip_start_seconds","trip_stop_kmh","trip_stop_seconds").any { p.has(it) }) {
+            val old=TripAutomation.config(c)
+            TripAutomation.saveConfig(c,TripAutomation.Config(p.optDouble("trip_start_kmh",old.startKmh),
+                p.optLong("trip_start_seconds",old.startSeconds),p.optDouble("trip_stop_kmh",old.stopKmh),
+                p.optLong("trip_stop_seconds",old.stopSeconds)))
         }
         if(p.has("voice_language") || p.has("voice_name")) {
             val prefs=c.getSharedPreferences(EventSender.PREFS,Context.MODE_PRIVATE)

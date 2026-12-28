@@ -93,22 +93,153 @@ class SettingsPanels(private val a: SettingsActivity) {
         get()=RouteTracker.deadline(a)
         set(value) { RouteTracker.saveDuration(a,duration,value) }
     private val routeLabels=mutableMapOf<String,TextView>()
+    private val expandedRoutes=mutableSetOf<String>()
+    private val distanceCache=mutableMapOf<String,Pair<Long,Double?>>()
     private var routeStates=""
+    private fun localDate(ms:Long):String = java.time.format.DateTimeFormatter
+        .ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
+        .withLocale(java.util.Locale.getDefault()).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(ms))
+    private fun elapsed(ms:Long):String {
+        val minutes=(ms.coerceAtLeast(0)/60000)
+        return if(minutes==0L) "<1 min" else if(minutes<60) "${minutes} min" else "${minutes/60} h ${minutes%60} min"
+    }
+    private fun distance(r:RouteTracker.Route,count:Long):String {
+        val cached=distanceCache[r.id]
+        val value=if(cached?.first==count) cached.second else RouteTracker.sampledDistance(a,r).also {
+            distanceCache[r.id]=count to it
+        }
+        return value?.let { if(it>=1000) String.format(java.util.Locale.getDefault(),"≈ %.1f km",it/1000)
+            else String.format(java.util.Locale.getDefault(),"≈ %.0f m",it) } ?: "dist. no disponible"
+    }
+    private fun routeSummary(r:RouteTracker.Route):String {
+        val (count,ack)=RouteTracker.stats(a,r.id)
+        val sync=if(r.options.policy=="local") "local" else "$ack/$count nube"
+        val duration=when {
+            r.state=="active" -> elapsed(System.currentTimeMillis()-r.started)
+            r.endedAt>r.started -> elapsed(r.endedAt-r.started)
+            else -> "dur. no disponible"
+        }
+        return "${localDate(r.started)} · $duration · ${distance(r,count)} · $count pts · $sync"
+    }
+    private fun historySummary(r:RouteTracker.Route):String {
+        val (count,ack)=RouteTracker.stats(a,r.id)
+        val date=java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm",java.util.Locale.getDefault())
+            .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(r.started))
+        val mins=if(r.endedAt>r.started) (r.endedAt-r.started)/60000 else -1
+        val duration=when { mins<0 -> "s/d";mins==0L -> "<1m";mins<60 -> "${mins}m";else -> "${mins/60}h${if(mins%60==0L) "" else (mins%60).toString().padStart(2,'0')}" }
+        val km=distance(r,count).replace("dist. no disponible","s/d").replace(" ","")
+        val sync=when { r.options.policy=="local" -> "local";ack==count && count>0 -> "✓";else -> "↑${count-ack}" }
+        return "$date · $duration · $km · ${count}p · $sync"
+    }
     fun refreshRoutes() {
         val items=RouteTracker.routes(a)
         val state=items.joinToString { it.id+it.state }
         if(state!=routeStates) { routes();return }
-        for(r in items) routeLabels[r.id]?.text=routeSummary(r)
+        for(r in items) routeLabels[r.id]?.let { view ->
+            val value=if(r.state=="ended") historySummary(r) else routeSummary(r)
+            if(view.text.toString()!=value) {
+                view.text=value
+                if(r.state=="ended") view.contentDescription=routeSummary(r)+" · Abrir detalle"
+            }
+        }
     }
-    private fun routeSummary(r:RouteTracker.Route):String {
+    private fun icon(parent:LinearLayout,drawable:Int,description:String,action:()->Unit) {
+        parent.addView(ImageButton(a).apply {
+            setImageResource(drawable);contentDescription=description
+            tooltipText=description
+            setColorFilter(a.getColor(R.color.dl_text))
+            val attrs=a.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless))
+            background=attrs.getDrawable(0);attrs.recycle()
+            setPadding(dp(12),dp(12),dp(12),dp(12))
+            setOnClickListener { action() }
+        },LinearLayout.LayoutParams(dp(48),dp(48)))
+    }
+    private fun deleteRoute(r:RouteTracker.Route) {
         val (count,ack)=RouteTracker.stats(a,r.id)
-        return "${r.id.take(8)} · ${r.state} · ${Instant.ofEpochMilli(r.started)}\nPuntos $count · pendientes ${count-ack} · confirmados $ack\nEvento: ${RouteTracker.eventState(a,r.id)}"
+        if(r.options.policy!="local" && count>ack) {
+            AlertDialog.Builder(a).setTitle("Hay puntos pendientes")
+                .setMessage("Sincronizá o exportá la ruta antes de borrar la copia local. Los puntos pendientes se conservan.")
+                .setPositiveButton("Cerrar",null).show()
+            return
+        }
+        AlertDialog.Builder(a).setTitle("Borrar copia local")
+            .setMessage("Se borrará esta ruta del teléfono. La copia de la nube, si existe, se conserva.")
+            .setPositiveButton("Borrar") { _,_-> safe { RouteTracker.delete(a,r.id) } }
+            .setNegativeButton("Cancelar",null).show()
+    }
+    private fun routeCard(parent:LinearLayout):LinearLayout {
+        val card=LinearLayout(a).apply {
+            orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8))
+            setBackgroundResource(R.drawable.dl_row)
+        }
+        parent.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+        return card
+    }
+    private fun actions(parent:LinearLayout,r:RouteTracker.Route,history:Boolean) {
+        val row=LinearLayout(a).apply { orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL }
+        parent.addView(row)
+        if(!history) {
+            if(r.state=="active") icon(row,R.drawable.trip_pause,"Pausar viaje") { safe { RouteTracker.change(a,r.id,"paused") } }
+            if(r.state=="paused") icon(row,R.drawable.trip_play,"Reanudar viaje") { safe { RouteTracker.change(a,r.id,"active") } }
+            icon(row,R.drawable.trip_stop,"Finalizar viaje") { safe { RouteTracker.change(a,r.id,"ended") } }
+        }
+        if(r.options.policy!="local") icon(row,R.drawable.trip_sync,"Sincronizar puntos") { safe { RouteTracker.requestSync(a,r.id) } }
+        icon(row,R.drawable.trip_export,"Exportar CSV") { a.exportRoute(r.id) }
+        if(history) icon(row,R.drawable.trip_delete,"Borrar copia local") { deleteRoute(r) }
     }
     fun routes() {
         routeLabels.clear()
         routeStates=RouteTracker.routes(a).joinToString { it.id+it.state }
         val p=a.findViewById<LinearLayout>(R.id.route_panel);p.removeAllViews()
         val o=RouteTracker.options(a)
+        val endMode=TripAutomation.endMode(a)
+        fun endLabel(m:String)=when(m) { "duration"->"Duración o fecha"; "manual"->"Hasta detener manualmente"; else->"Detención sostenida" }
+        val all=RouteTracker.routes(a)
+        label(p,"Viaje activo",18f)
+        val live=all.filter { it.state!="ended" }
+        if(live.isEmpty()) label(p,if(TripAutomation.armed(a)) "Sin viaje · automático armado" else "Sin viaje activo")
+        for(r in live) {
+            val card=routeCard(p)
+            label(card,if(r.state=="active") "En curso" else "En pausa",18f)
+            val summary=TextView(a).apply { text=routeSummary(r);textSize=16f;setTextColor(a.getColor(R.color.dl_text)) }
+            card.addView(summary);routeLabels[r.id]=summary
+            RouteTracker.lastPoint(a,r.id)?.let { label(card,"Último punto · ${localDate(it.measured)} · ±${it.accuracy.toInt()} m") }
+            label(card,"Cierre · "+endLabel(r.endMode))
+            actions(card,r,false)
+        }
+        if(RouteTracker.active(a)==null && live.isEmpty()) button(p,"Iniciar seguimiento") { safe {
+            val limit=if(endMode=="duration") deadline ?: (System.currentTimeMillis()+duration*60000) else Long.MAX_VALUE
+            RouteTracker.start(a,o,limit,endMode=endMode)
+        } }
+        label(p,"Historial de viajes",18f)
+        val history=all.filter { it.state=="ended" }
+        if(history.isEmpty()) label(p,"Todavía no hay viajes terminados.")
+        for(r in history) {
+            val card=routeCard(p)
+            val row=LinearLayout(a).apply { orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL }
+            card.addView(row)
+            val summary=TextView(a).apply {
+                text=historySummary(r);textSize=14f;setTextColor(a.getColor(R.color.dl_text))
+                isSingleLine=true;ellipsize=android.text.TextUtils.TruncateAt.END
+                contentDescription=routeSummary(r)+" · Abrir detalle"
+                minHeight=dp(48);gravity=android.view.Gravity.CENTER_VERTICAL
+                setOnClickListener { if(!expandedRoutes.add(r.id)) expandedRoutes.remove(r.id);routes() }
+            }
+            row.addView(summary,LinearLayout.LayoutParams(0,-2,1f));routeLabels[r.id]=summary
+            icon(row,R.drawable.trip_detail,if(r.id in expandedRoutes) "Ocultar detalle" else "Ver detalle") {
+                if(!expandedRoutes.add(r.id)) expandedRoutes.remove(r.id);routes()
+            }
+            if(r.id in expandedRoutes) {
+                label(card,"Inicio · ${localDate(r.started)}")
+                if(r.endedAt>0) label(card,"Fin · ${localDate(r.endedAt)}")
+                val (count,ack)=RouteTracker.stats(a,r.id)
+                label(card,"Puntos · $count · pendientes ${count-ack} · confirmados $ack")
+                label(card,"Duración · "+if(r.endedAt>r.started) elapsed(r.endedAt-r.started) else "No disponible en esta versión anterior")
+                label(card,"Distancia entre muestras · "+distance(r,count)+". Suma segmentos rectos; se omite si hay huecos.")
+                actions(card,r,true)
+            }
+        }
+        label(p,"Configuración del seguimiento",18f)
         fun save(v:RouteTracker.Options) { RouteTracker.saveOptions(a,v) }
         label(p,"Seguimiento local · "+(RouteTracker.active(a)?.state ?: "inactivo"),18f)
         label(p,"Ambos usa tiempo O distancia. La distancia es desplazamiento entre puntos válidos, con margen de precisión.")
@@ -128,7 +259,14 @@ class SettingsPanels(private val a: SettingsActivity) {
         }
         toggle(p,"Evento por lote en ChatGPT",o.notify) { save(o.copy(notify=it)) }
         label(p,"Solo al enviar a nube. Máximo un evento cada 15 min por ruta. Requiere una suscripción de Work.")
-        button(p,deadline?.let { "Límite · "+Instant.ofEpochMilli(it) } ?: "Duración · $duration min") {
+        button(p,"Finalizar · "+endLabel(endMode)) {
+            AlertDialog.Builder(a).setTitle("Finalizar ruta").setSingleChoiceItems(
+                arrayOf("Duración o fecha","Hasta detener manualmente","Detención sostenida"),
+                listOf("duration","manual","stop").indexOf(endMode)) { d,i ->
+                TripAutomation.setEndMode(a,listOf("duration","manual","stop")[i]);d.dismiss();routes()
+            }.setNegativeButton("Cancelar",null).show()
+        }
+        if(endMode=="duration") button(p,deadline?.let { "Límite · "+Instant.ofEpochMilli(it) } ?: "Duración · $duration min") {
             choose("Duración",listOf(15L,60L,240L,1440L,0L,-1L),{ when(it) {0L->"Personalizada";-1L->"Fecha y hora local";else->"$it min"} },duration) {
                 when(it) {
                     0L -> input("Minutos (1–10080)",duration.toString()) { s -> val n=s.toLong();require(n in 1..10080);duration=n;deadline=null }
@@ -140,28 +278,38 @@ class SettingsPanels(private val a: SettingsActivity) {
                 }
             }
         }
-        val active=RouteTracker.active(a)
-        if(active==null) button(p,"Iniciar seguimiento") { safe { RouteTracker.start(a,o,deadline ?: (System.currentTimeMillis()+duration*60000)) } }
-        for(r in RouteTracker.routes(a)) {
-            val summary=TextView(a).apply {
-                text=routeSummary(r);textSize=16f;setTextColor(a.getColor(R.color.dl_text))
-                setPadding(0,dp(6),0,dp(6))
-            }
-            p.addView(summary);routeLabels[r.id]=summary
-            RouteTracker.points(a,r.id).lastOrNull()?.let { label(p,"Último punto · ${Instant.ofEpochMilli(it.measured)} · ${it.lat}, ${it.lon} · ±${it.accuracy.toInt()} m") }
-            if(r.state=="active") button(p,"Pausar") { safe { RouteTracker.change(a,r.id,"paused") } }
-            if(r.state=="paused") button(p,"Reanudar") { safe { RouteTracker.change(a,r.id,"active") } }
-            if(r.state!="ended") button(p,"Finalizar") { safe { RouteTracker.change(a,r.id,"ended") } }
-            if(r.options.policy!="local") button(p,"Sincronizar puntos") { safe { RouteTracker.requestSync(a,r.id) } }
-            button(p,"Exportar CSV") { a.exportRoute(r.id) }
-            if(r.state=="ended") button(p,"Borrar copia local") {
-                AlertDialog.Builder(a).setTitle("Borrar ruta local")
-                    .setMessage("Se borrarán también los puntos pendientes de esta ruta. Esta acción es irreversible.")
-                    .setPositiveButton("Borrar") { _,_-> safe { RouteTracker.delete(a,r.id) } }.setNegativeButton("Cancelar",null).show()
+        label(p,"Automatización local",18f)
+        label(p,TripAutomation.status(a)+" · "+when {
+            RouteTracker.active(a)!=null -> "Siguiente acción según el modo de cierre"
+            TripAutomation.armed(a) -> "Detectar movimiento para iniciar"
+            else -> "Inicio manual"
+        })
+        toggle(p,"Inicio y fin automáticos",TripAutomation.armed(a)) { on ->
+            if(on) {
+                AlertDialog.Builder(a).setTitle("Armar seguimiento automático")
+                    .setMessage("Usará GPS en ráfagas para detectar viajes y durante la detención sostenida. La entrega usará la opción elegida arriba. Puede consumir batería y continuar sin conexión. Se requiere ubicación precisa.")
+                    .setPositiveButton("Armar") { _,_ ->
+                        try { TripAutomation.setArmedLocally(a,true) }
+                        catch(e:Exception) { Toast.makeText(a,e.message,Toast.LENGTH_LONG).show() }
+                        routes()
+                    }.setNegativeButton("Cancelar") { _,_-> routes() }.setOnCancelListener { routes() }.show()
+            } else { TripAutomation.setArmedLocally(a,false);routes() }
+        }
+        val cfg=TripAutomation.config(a)
+        fun configField(title:String,initial:String,change:(Double)->TripAutomation.Config) {
+            button(p,"$title · $initial") {
+                input(title,initial) { v -> TripAutomation.saveConfig(a,change(v.toDouble())) }
             }
         }
+        configField("Inicio · km/h",cfg.startKmh.toString()) { cfg.copy(startKmh=it) }
+        configField("Inicio · segundos",cfg.startSeconds.toString()) { require(it==it.toLong().toDouble());cfg.copy(startSeconds=it.toLong()) }
+        configField("Detención · km/h",cfg.stopKmh.toString()) { cfg.copy(stopKmh=it) }
+        configField("Detención · segundos",cfg.stopSeconds.toString()) { require(it==it.toLong().toDouble());cfg.copy(stopSeconds=it.toLong()) }
+        label(p,"Automático inicia con movimiento sostenido, termina al detenerse y queda armado. Desarmar pausa la ruta iniciada automáticamente. Pausar o finalizar manualmente evita reiniciar durante el mismo movimiento. Sin GPS válido no se infiere una parada.")
+        label(p,"Los umbrales de detención se guardan al iniciar cada ruta.")
+        label(p,"GPS en ráfagas mientras espera y cada 5 s durante detección o cierre automático. Android puede demorar la ejecución.")
         val perHour=3600.0/o.seconds
-        val last=RouteTracker.active(a)?.let { RouteTracker.points(a,it.id).lastOrNull() }
+        val last=RouteTracker.active(a)?.let { RouteTracker.lastPoint(a,it.id) }
         val bytes=last?.json()?.toString()?.toByteArray(Charsets.UTF_8)?.size
         label(p,if(o.mode=="time") "Estimación: %.1f puntos/h con señal disponible.".format(java.util.Locale.getDefault(),perHour)
             else "Estimación: depende del movimiento y la precisión.")

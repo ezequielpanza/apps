@@ -63,6 +63,15 @@ try {
  assert.ok((await rpc("b@example.invalid","devicelink_get_settings",{deviceId:a.id})).error);
  assert.ok((await rpc("a@example.invalid","devicelink_set_settings",{deviceId:a.id,schemaVersion:1,values:{gps_seconds:999}})).error);
  assert.ok((await rpc("a@example.invalid","devicelink_set_settings",{deviceId:a.id,schemaVersion:1,values:{android_apps:true}})).error);
+ assert.ok((await rpc("a@example.invalid","devicelink_set_settings",{deviceId:a.id,schemaVersion:1,values:{trip_armed:true}})).error);
+ assert.ok((await rpc("a@example.invalid","devicelink_set_settings",{deviceId:a.id,schemaVersion:1,values:{trip_stop_seconds:1}})).error);
+ const tripConfig=await rpc("a@example.invalid","devicelink_set_settings",{deviceId:a.id,schemaVersion:1,values:{route_end_mode:"stop",trip_stop_seconds:600,trip_start_kmh:5}});
+ assert.ok(tripConfig.result);
+ // Drain the synthetic settings command before the next assertion.
+ const tripId=JSON.parse(tripConfig.result.content[0].text).commandId;
+ await wait(replay,x=>String(x).includes(tripId));
+ again.webSocket.send(JSON.stringify({kind:"ack",commandId:tripId}));
+
  const setting=await rpc("a@example.invalid","devicelink_set_settings",{deviceId:a.id,schemaVersion:1,values:{gps_seconds:30}});
  const sid=JSON.parse(setting.result.content[0].text).commandId;
  const sc=JSON.parse(await wait(replay,x=>String(x).includes(sid)));

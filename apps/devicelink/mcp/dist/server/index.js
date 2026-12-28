@@ -265,6 +265,9 @@ Object.assign(settingProperties,{
  gps_disconnect_seconds:{type:"integer",enum:[5,15,30,60,120]},
  voice_rate:{type:"number",minimum:0.5,maximum:2,multipleOf:0.1},
  voice_language:{type:"string",minLength:1,maxLength:200},voice_name:{type:"string",minLength:1,maxLength:200},
+ route_end_mode:{type:"string",enum:["duration","manual","stop"]},
+ trip_start_kmh:{type:"number",minimum:2,maximum:150},trip_start_seconds:{type:"integer",minimum:10,maximum:600},
+ trip_stop_kmh:{type:"number",minimum:0.1,maximum:100},trip_stop_seconds:{type:"integer",minimum:30,maximum:86400},
  route_options:routeOptionsSchema,route_duration_minutes:{type:"integer",minimum:1,maximum:10080},route_deadline:{type:"string",maxLength:40}
 });
 const patchSchema={type:"object",properties:settingProperties,minProperties:1,additionalProperties:false};
@@ -279,7 +282,7 @@ function validValue(v,s) {
 }
 const deviceIdSchema={type:"string",pattern:"^device_[a-f0-9-]{36}$"};
 const extraTools=[
- {name:"devicelink_settings_schema",description:"Esquema v1 de ajustes de aplicación. Requiere consentimiento local para leer o modificar. Permisos Android y aplicaciones permitidas son locales.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
+ {name:"devicelink_settings_schema",description:"Esquema v1 de ajustes de aplicación. Requiere consentimiento local para leer o modificar. Permisos Android, aplicaciones permitidas y armado automático son locales.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
  {name:"devicelink_get_settings",description:"Solicita los valores actuales al dispositivo indicado. Consultá el resultado del comando devuelto.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
  {name:"devicelink_set_settings",description:"Modifica ajustes autorizados localmente. Cloud y Solo Wi-Fi deben enviarse por separado. Pueden desconectar el canal. Verificá el resultado aplicado.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,schemaVersion:{type:"integer",enum:[1]},values:patchSchema},required:["deviceId","schemaVersion","values"],additionalProperties:false}},
  {name:"devicelink_route_command",description:"Inicia, pausa, reanuda, termina, consulta o sincroniza rutas locales con consentimiento remoto local. Las rutas solo locales nunca se suben.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["start","pause","resume","stop","status","sync"]},routeId:{type:"string"},options:routeOptionsSchema,durationSeconds:{type:"integer",minimum:60,maximum:604800},deadline:{type:"string"}},required:["deviceId","action"],additionalProperties:false}},
