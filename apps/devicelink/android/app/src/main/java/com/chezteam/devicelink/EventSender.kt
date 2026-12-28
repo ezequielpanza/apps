@@ -3,33 +3,18 @@ package com.chezteam.devicelink
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 object EventSender {
     const val PREFS = "devicelink"; const val PROMPT = "prompt"; const val DUE_AT = "due_at"
-    private const val SERVER_URL = "https://devicelink.ezequielpanza.workers.dev"
     private const val JOBS = "requested_event_jobs"
     private val executor = Executors.newSingleThreadExecutor()
-    private val inFlight = AtomicBoolean(false)
     private val liveInFlight = AtomicBoolean(false)
 
-    private fun request(context: Context, path: String, body: JSONObject? = null): JSONObject {
+    private fun request(context: Context, kind: String, body: JSONObject): JSONObject {
         check(ConnectionState.enabled(context)) { "Comunicación desactivada" }
-        if (TransportSettings.websocket(context)) {
-            val kind = when (path) {
-                "/api/device/result" -> "result"
-                "/api/events/trigger" -> "event"
-                "/api/device/live" -> "live"
-                else -> error("HTTP deshabilitado en modo WebSocket")
-            }
-            return DeviceSocketTransport.request(kind, body ?: error("Falta cuerpo"))
-        }
-        val token = DeviceCredentialStore.read(context) ?: error("Dispositivo sin vincular")
-        return NetworkGate.withConnection(context, URL("$SERVER_URL$path")) { connection ->
-            JSONObject(DeviceHttp.execute(connection, token, body?.toString()))
-        }
+        return DeviceSocketTransport.request(kind, body)
     }
 
     fun sendLiveSample(context: Context, sample: JSONObject) {
@@ -37,7 +22,7 @@ object EventSender {
         // Skip a sample if an earlier one is still queued or sending.
         if (live && !liveInFlight.compareAndSet(false, true)) return
         executor.execute {
-            try { request(context, "/api/device/live", sample) }
+            try { request(context, "live", sample) }
             catch (_: Exception) { AppLog.append(context, "No se pudo enviar la muestra en vivo") }
             finally { if (live) liveInFlight.set(false) }
         }
@@ -101,11 +86,11 @@ object EventSender {
             }
             try {
                 if (job.getString("type") == "response") {
-                    request(context, "/api/device/result", JSONObject().put("commandId", job.getString("id")).put("response", job.getJSONObject("response")))
+                    request(context, "result", JSONObject().put("commandId", job.getString("id")).put("response", job.getJSONObject("response")))
                     AppLog.append(context, "Respuesta de consulta enviada sin trigger")
                     continue
                 }
-                val response = request(context, "/api/events/trigger", JSONObject()
+                val response = request(context, "event", JSONObject()
                     .put("triggerId", job.getString("id")).put("triggerType", job.getString("type"))
                     .put("prompt", job.getString("text")).apply { if (job.has("occurrenceId")) put("occurrenceId", job.getString("occurrenceId")) })
                 val deliveries = response.optJSONArray("deliveries") ?: JSONArray()
@@ -204,7 +189,7 @@ object EventSender {
 
     fun socketCommand(context: Context, command: JSONObject) {
         executor.execute {
-            if (!ConnectionState.enabled(context) || !TransportSettings.websocket(context)) return@execute
+            if (!ConnectionState.enabled(context)) return@execute
             try {
                 dispatchCommands(context, JSONArray().put(command))
                 DeviceSocketTransport.ack(command.getString("id"))
@@ -212,19 +197,4 @@ object EventSender {
         }
     }
 
-    fun checkCommands(context: Context, complete: (String) -> Unit) {
-        if (TransportSettings.websocket(context)) { complete("Transporte WebSocket activo"); return }
-        if (!inFlight.compareAndSet(false, true)) { complete("Consulta en curso"); return }
-        executor.execute {
-            var outcome = "Sin comandos pendientes"
-            try {
-                // This authenticated endpoint updates last_seen and returns pending commands in the same Beat.
-                val commands = request(context, DeviceHttp.BEAT_PATH).optJSONArray("commands") ?: JSONArray()
-                if (ConnectionState.enabled(context) && !TransportSettings.websocket(context))
-                    outcome = dispatchCommands(context, commands)
-
-            } catch (_: Exception) { outcome = "No se pudo consultar DeviceLink" }
-            finally { inFlight.set(false); complete(outcome) }
-        }
-    }
 }

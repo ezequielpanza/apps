@@ -34,7 +34,7 @@ class MainActivity : AppCompatActivity() {
                 display.text = when {
                     !ConnectionState.enabled(this@MainActivity) -> "Desconectado"
                     NetworkGate.wifiOnly(this@MainActivity) && !NetworkGate.wifiAvailable(this@MainActivity) -> "Esperando Wi-Fi con Internet"
-                    else -> ConnectionState.status(this@MainActivity)
+                    else -> DeviceSocketTransport.status()
                 } + "\n" + NetworkGate.status(this@MainActivity)
                 usage.text = ConnectionState.sample(this@MainActivity)
                 handler.postDelayed(this, 5000)
@@ -56,8 +56,7 @@ class MainActivity : AppCompatActivity() {
         }
         refreshConsole()
         appendLog(if (DeviceCredentialStore.read(this) == null) "Sin vincular" else "Dispositivo vinculado")
-        CommandPollScheduler.ensureScheduled(this)
-        CommandPollingService.start(this)
+        DeviceLinkService.start(this)
         handlePairing(intent)
     }
 
@@ -112,8 +111,7 @@ class MainActivity : AppCompatActivity() {
             DeviceCredentialStore.save(this, token)
             setIntent(Intent(this, MainActivity::class.java))
             appendLog("Dispositivo vinculado correctamente")
-            CommandPollScheduler.scheduleSoon(this)
-            CommandPollingService.start(this)
+            DeviceLinkService.start(this)
         }
     }
 

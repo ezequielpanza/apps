@@ -6,7 +6,6 @@ import android.content.Intent
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        CommandPollScheduler.ensureScheduled(context)
-        CommandPollingService.start(context)
+        DeviceLinkService.start(context)
     }
 }

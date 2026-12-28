@@ -7,20 +7,14 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Handler
 import android.os.Looper
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.concurrent.Executors
 
-/** All app HTTP traffic passes here. A Wi-Fi socket never uses the default route. */
+/** Wi-Fi-only sockets bind to a validated Wi-Fi network. */
 object NetworkGate {
     private val lock = Any()
     private var manager: ConnectivityManager? = null
     private var initialized = false
     private val wifiNetworks = mutableSetOf<Network>()
-    private val active = mutableMapOf<HttpURLConnection, Network?>()
     private var switching = false
-    private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("network_gate", Context.MODE_PRIVATE)
     fun wifiOnly(c: Context) = prefs(c).getBoolean("wifi_only", false)
@@ -31,11 +25,9 @@ object NetworkGate {
         caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     )
     private fun update(network: Network, available: Boolean) {
-        val stale = synchronized(lock) {
+        synchronized(lock) {
             if (available) wifiNetworks.add(network) else wifiNetworks.remove(network)
-            active.filter { (_, route) -> route != null && route !in wifiNetworks }.keys.toList()
         }
-        if (stale.isNotEmpty()) worker.execute { stale.forEach { runCatching { it.disconnect() } } }
         DeviceSocketTransport.networkChanged()
     }
     fun init(c: Context) = synchronized(lock) {
@@ -64,31 +56,16 @@ object NetworkGate {
     }
     fun setWifiOnly(c: Context, value: Boolean, complete: () -> Unit) {
         init(c)
-        val old = synchronized(lock) {
-            if (switching) return
+        synchronized(lock) {
             switching = true
-            active.keys.toList()
+            prefs(c).edit().putBoolean("wifi_only", value).commit()
+            switching = false
         }
-        worker.execute {
-            old.forEach { runCatching { it.disconnect() } }
-            // No new connections are admitted until prior connections have exited.
-            while (synchronized(lock) { active.isNotEmpty() }) {
-                try { Thread.sleep(50) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); break }
-            }
-            synchronized(lock) {
-                if (active.isEmpty()) prefs(c).edit().putBoolean("wifi_only", value).commit()
-                switching = false
-            }
-            main.post { complete() }
-        }
+        main.post { complete() }
     }
     fun wifiAvailable(c: Context): Boolean {
         init(c)
         return synchronized(lock) { wifiNetworks.isNotEmpty() }
-    }
-    fun cancelHttp() {
-        val connections = synchronized(lock) { active.keys.toList() }
-        worker.execute { connections.forEach { runCatching { it.disconnect() } } }
     }
     fun wifiSocketNetwork(c: Context): Network? {
         init(c)
@@ -96,24 +73,6 @@ object NetworkGate {
     }
     fun isValidWifi(c: Context, network: Network?): Boolean = synchronized(lock) {
         !switching && network != null && network in wifiNetworks
-    }
-    fun setTransport(c: Context, value: Boolean, complete: () -> Unit) {
-        val old = synchronized(lock) {
-            if (switching) return
-            switching = true
-            active.keys.toList()
-        }
-        worker.execute {
-            old.forEach { runCatching { it.disconnect() } }
-            while (synchronized(lock) { active.isNotEmpty() }) {
-                try { Thread.sleep(50) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); break }
-            }
-            synchronized(lock) {
-                if (active.isEmpty()) TransportSettings.setWebsocket(c, value)
-                switching = false
-            }
-            main.post { complete() }
-        }
     }
     fun status(c: Context): String {
         init(c)
@@ -126,25 +85,6 @@ object NetworkGate {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Red móvil"
             else -> "Otra red"
-        }
-    }
-    fun <T> withConnection(c: Context, url: URL, block: (HttpURLConnection) -> T): T {
-        init(c)
-        val conn = synchronized(lock) {
-            if (switching || TransportSettings.websocket(c)) throw IOException("HTTP deshabilitado o cambio de modo en curso")
-            val route = when (NetworkPolicy.route(wifiOnly(c), wifiNetworks.isNotEmpty())) {
-                NetworkPolicy.Route.WIFI -> wifiNetworks.first()
-                NetworkPolicy.Route.WAIT -> throw IOException("Esperando Wi-Fi con Internet")
-                NetworkPolicy.Route.DEFAULT -> null
-            }
-            val connection = (route?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
-            connection.instanceFollowRedirects = false
-            active[connection] = route
-            connection
-        }
-        try { return block(conn) }
-        finally {
-            try { conn.disconnect() } finally { synchronized(lock) { active.remove(conn) } }
         }
     }
 }

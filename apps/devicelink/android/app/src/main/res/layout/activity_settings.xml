@@ -23,19 +23,12 @@
     <androidx.appcompat.widget.SwitchCompat android:id="@+id/wifi_only" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Solo Wi-Fi" />
     <TextView android:id="@+id/network_status" android:layout_width="match_parent" android:layout_height="wrap_content" />
     <Button android:id="@+id/android_control" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Control de Android" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Transporte" />
-    <Spinner android:id="@+id/transport_mode" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Transporte" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp"
-        android:text="WebSocket exclusivo usa Ping para mantener el canal. Si se desconecta, reintenta con espera creciente sin cambiar a HTTP automáticamente." />
+        android:text="WebSocket exclusivo. La vinculación inicial usa HTTPS. Las órdenes y los resultados viajan por WSS." />
     <TextView android:id="@+id/transport_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:accessibilityLiveRegion="polite" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Intervalo de Ping WebSocket" />
     <Spinner android:id="@+id/ping_interval" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Intervalo de Ping" />
     <TextView android:id="@+id/ping_estimate" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Intervalo del Beat" />
-    <Spinner android:id="@+id/beat_interval" android:layout_width="match_parent" android:layout_height="wrap_content" />
-    <TextView android:id="@+id/beat_estimate" android:layout_width="match_parent" android:layout_height="wrap_content" android:accessibilityLiveRegion="polite" android:textSize="14sp" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp"
-        android:text="Estimación mínima con HTTP/TLS reutilizado. Excluye conexión TLS inicial, DNS y cabeceras de red. El consumo real puede variar. Con Solo Wi-Fi activo, este tráfico no usa datos móviles." />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Intervalo de muestreo GPS" />
     <Spinner android:id="@+id/gps_interval" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Intervalo de muestreo GPS" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp"

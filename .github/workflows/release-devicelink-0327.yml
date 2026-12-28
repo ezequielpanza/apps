@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.27
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-devicelink-0327.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish signed Android artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/067b3203726f9dca4c4c580a9e38e8aba84b17d5" --jq .content | base64 -d > DeviceLink-v0.3.27.apk
+          gh api "repos/$GH_REPO/git/blobs/760fd4dab4af38039ee32627e9ceebab5e5483ad" --jq .content | base64 -d > DeviceLink-v0.3.27-source.zip
+          echo '23195a0b348ef1917ab3ebcaa4f2b88549d53cce56fd222900b2541c52d45536  DeviceLink-v0.3.27.apk' | sha256sum -c -
+          echo '42f88b16fe5321dafe4670910fc5868fb4e06caac66cebd90ab793766770fcd9  DeviceLink-v0.3.27-source.zip' | sha256sum -c -
+          gh release create devicelink-v0.3.27 --target "$GITHUB_SHA" --title "DeviceLink 0.3.27" --notes "Android uses exclusive WSS. Legacy HTTP backend remains unchanged for older clients. Signed APK and signed source attached." DeviceLink-v0.3.27.apk DeviceLink-v0.3.27-source.zip

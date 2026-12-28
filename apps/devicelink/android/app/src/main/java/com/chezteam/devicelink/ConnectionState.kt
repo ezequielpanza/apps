@@ -10,8 +10,6 @@ object ConnectionState {
     private fun prefs(c: Context) = c.getSharedPreferences("connection_state", Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).getBoolean("enabled", true)
     fun setEnabled(c: Context, value: Boolean) { prefs(c).edit().putBoolean("enabled", value).apply() }
-    fun interval(c: Context) = prefs(c).getLong("interval", 10L).let { if (it in listOf(5L,10L,30L,60L)) it else 10L }
-    fun setInterval(c: Context, seconds: Long) { if (seconds in listOf(5L,10L,30L,60L)) prefs(c).edit().putLong("interval",seconds).apply() }
     fun status(c: Context, state: String) { prefs(c).edit().putString("status",state).apply() }
     fun status(c: Context) = prefs(c).getString("status", "Esperando conexión") ?: "Esperando conexión"
     // Android UID totals include network headers and all traffic attributed to this app.

@@ -34,13 +34,12 @@
         <activity android:name=".WifiPairActivity" android:process=":wifi_pair" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <receiver android:name=".TimerReceiver" android:exported="false" />
-        <receiver android:name=".CommandPollReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-        <service android:name=".CommandPollingService" android:foregroundServiceType="specialUse|location" android:exported="false">
+        <service android:name=".DeviceLinkService" android:foregroundServiceType="specialUse|location" android:exported="false">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled continuous remote device command bridge and local recurring trigger monitoring, with a persistent status notification." />
         </service>
     </application>

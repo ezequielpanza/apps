@@ -1,10 +1,9 @@
-# Verificación 0.3.26
+# Verificación 0.3.27
 
-- Compilación Android release, Gradle testDebugUnitTest (9 pruebas), comprobación del manifest efectivo y firma APK v2.
-- Paquete `com.chezteam.devicelink`, versionCode 26, certificado SHA-256 `59afcabbe6e40ed860e59aa7f0d5358c7dce2dce371e1e7d3f6e77188f47c9bd`.
-- Pruebas locales de selección de intervalos, política de red, transporte, GPS y ciclo de vida. Simulación de 100 ciclos de foco y 216 operaciones de inicio y parada.
-- Integración workerd con SQLite y dos Workers sobre el mismo namespace. Se verificaron autenticación, aislamiento, revocación, HTTP, entrega, ACK, resultados y reconexión.
-- MCP real, identidad sintética descartable. HTTP, apertura WSS, Ping/Pong, entrega, ACK, resultado y reconexión aprobados por ambos endpoints. Latencia de entrega sintética medida en servidor, sin Android, 406 ms canónico y 499 ms anterior. Estas cifras no miden latencia de reproducción ni suspensión del teléfono.
-- Se preserva el Worker anterior como propietario del namespace existente. La cola y los resultados siguen en la misma base del Site. No se migró ni eliminó almacenamiento.
-- No se probó instalación, reproducción, conectividad física, consumo de batería ni suspensión Doze en el S24. Tampoco se midió el tráfico de red real del teléfono. Android puede suspender el socket. La estimación de Ping es orientativa.
-- La demora TTS informada de 82 s no identifica el transporte usado y no permite atribuirla a WebSocket.
+- Android conserva el paquete y el certificado de 0.3.26; versionCode 27.
+- WSS es el único transporte de órdenes, resultados y eventos. La página de vinculación usa HTTPS y la conexión autenticada inicia con la actualización TLS a WebSocket.
+- Pruebas Robolectric de la pantalla real, migración de preferencias HTTP y WSS, cancelación de alarma antigua, vinculación, pausa de Cloud, política Wi-Fi y estimaciones Ping.
+- Pruebas de ubicación y ciclo de vida y comprobación del manifiesto efectivo.
+- El diagnóstico MCP existente prueba con identidades sintéticas la entrega WSS, ACK, resultado y reconexión. El diagnóstico también comprueba compatibilidad HTTP del servidor para clientes antiguos. La APK no usa esos endpoints.
+- La prueba MCP se ejecuta en el servidor y no sustituye una ejecución física de la APK. No se modificó ni desplegó infraestructura de servidor.
+- Pendiente físico en Android: actualización sobre 0.3.26, cambios de red reales, suspensión Doze, audio y consumo de batería y red. La estimación Ping excluye TLS, TCP/IP y reconexiones.

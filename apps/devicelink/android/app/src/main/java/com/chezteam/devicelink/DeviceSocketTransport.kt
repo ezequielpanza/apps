@@ -37,7 +37,7 @@ object DeviceSocketTransport {
     private var lastPong = 0L
     @Volatile private var state = "Desconectado"
     fun status() = state
-    private fun permitted(c: Context) = ConnectionState.enabled(c) && TransportSettings.websocket(c) &&
+    private fun permitted(c: Context) = ConnectionState.enabled(c) &&
         DeviceCredentialStore.read(c) != null && (!NetworkGate.wifiOnly(c) || NetworkGate.wifiAvailable(c))
     fun start(c: Context) { worker.execute {
         if (app != null) return@execute

@@ -24,12 +24,12 @@ class SettingsActivity : AppCompatActivity() {
             isChecked = NetworkGate.wifiOnly(this@SettingsActivity)
             setOnCheckedChangeListener { _, value ->
                 isEnabled = false
-                stopService(Intent(this@SettingsActivity, CommandPollingService::class.java))
+                stopService(Intent(this@SettingsActivity, DeviceLinkService::class.java))
                 this@SettingsActivity.findViewById<TextView>(R.id.network_status).text = "Cambiando modo de red"
                 DeviceSocketTransport.stop {
                     NetworkGate.setWifiOnly(this@SettingsActivity, value) {
                         isEnabled = true
-                        CommandPollingService.start(this@SettingsActivity)
+                        DeviceLinkService.start(this@SettingsActivity)
                         this@SettingsActivity.findViewById<TextView>(R.id.network_status).text = NetworkGate.status(this@SettingsActivity)
                     }
                 }
@@ -43,39 +43,11 @@ class SettingsActivity : AppCompatActivity() {
             isChecked = ConnectionState.enabled(this@SettingsActivity)
             setOnCheckedChangeListener { _, on ->
                 ConnectionState.setEnabled(this@SettingsActivity, on)
-                if (on) CommandPollingService.start(this@SettingsActivity)
+                if (on) DeviceLinkService.start(this@SettingsActivity)
                 else {
                     DeviceSocketTransport.stop()
-                    NetworkGate.cancelHttp()
-                    stopService(Intent(this@SettingsActivity, CommandPollingService::class.java))
+                    stopService(Intent(this@SettingsActivity, DeviceLinkService::class.java))
                     ConnectionState.status(this@SettingsActivity, "Desconectado")
-                }
-            }
-        }
-        findViewById<Spinner>(R.id.transport_mode).apply {
-            val modes = listOf("Beat HTTP", "WebSocket exclusivo")
-            adapter = ArrayAdapter(this@SettingsActivity, android.R.layout.simple_spinner_item, modes).apply {
-                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
-            setSelection(if (TransportSettings.websocket(this@SettingsActivity)) 1 else 0)
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-                override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
-                    val ws = position == 1
-                    if (ws == TransportSettings.websocket(this@SettingsActivity)) return
-                    if (ws && DeviceCredentialStore.read(this@SettingsActivity) == null) {
-                        setSelection(0)
-                        android.widget.Toast.makeText(this@SettingsActivity, "Vinculá primero con Beat HTTP", android.widget.Toast.LENGTH_LONG).show()
-                        return
-                    }
-                    isEnabled = false
-                    stopService(Intent(this@SettingsActivity, CommandPollingService::class.java))
-                    DeviceSocketTransport.stop {
-                        NetworkGate.setTransport(this@SettingsActivity, ws) {
-                            isEnabled = true
-                            CommandPollingService.start(this@SettingsActivity)
-                        }
-                    }
                 }
             }
         }
@@ -95,33 +67,6 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         showPingEstimate()
-        findViewById<Spinner>(R.id.beat_interval).apply {
-            val intervals = listOf(5L, 10L, 30L, 60L)
-            fun estimate(seconds: Long): String {
-                val number = java.text.NumberFormat.getNumberInstance().apply {
-                    minimumFractionDigits = 2
-                    maximumFractionDigits = 2
-                }.format(BeatEstimate.kilobytesPerDay(seconds))
-                return "$number KB/día"
-            }
-            fun showEstimate(seconds: Long) {
-                this@SettingsActivity.findViewById<TextView>(R.id.beat_estimate).text =
-                    "Seleccionado · ${estimate(seconds)} · Beat en 24 h continuas sin solicitudes"
-            }
-            adapter = ArrayAdapter(this@SettingsActivity, android.R.layout.simple_spinner_item,
-                intervals.map { "$it segundos · ${estimate(it)}" }).apply {
-                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
-            showEstimate(ConnectionState.interval(this@SettingsActivity))
-            setSelection(intervals.indexOf(ConnectionState.interval(this@SettingsActivity)).coerceAtLeast(0))
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-                override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
-                    ConnectionState.setInterval(this@SettingsActivity, intervals[position])
-                    showEstimate(intervals[position])
-                }
-            }
-        }
         findViewById<Spinner>(R.id.gps_interval).apply {
             val intervals = listOf(5L, 10L, 30L, 60L, 120L)
             adapter = ArrayAdapter(this@SettingsActivity, android.R.layout.simple_spinner_item,
@@ -155,7 +100,7 @@ class SettingsActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _, value ->
                 LocationFeatures.setEnabled(this@SettingsActivity, key, value)
                 if (key == "no_sleep") applyNoSleep()
-                CommandPollingService.start(this@SettingsActivity)
+                DeviceLinkService.start(this@SettingsActivity)
             }
         }
         findViewById<Button>(R.id.request_location).setOnClickListener {
@@ -178,10 +123,6 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.connection_status).text =
             if (linked) "Estado: dispositivo vinculado" else "Estado: sin vincular"
         findViewById<Button>(R.id.pair).setOnClickListener {
-            if (TransportSettings.websocket(this)) {
-                android.widget.Toast.makeText(this, "Para vincular, elegí Beat HTTP primero", android.widget.Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
             if (NetworkGate.wifiOnly(this)) {
                 if (NetworkGate.wifiAvailable(this)) startActivity(Intent(this, WifiPairActivity::class.java))
                 else android.widget.Toast.makeText(this, "Esperando Wi-Fi con Internet", android.widget.Toast.LENGTH_LONG).show()
@@ -199,8 +140,7 @@ class SettingsActivity : AppCompatActivity() {
     private val updateNetwork = object : Runnable {
         override fun run() {
             this@SettingsActivity.findViewById<TextView>(R.id.network_status).text = NetworkGate.status(this@SettingsActivity)
-            findViewById<TextView>(R.id.transport_status).text = if (TransportSettings.websocket(this@SettingsActivity))
-                "WebSocket · ${DeviceSocketTransport.status()}" else "Beat HTTP · ${ConnectionState.status(this@SettingsActivity)}"
+            findViewById<TextView>(R.id.transport_status).text = "WebSocket · ${if (ConnectionState.enabled(this@SettingsActivity)) DeviceSocketTransport.status() else "Desconectado"}"
             networkHandler.postDelayed(this, 3000)
         }
     }
@@ -265,7 +205,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 202) {
-            CommandPollingService.start(this)
+            DeviceLinkService.start(this)
             if (!LocationFeatures.permission(this)) android.widget.Toast.makeText(this, "GPS requiere ubicación precisa; revisá permisos de Android", android.widget.Toast.LENGTH_LONG).show()
         }
     }
