@@ -114,6 +114,7 @@ object DeviceSocketTransport {
                 ConnectionState.status(c, "WebSocket conectado")
                 scheduleHeartbeat(c, gen)
                 EventSender.send(c) {}
+                RouteSync.kick(c)
             } }
             override fun onMessage(ws: WebSocket, text: String) { worker.execute {
                 if (gen != generation || !permitted(c)) return@execute

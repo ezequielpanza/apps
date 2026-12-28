@@ -141,7 +141,7 @@ async function notifyChannel(env, deviceId, commandId) {
     await (env.CHANNEL ? env.CHANNEL.fetch.bind(env.CHANNEL) : fetch)(CHANNEL_URL+"/notify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({proof}),redirect:"manual",signal:AbortSignal.timeout(3000)});
   } catch { /* durable queue remains available to HTTP and on reconnect */ }
 }
-async function channelRoute(request,env,url) {
+async function channelRoute(request,env,url,ctx) {
   const db=requireDb(env), secret=env.CHANNEL_BRIDGE_SECRET;
   if(request.headers.get("X-DeviceLink-Channel")!==secret || !secret) return json({error:"Unauthorized"},401);
   if(url.pathname==="/internal/channel/session") {
@@ -174,6 +174,7 @@ async function channelRoute(request,env,url) {
       .bind(new Date().toISOString(),b.commandId,d.id,new Date(Date.now()-300000).toISOString()).run();
     return json({accepted:true});
   }
+  if(b.kind==="route_points") return storeRouteBatch(env,d,b.body,ctx);
   const paths={result:"/internal/device/result",event:"/internal/events/trigger",live:"/internal/device/live"};
   if(!Object.hasOwn(paths,b.kind) || !b.body || typeof b.body!=="object") return json({error:"Invalid operation"},400);
   const internal=new Request("https://internal"+paths[b.kind],{method:"POST",headers:{"X-DeviceLink-Pairing":env.PAIRING_SECRET,"Content-Type":"application/json"},body:JSON.stringify(b.body)});
@@ -250,14 +251,157 @@ async function channelSelfTestOne(env,channelUrl,legacy) {
     await db.prepare("DELETE FROM devices WHERE id=?").bind(device.id).run();
   }
 }
+// Versioned application settings. System permissions, app allowlists and secrets are never writable.
+const routeOptionsSchema={type:"object",properties:{
+  mode:{type:"string",enum:["time","distance","both"]},seconds:{type:"integer",minimum:60,maximum:86400},
+  meters:{type:"number",minimum:100,maximum:100000},policy:{type:"string",enum:["local","query","auto"]},
+  notify:{type:"boolean"}},additionalProperties:false};
+const flags=["cloud","wifi_only","notifications","gps","speed","motion","heading","battery","voice","voice_silent",
+ "continuous_gps","geofences","speed_alarms","recurring_timers","no_sleep"];
+const settingProperties=Object.fromEntries(flags.map(k=>[k,{type:"boolean"}]));
+Object.assign(settingProperties,{
+ ping_seconds:{type:"integer",enum:[30,60,120,300,600]},
+ gps_seconds:{type:"integer",enum:[5,10,30,60,120]},
+ gps_disconnect_seconds:{type:"integer",enum:[5,15,30,60,120]},
+ voice_rate:{type:"number",minimum:0.5,maximum:2,multipleOf:0.1},
+ voice_language:{type:"string",minLength:1,maxLength:200},voice_name:{type:"string",minLength:1,maxLength:200},
+ route_options:routeOptionsSchema,route_duration_minutes:{type:"integer",minimum:1,maximum:10080},route_deadline:{type:"string",maxLength:40}
+});
+const patchSchema={type:"object",properties:settingProperties,minProperties:1,additionalProperties:false};
+const uuid=x=>typeof x==="string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
+function validValue(v,s) {
+ if(s.type==="object") return v && typeof v==="object" && !Array.isArray(v) && Object.entries(v).every(([k,x])=>Object.hasOwn(s.properties,k) && validValue(x,s.properties[k]));
+ if(s.type==="boolean") return typeof v==="boolean";
+ if(s.type==="string") return typeof v==="string" && v.length>=(s.minLength||0) && v.length<=(s.maxLength||1000) && (!s.enum || s.enum.includes(v));
+ if(typeof v!=="number" || !Number.isFinite(v) || (s.type==="integer" && !Number.isInteger(v))) return false;
+ return (s.minimum===undefined || v>=s.minimum) && (s.maximum===undefined || v<=s.maximum) &&
+   (!s.enum || s.enum.includes(v)) && (!s.multipleOf || Math.abs(v/s.multipleOf-Math.round(v/s.multipleOf))<1e-7);
+}
+const deviceIdSchema={type:"string",pattern:"^device_[a-f0-9-]{36}$"};
+const extraTools=[
+ {name:"devicelink_settings_schema",description:"Esquema v1 de ajustes de aplicación. Requiere consentimiento local para leer o modificar. Permisos Android y aplicaciones permitidas son locales.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
+ {name:"devicelink_get_settings",description:"Solicita los valores actuales al dispositivo indicado. Consultá el resultado del comando devuelto.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
+ {name:"devicelink_set_settings",description:"Modifica ajustes autorizados localmente. Cloud y Solo Wi-Fi deben enviarse por separado. Pueden desconectar el canal. Verificá el resultado aplicado.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,schemaVersion:{type:"integer",enum:[1]},values:patchSchema},required:["deviceId","schemaVersion","values"],additionalProperties:false}},
+ {name:"devicelink_route_command",description:"Inicia, pausa, reanuda, termina, consulta o sincroniza rutas locales con consentimiento remoto local. Las rutas solo locales nunca se suben.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["start","pause","resume","stop","status","sync"]},routeId:{type:"string"},options:routeOptionsSchema,durationSeconds:{type:"integer",minimum:60,maximum:604800},deadline:{type:"string"}},required:["deviceId","action"],additionalProperties:false}},
+ {name:"devicelink_route_data",description:"Consulta rutas o puntos confirmados de un dispositivo propio. Retención cloud de 30 días desde recepción, limpieza al acceder. Los datos locales requieren sincronización explícita.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,routeId:{type:"string"},from:{type:"string"},to:{type:"string"},afterSequence:{type:"integer",minimum:0}},required:["deviceId"],additionalProperties:false}},
+ {name:"devicelink_delete_route_data",description:"Borra definitivamente una ruta cloud propia. Requiere confirm=true. No borra la copia local.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,routeId:{type:"string"},confirm:{type:"boolean"}},required:["deviceId","routeId","confirm"],additionalProperties:false}}
+];
+async function ownedDevice(env,principal,id) {
+ if(typeof id!=="string" || !/^device_[a-f0-9-]{36}$/.test(id)) return null;
+ return requireDb(env).prepare("SELECT id FROM devices WHERE id=? AND principal=? AND revoked_at IS NULL").bind(id,principal).first();
+}
+async function purgeRoutes(db) {
+ const cutoff=new Date(Date.now()-30*86400000).toISOString();
+ await db.prepare("DELETE FROM route_points WHERE received_at < ?").bind(cutoff).run();
+ await db.prepare("DELETE FROM route_delivery WHERE NOT EXISTS (SELECT 1 FROM route_points p WHERE p.device_id=route_delivery.device_id AND p.route_id=route_delivery.route_id)").run();
+}
+async function storeRouteBatch(env,d,b,ctx) {
+ const db=requireDb(env);
+ if(!uuid(b?.routeId) || !Array.isArray(b.points) || b.points.length<1 || b.points.length>10 ||
+    (b.notify!==undefined && typeof b.notify!=="boolean")) return json({error:"Invalid route batch"},400);
+ const normalized=[];
+ for(const p of b.points) {
+  if(!p || !uuid(p.id) || p.routeId!==b.routeId || !Number.isSafeInteger(p.sequence) || p.sequence<1 ||
+     typeof p.latitude!=="number" || !Number.isFinite(p.latitude) || Math.abs(p.latitude)>90 ||
+     typeof p.longitude!=="number" || !Number.isFinite(p.longitude) || Math.abs(p.longitude)>180 ||
+     typeof p.accuracyMeters!=="number" || !Number.isFinite(p.accuracyMeters) || p.accuracyMeters<=0 || p.accuracyMeters>50 ||
+     !(p.speedKmh===null || (typeof p.speedKmh==="number" && Number.isFinite(p.speedKmh) && p.speedKmh>=0 && p.speedKmh<=540)) ||
+     typeof p.measuredAt!=="string" || !Number.isFinite(Date.parse(p.measuredAt)) || Date.parse(p.measuredAt)>Date.now()+300000)
+    return json({error:"Invalid point"},400);
+  const data=JSON.stringify({id:p.id,routeId:p.routeId,sequence:p.sequence,measuredAt:new Date(p.measuredAt).toISOString(),
+    latitude:p.latitude,longitude:p.longitude,accuracyMeters:p.accuracyMeters,speedKmh:p.speedKmh});
+  normalized.push({p,data});
+ }
+ await purgeRoutes(db);
+ const received=new Date().toISOString();
+ const placeholders=normalized.map(()=>"(?,?,?,?,?,?,?)").join(",");
+ await db.prepare("INSERT OR IGNORE INTO route_points (device_id,id,route_id,sequence,measured_at,received_at,data) VALUES "+placeholders)
+   .bind(...normalized.flatMap(({p,data})=>[d.id,p.id,b.routeId,p.sequence,new Date(p.measuredAt).toISOString(),received,data])).run();
+ const marks=normalized.map(()=>"?").join(",");
+ const stored=(await db.prepare("SELECT id,data FROM route_points WHERE device_id=? AND id IN ("+marks+")")
+   .bind(d.id,...normalized.map(({p})=>p.id)).all()).results;
+ const byId=new Map(stored.map(row=>[row.id,row.data]));
+ const acceptedIds=[];
+ for(const {p,data} of normalized) {
+   if(byId.get(p.id)!==data) return json({error:"Point identity conflict"},409);
+   acceptedIds.push(p.id);
+ }
+ let eventState="disabled";
+ if(b.notify===true) {
+  await db.prepare("INSERT OR IGNORE INTO route_delivery (device_id,route_id,last_notify_at) VALUES (?,?,0)").bind(d.id,b.routeId).run();
+  const claim=await db.prepare("UPDATE route_delivery SET last_notify_at=? WHERE device_id=? AND route_id=? AND last_notify_at<=?")
+    .bind(Date.now(),d.id,b.routeId,Date.now()-900000).run();
+  if(claim.meta?.changes) {
+   const deliver=()=>emitActivation(env,{principal:d.principal,deviceId:d.id,triggerType:"route_batch",triggerId:b.routeId,
+      occurrenceId:acceptedIds[0],prompt:"Lote de seguimiento de ruta guardado. Ruta "+b.routeId+"."}).catch(()=>null);
+   if(ctx?.waitUntil) ctx.waitUntil(deliver()); else await deliver();
+   eventState="scheduled";
+  } else eventState="rate_limited";
+ }
+ return json({acceptedIds:[...new Set(acceptedIds)],eventState});
+}
+async function extraCall(request,env,id,name,args) {
+ const principal=await callerPrincipal(request);
+ if(!principal) return rpcError(id,-32001,"Authenticated user required");
+ if(name==="devicelink_settings_schema") return rpc(id,{content:[{type:"text",text:JSON.stringify({schemaVersion:1,values:patchSchema,readOnly:["Android permissions","authorized apps","Android control","remote consent"],transportChanges:"separate"})}]});
+ const d=await ownedDevice(env,principal,args?.deviceId);
+ if(!d) return rpcError(id,-32004,"Device not available");
+ const db=requireDb(env);
+ if(name==="devicelink_route_data" || name==="devicelink_delete_route_data") {
+  if(args.routeId!==undefined && !uuid(args.routeId)) return rpcError(id,-32602,"Invalid routeId");
+  await purgeRoutes(db);
+  if(name==="devicelink_delete_route_data") {
+   if(!args.routeId || args.confirm!==true) return rpcError(id,-32602,"routeId and confirm=true required");
+   await db.batch([db.prepare("DELETE FROM route_points WHERE device_id=? AND route_id=?").bind(d.id,args.routeId),
+    db.prepare("DELETE FROM route_delivery WHERE device_id=? AND route_id=?").bind(d.id,args.routeId)]);
+   return rpc(id,{content:[{type:"text",text:JSON.stringify({deleted:true,localCopyUnchanged:true})}]});
+  }
+  if(args.from && !Number.isFinite(Date.parse(args.from)) || args.to && !Number.isFinite(Date.parse(args.to)) ||
+     args.afterSequence!==undefined && (!Number.isSafeInteger(args.afterSequence)||args.afterSequence<0))
+   return rpcError(id,-32602,"Invalid time range or cursor");
+  let rows;
+  if(!args.routeId) rows=(await db.prepare("SELECT route_id,COUNT(*) AS points,MIN(measured_at) AS first,MAX(measured_at) AS last FROM route_points WHERE device_id=? AND measured_at>=? AND measured_at<=? GROUP BY route_id ORDER BY last DESC LIMIT 100")
+    .bind(d.id,args.from?new Date(args.from).toISOString():"",args.to?new Date(args.to).toISOString():"9999").all()).results;
+  else rows=(await db.prepare("SELECT data FROM route_points WHERE device_id=? AND route_id=? AND sequence>? AND measured_at>=? AND measured_at<=? ORDER BY sequence LIMIT 500")
+    .bind(d.id,args.routeId,args.afterSequence||0,args.from?new Date(args.from).toISOString():"",args.to?new Date(args.to).toISOString():"9999").all()).results.map(r=>JSON.parse(r.data));
+  const events=args.routeId ? (await db.prepare("SELECT e.id,e.timestamp,COALESCE((SELECT MAX(d.accepted) FROM deliveries d WHERE d.event_id=e.id),0) AS webhook_accepted FROM rule_events e WHERE e.device_id=? AND e.command_id=? ORDER BY e.timestamp DESC LIMIT 20").bind(d.id,args.routeId).all()).results : [];
+  return rpc(id,{content:[{type:"text",text:JSON.stringify({retentionDays:30,rows,events,chatDelivery:"Webhook acceptance does not confirm a chat message"})}]});
+ }
+ let type,payload={};
+ if(name==="devicelink_get_settings") type="get_settings";
+ else if(name==="devicelink_set_settings") {
+  if(args.schemaVersion!==1 || !args.values || !Object.keys(args.values).length || !validValue(args.values,patchSchema) ||
+     (Object.hasOwn(args.values,"route_duration_minutes") && Object.hasOwn(args.values,"route_deadline")) ||
+     (args.values.route_deadline && !Number.isFinite(Date.parse(args.values.route_deadline))) ||
+     ((Object.hasOwn(args.values,"cloud") || Object.hasOwn(args.values,"wifi_only")) && Object.keys(args.values).length!==1))
+   return rpcError(id,-32602,"Invalid settings patch or schema version");
+  type="set_settings";payload={schemaVersion:1,values:args.values};
+ } else if(name==="devicelink_route_command") {
+  if(!["start","pause","resume","stop","status","sync"].includes(args.action) ||
+     (["pause","resume","stop","sync"].includes(args.action) && !uuid(args.routeId)) ||
+     (args.options && !validValue(args.options,routeOptionsSchema)) ||
+     (args.durationSeconds!==undefined && (!Number.isSafeInteger(args.durationSeconds)||args.durationSeconds<60||args.durationSeconds>604800)) ||
+     (args.deadline!==undefined && !Number.isFinite(Date.parse(args.deadline))))
+   return rpcError(id,-32602,"Invalid route command");
+  type="route_"+args.action;
+  for(const k of ["routeId","options","durationSeconds","deadline"]) if(args[k]!==undefined) payload[k]=args[k];
+ } else return rpcError(id,-32601,"Unknown tool");
+ const commandId="cmd_"+crypto.randomUUID();
+ await db.prepare("INSERT INTO commands (id,device_id,type,payload,created_at,delivered_at) VALUES (?,?,?,?,?,NULL)")
+   .bind(commandId,d.id,type,JSON.stringify(payload),new Date().toISOString()).run();
+ await notifyChannel(env,d.id,commandId);
+ return rpc(id,{content:[{type:"text",text:JSON.stringify({queued:true,commandId,deviceId:d.id})}]});
+}
+
 async function handleMcp(request, env) {
   const call = await request.json(); const { id, method, params = {} } = call; console.info("DeviceLink MCP", JSON.stringify({method, event: method.startsWith("events/") ? params.name : undefined, callbackHost: method === "events/subscribe" ? (() => { try { return new URL(params.delivery?.url).hostname; } catch { return "invalid"; } })() : undefined}));
   if (method === "server/discover") return rpc(id, { resultType: "complete", supportedVersions: [PROTOCOL_VERSION], capabilities: { tools: {}, events: {} } });
   if (method === "initialize") return rpc(id, { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {}, events: {} }, serverInfo: { name: "DeviceLink", version: "0.5.0" } });
   if (method === "notifications/initialized") return new Response(null, { status: 204 });
   if (method === "events/list") { if (!await callerPrincipal(request)) return rpcError(id, -32001, "Authenticated user required"); return rpc(id, { events: [eventDefinition()] }); }
-  if (method === "tools/list") return rpc(id, { tools: [{ name: "devicelink_get_command_result", description: "Retrieve the response to a queued command in the current chat. No callback or task is needed. Pass commandId returned by send_command. Returns pending, completed or error; wait briefly and retry pending responses. For speak_text, it reports received, started, played, muted or error separately. Results are scoped to the authenticated user.", inputSchema: {type:"object", properties:{commandId:{type:"string"}}, required:["commandId"], additionalProperties:false}}, { name: "devicelink_list_devices", description: "Lists the caller's linked DeviceLink devices and their last check-in.", inputSchema: { type: "object", properties: {}, additionalProperties: false } }, { name: "devicelink_send_command", description: "Queues a requested command for the caller's latest linked Android device. speak_text requires payload.text (1..500 characters) and reads it aloud when Voice is enabled in APK Settings; it returns receipt and playback state through devicelink_get_command_result, without a subscription. get_location/get_speed request a fresh GPS reading (timeoutSeconds 5..120). set_geofence: latitude, longitude, radiusMeters, transition enter (default) or exit, durationSeconds, oneShot, text. set_speed_alarm: comparison above/below, thresholdKmh, durationSeconds, oneShot, text. list_location_rules/remove_location_rule (ruleId). set_recurring_timer: intervalSeconds (1..604800), text. list_recurring_timers/remove_recurring_timer/pause_recurring_timer (ruleId, paused). start_live requests a bounded live session with fields array (gps, speed, battery), intervalSeconds (1..60), durationSeconds (1..3600); stop_live ends the current session. Read the start command result for the latest sample. Features must be enabled in APK Settings. Only timers, ping and fulfilled rules activate devicelink.triggered.", inputSchema: { type: "object", properties: { type: { type: "string" }, payload: { type: "object" } }, required: ["type"], additionalProperties: false } }] });
+  if (method === "tools/list") return rpc(id, { tools: [{ name: "devicelink_get_command_result", description: "Retrieve the response to a queued command in the current chat. No callback or task is needed. Pass commandId returned by send_command. Returns pending, completed or error; wait briefly and retry pending responses. For speak_text, it reports received, started, played, muted or error separately. Results are scoped to the authenticated user.", inputSchema: {type:"object", properties:{commandId:{type:"string"}}, required:["commandId"], additionalProperties:false}}, { name: "devicelink_list_devices", description: "Lists the caller's linked DeviceLink devices and their last check-in.", inputSchema: { type: "object", properties: {}, additionalProperties: false } }, { name: "devicelink_send_command", description: "Queues a requested command for the caller's latest linked Android device. speak_text requires payload.text (1..500 characters) and reads it aloud when Voice is enabled in APK Settings; it returns receipt and playback state through devicelink_get_command_result, without a subscription. get_location/get_speed request a fresh GPS reading (timeoutSeconds 5..120). set_geofence: latitude, longitude, radiusMeters, transition enter (default) or exit, durationSeconds, oneShot, text. set_speed_alarm: comparison above/below, thresholdKmh, durationSeconds, oneShot, text. list_location_rules/remove_location_rule (ruleId). set_recurring_timer: intervalSeconds (1..604800), text. list_recurring_timers/remove_recurring_timer/pause_recurring_timer (ruleId, paused). start_live requests a bounded live session with fields array (gps, speed, battery), intervalSeconds (1..60), durationSeconds (1..3600); stop_live ends the current session. Read the start command result for the latest sample. Features must be enabled in APK Settings. Only timers, ping and fulfilled rules activate devicelink.triggered.", inputSchema: { type: "object", properties: { type: { type: "string" }, payload: { type: "object" } }, required: ["type"], additionalProperties: false } }, ...extraTools] });
   if (method === "tools/call") {
+    if(extraTools.some(t=>t.name===params.name)) return extraCall(request,env,id,params.name,params.arguments || {});
     const account = request.headers.get("oai-authenticated-user-email"); if (!account) return rpcError(id, -32001, "Authenticated user required"); const principal = await digest(account.trim().toLowerCase());
     if (params.name === "devicelink_list_devices") { const { results } = await requireDb(env).prepare("SELECT id, created_at, last_seen_at FROM devices WHERE principal = ? AND revoked_at IS NULL ORDER BY last_seen_at DESC").bind(principal).all(); return rpc(id, { content: [{ type: "text", text: JSON.stringify(results) }] }); }
     if (params.name === "devicelink_get_command_result") {
@@ -268,7 +412,7 @@ async function handleMcp(request, env) {
       const saved = row.event_data ? JSON.parse(row.event_data) : null;
       const updates = Array.isArray(saved?.responses) ? saved.responses : saved?.response ? [{response:saved.response, completedAt:saved.completedAt}] : [];
       const latest = updates.at(-1);
-      const waitingForVoice = ["received", "started"].includes(latest?.response?.phase);
+      const waitingForVoice = ["received", "started", "accepted"].includes(latest?.response?.phase);
       const result = {commandId:row.id, type:row.type, status:!latest ? "pending" : latest.response?.error || latest.response?.phase === "error" ? "error" : waitingForVoice ? "pending" : "completed", createdAt:row.created_at, receivedAt:row.delivered_at, ...(latest ? {response:latest.response, completedAt:latest.completedAt, updates} : {})};
       return rpc(id, {content:[{type:"text",text:JSON.stringify(result)}]});
     }
@@ -303,10 +447,10 @@ async function handleMcp(request, env) {
   return rpcError(id, -32601, `Unsupported method: ${method}`);
 }
 
-const backend = { async fetch(request, env) {
+const backend = { async fetch(request, env, ctx) {
   const url = new URL(request.url);
   try {
-    if(request.method==="POST" && ["/internal/channel/session","/internal/channel/verify","/internal/channel/op"].includes(url.pathname)) return await channelRoute(request,env,url);
+    if(request.method==="POST" && ["/internal/channel/session","/internal/channel/verify","/internal/channel/op"].includes(url.pathname)) return await channelRoute(request,env,url,ctx);
     if (request.method === "GET" && url.pathname === "/") return new Response("<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>DeviceLink</title><body><main><h1>DeviceLink</h1><p>Puente bidireccional entre Android y ChatGPT Work.</p></main></body></html>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
     if (request.method === "POST" && url.pathname === "/mcp") return handleMcp(request, env);
     if (request.method === "POST" && url.pathname === "/internal/devices") { if (request.headers.get("X-DeviceLink-Pairing") !== env.PAIRING_SECRET) return json({ error: "Unauthorized" }, 401); const account = request.headers.get("X-DeviceLink-Principal"); if (!account) return json({ error: "principal is required" }, 400); return json(await createDevice(env, await digest(account.trim().toLowerCase()))); }
@@ -351,9 +495,10 @@ const backend = { async fetch(request, env) {
       const completedAt = new Date().toISOString();
       const prior = command.event_data ? JSON.parse(command.event_data) : null;
       const previous = Array.isArray(prior?.responses) ? prior.responses : prior?.response ? [{response:prior.response,completedAt:prior.completedAt}] : [];
-      const updates = command.type === "speak_text" ? previous : previous.slice(0, 1);
+      const multi = ["speak_text","set_settings","route_sync"].includes(command.type);
+      const updates = multi ? previous : previous.slice(0, 1);
       const fingerprint = JSON.stringify(body.response);
-      if (command.type === "speak_text") {
+      if (multi) {
         if (!updates.some((update) => JSON.stringify(update.response) === fingerprint)) updates.push({response:body.response,completedAt});
       } else if (updates.length === 0) updates.push({response:body.response,completedAt});
       const saved = {response:updates.at(-1)?.response,completedAt:updates.at(-1)?.completedAt,responses:updates};

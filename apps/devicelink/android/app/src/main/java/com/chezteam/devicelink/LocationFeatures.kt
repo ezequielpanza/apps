@@ -65,7 +65,7 @@ object LocationFeatures {
         RemoteGpsConnection.settingsChanged(c)
     }
     fun hasLocalDemand(c: Context): Boolean {
-        if (enabled(c, "continuous_gps")) return true
+        if (RouteTracker.hasDemand(c) || enabled(c, "continuous_gps")) return true
         val rs = rules(c)
         return (0 until rs.length()).any {
             val r = rs.getJSONObject(it)
@@ -128,15 +128,17 @@ object LocationFeatures {
             activeRule("geofences"), activeRule("speed_alarms"),
             serviceActive && liveGps && enabled(c, "gps"), serviceActive && liveSpeed && enabled(c, "speed"), liveInterval,
             serviceActive && requests.isNotEmpty(), gpsInterval(c) * 1000)
-        val available = desired == 0L || runCatching {
+        val routeInterval = if (serviceActive) RouteTracker.interval(c) else 0L
+        val combined = when { desired == 0L -> routeInterval; routeInterval == 0L -> desired; else -> minOf(desired, routeInterval) }
+        val available = combined == 0L || runCatching {
             c.getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER)
         }.getOrDefault(false)
         if (!available && requests.isNotEmpty()) failRequests(c, "GPS desactivado")
-        try { sampling.reconcile(if (available) desired else 0L) }
+        try { sampling.reconcile(if (available) combined else 0L) }
         catch (e: RuntimeException) {
             latest = null
             if (requests.isNotEmpty()) failRequests(c, "GPS no disponible o permiso revocado")
-            if (desired != 0L) AppLog.append(c, "GPS no disponible: ${e.javaClass.simpleName}")
+            if (combined != 0L) AppLog.append(c, "GPS no disponible: ${e.javaClass.simpleName}")
         }
         if (sampling.interval() == 0L) latest = null
     }
@@ -148,6 +150,7 @@ object LocationFeatures {
             val now = SystemClock.elapsedRealtimeNanos()
             if (location.elapsedRealtimeNanos > now || now - location.elapsedRealtimeNanos > 5_000_000_000L) return
             latest = Location(location)
+            if (serviceActive) RouteTracker.accept(c, location)
             locationChanged?.invoke()
             for ((id, request) in requests.toMap()) {
                 if (now >= request.deadlineNs) {

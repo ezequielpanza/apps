@@ -1,8 +1,6 @@
-# Verificación 0.3.29
+# Verification 0.3.30
 
-- Interfaz Android reorganizada en categorías navegables. El registro local está en Diagnóstico.
-- Pruebas Robolectric de navegación, restauración y preferencias, además de las regresiones existentes.
-- Capturas de las actividades reales mediante gráficos nativos de Robolectric, con pantalla simulada. No incluyen la interfaz del sistema Android.
-- Paquete y firma originales. versionCode 29.
-- Sin cambios de permisos, lógica WSS/GPS, MCP, Worker o Cloudflare.
-- No se probó en un S24 físico ni bajo Doze real. Contraste, escalado y áreas seguras requieren validación física adicional.
+- Release build and Android Robolectric unit suite passed. 29 tests, zero failures, one optional screenshot test skipped.
+- Isolated workerd/SQLite tests cover authenticated WSS, ownership isolation, durable ACK, duplicate handling, reconnect, legacy HTTP, typed settings and route retention. MCP event tests passed.
+- Local Android tests cover route sampling and persistence, remote settings validation and direct Android control navigation. No physical device was used.
+- Production Site and existing socket-owner deployment status must be checked separately. Device sleep, GPS accuracy, real battery use and actual ChatGPT event receipt require physical/platform verification.

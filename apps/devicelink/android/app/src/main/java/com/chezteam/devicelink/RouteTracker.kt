@@ -1,0 +1,260 @@
+package com.chezteam.devicelink
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.location.Location
+import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Explicit local demand. Points and their ACK state are committed to SQLite before network use. */
+object RouteTracker {
+    private class Store(c: Context) : SQLiteOpenHelper(c.applicationContext, "route_tracking.db", null, 1) {
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL("CREATE TABLE routes(id TEXT PRIMARY KEY, state TEXT NOT NULL, started INTEGER NOT NULL, deadline INTEGER NOT NULL, mode TEXT NOT NULL, policy TEXT NOT NULL, seconds INTEGER NOT NULL, meters REAL NOT NULL, notify INTEGER NOT NULL, command_id TEXT, sync_requested INTEGER NOT NULL DEFAULT 0, sync_command_id TEXT)")
+            db.execSQL("CREATE TABLE points(id TEXT PRIMARY KEY, route_id TEXT NOT NULL, seq INTEGER NOT NULL, measured INTEGER NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, accuracy REAL NOT NULL, speed REAL, ack INTEGER NOT NULL DEFAULT 0, UNIQUE(route_id,seq))")
+            db.execSQL("CREATE INDEX pending_points ON points(ack,route_id,seq)")
+        }
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = error("Unsupported database upgrade")
+    }
+    private var store: Store? = null
+    @Synchronized private fun db(c: Context): SQLiteDatabase {
+        if (store == null) store = Store(c)
+        return store!!.writableDatabase
+    }
+    data class Options(val mode: String = "time", val seconds: Long = 300, val meters: Double = 500.0,
+                       val policy: String = "local", val notify: Boolean = false) {
+        fun valid() = mode in setOf("time","distance","both") && seconds in 60..86400 &&
+            meters.isFinite() && meters in 100.0..100000.0 && policy in setOf("local","query","auto")
+    }
+    data class Route(val id: String, val state: String, val started: Long, val deadline: Long,
+                     val options: Options, val commandId: String?, val syncRequested: Boolean)
+    data class Point(val id: String, val route: String, val seq: Long, val measured: Long,
+                     val lat: Double, val lon: Double, val accuracy: Double, val speed: Double?, val ack: Boolean) {
+        fun json() = JSONObject().put("id",id).put("routeId",route).put("sequence",seq)
+            .put("measuredAt",Instant.ofEpochMilli(measured).toString()).put("latitude",lat)
+            .put("longitude",lon).put("accuracyMeters",accuracy).put("speedKmh",speed ?: JSONObject.NULL)
+    }
+    private fun cursorRoute(r: Cursor) = Route(r.getString(0),r.getString(1),r.getLong(2),r.getLong(3),
+        Options(r.getString(4),r.getLong(6),r.getDouble(7),r.getString(5),r.getInt(8)==1),
+        if (r.isNull(9)) null else r.getString(9),r.getInt(10)==1)
+    fun routes(c: Context): List<Route> = db(c).rawQuery("SELECT * FROM routes ORDER BY started DESC",null).use { r ->
+        buildList { while (r.moveToNext()) add(cursorRoute(r)) }
+    }
+    fun active(c: Context) = routes(c).firstOrNull { it.state == "active" }
+    private fun point(r: Cursor) = Point(r.getString(0),r.getString(1),r.getLong(2),r.getLong(3),r.getDouble(4),r.getDouble(5),r.getDouble(6),if(r.isNull(7)) null else r.getDouble(7),r.getInt(8)==1)
+    fun points(c: Context, route: String): List<Point> = db(c).rawQuery("SELECT * FROM points WHERE route_id=? ORDER BY seq",arrayOf(route)).use { r ->
+        buildList { while(r.moveToNext()) add(point(r)) }
+    }
+    private fun last(c: Context, id: String): Point? = db(c).rawQuery("SELECT * FROM points WHERE route_id=? ORDER BY seq DESC LIMIT 1",arrayOf(id)).use { if(it.moveToFirst()) point(it) else null }
+    fun stats(c: Context, id: String): Pair<Long,Long> = db(c).rawQuery("SELECT COUNT(*),COALESCE(SUM(ack),0) FROM points WHERE route_id=?",arrayOf(id)).use {
+        it.moveToFirst(); it.getLong(0) to it.getLong(1)
+    }
+    private fun prefs(c: Context) = c.getSharedPreferences("route_options",Context.MODE_PRIVATE)
+    fun options(c: Context): Options = runCatching { parseOptions(JSONObject(prefs(c).getString("options","{}")!!)) }.getOrDefault(Options())
+    fun durationMinutes(c: Context) = prefs(c).getLong("duration_minutes",60).coerceIn(1,10080)
+    fun deadline(c: Context) = prefs(c).getLong("deadline",0).takeIf { it>0 }
+    fun saveDuration(c: Context, minutes:Long, deadline:Long?) {
+        require(minutes in 1..10080)
+        prefs(c).edit().putLong("duration_minutes",minutes).putLong("deadline",deadline ?: 0).commit()
+    }
+    fun saveOptions(c: Context, o: Options) {
+        require(o.valid())
+        prefs(c).edit().putString("options", optionsJson(o).toString()).commit()
+    }
+    fun optionsJson(o: Options) = JSONObject().put("mode",o.mode).put("seconds",o.seconds)
+        .put("meters",o.meters).put("policy",o.policy).put("notify",o.notify)
+    fun parseOptions(j: JSONObject): Options {
+        require(j.keys().asSequence().all { it in setOf("mode","seconds","meters","policy","notify") }) { "Campo de ruta inválido" }
+        if(j.has("seconds")) require(j.opt("seconds") is Number && j.getDouble("seconds") == j.getLong("seconds").toDouble())
+        if(j.has("meters")) require(j.opt("meters") is Number)
+        if(j.has("notify")) require(j.opt("notify") is Boolean)
+        return Options(j.optString("mode","time"),j.optLong("seconds",300),j.optDouble("meters",500.0),
+            j.optString("policy","local"),j.optBoolean("notify",false)).also { require(it.valid()) { "Opciones de ruta inválidas" } }
+    }
+    private var windowStart = 0L
+    private var nextAttempt = 0L
+    private var windowRoute: String? = null
+    private var lastElapsed = 0L
+    @Synchronized fun start(c: Context, o: Options, deadline: Long, commandId: String? = null): String {
+        require(o.valid() && deadline > System.currentTimeMillis() && deadline-System.currentTimeMillis() <= 7*86400000L) { "Límite inválido (máximo 7 días)" }
+        require(LocationFeatures.permission(c)) { "Falta permiso de ubicación precisa" }
+        require(active(c)==null) { "Ya hay un seguimiento activo" }
+        val id=UUID.randomUUID().toString()
+        val v=ContentValues().apply {
+            put("id",id);put("state","active");put("started",System.currentTimeMillis());put("deadline",deadline)
+            put("mode",o.mode);put("policy",o.policy);put("seconds",o.seconds);put("meters",o.meters);put("notify",if(o.notify) 1 else 0)
+            if(commandId != null) put("command_id",commandId)
+        }
+        db(c).insertOrThrow("routes",null,v)
+        resetWindow(); LocationFeatures.refresh(c); DeviceLinkService.start(c)
+        return id
+    }
+    private fun resetWindow() { windowRoute=null; windowStart=0;nextAttempt=0;lastElapsed=0 }
+    @Synchronized fun change(c: Context, id: String, state: String) {
+        require(state in setOf("active","paused","ended"))
+        val r=routes(c).firstOrNull { it.id==id } ?: error("Ruta inexistente")
+        require(r.state!="ended") { "La ruta terminó" }
+        if(state=="active") {
+            require(active(c)==null || active(c)?.id==id)
+            require(r.deadline>System.currentTimeMillis() && LocationFeatures.permission(c))
+        }
+        db(c).execSQL("UPDATE routes SET state=? WHERE id=?",arrayOf(state,id))
+        resetWindow();LocationFeatures.refresh(c)
+        if(state=="active") DeviceLinkService.start(c)
+        else if(!ConnectionState.enabled(c) && !LocationFeatures.hasLocalDemand(c))
+            c.stopService(android.content.Intent(c,DeviceLinkService::class.java))
+    }
+    fun hasDemand(c: Context) = active(c) != null
+    /** Called on the main looper, using monotonic time for acquisition windows. */
+    fun interval(c: Context): Long {
+        val r=active(c) ?: return 0
+        val now=System.currentTimeMillis()
+        if(now>=r.deadline || !LocationFeatures.permission(c)) return 0
+        val elapsed=SystemClock.elapsedRealtime()
+        if(windowRoute!=r.id) { windowRoute=r.id; windowStart=elapsed;nextAttempt=elapsed }
+        if(elapsed<nextAttempt) return 0
+        if(elapsed-windowStart>=20000 && windowStart!=0L) {
+            windowStart=0;nextAttempt=elapsed+30000;return 0
+        }
+        if(windowStart==0L) windowStart=elapsed
+        val p=last(c,r.id)
+        val timeDue=p?.let { it.measured+r.options.seconds*1000 } ?: now
+        if(r.options.mode=="time" && now < timeDue-15000) {
+            windowStart=0;nextAttempt=elapsed+(timeDue-15000-now);return 0
+        }
+        // Distance needs successive fixes. Faster valid motion shortens the interval.
+        val speed=p?.speed ?: 0.0
+        val adaptive=if(speed>=80) 1000L else if(speed>=20) 3000L else if(speed>=5) 5000L else 15000L
+        return if(r.options.mode=="time") 1000 else minOf(adaptive,LocationFeatures.gpsInterval(c)*1000)
+    }
+    fun tick(c: Context) {
+        val r=active(c) ?: return
+        if(System.currentTimeMillis()>=r.deadline || !LocationFeatures.permission(c)) {
+            change(c,r.id,"ended");return
+        }
+        // Refresh only when the planned subscription changes.
+        LocationFeatures.refresh(c)
+    }
+    fun accept(c: Context, l: Location) {
+        val r=active(c) ?: return
+        val now=System.currentTimeMillis()
+        val ns=SystemClock.elapsedRealtimeNanos()
+        if(now>=r.deadline || !l.hasAccuracy() || !l.accuracy.isFinite() || l.accuracy<=0 || l.accuracy>50 ||
+            !l.latitude.isFinite() || l.latitude !in -90.0..90.0 || !l.longitude.isFinite() || l.longitude !in -180.0..180.0 ||
+            l.elapsedRealtimeNanos>ns || ns-l.elapsedRealtimeNanos>5_000_000_000L || l.time>now+1000 || l.time<r.started ||
+            l.elapsedRealtimeNanos<=lastElapsed) return
+        val p=last(c,r.id)
+        if(p!=null && l.time<=p.measured) return
+        val speed=if(l.hasSpeed() && l.speed.isFinite() && l.speed in 0f..150f &&
+            (!l.hasSpeedAccuracy() || (l.speedAccuracyMetersPerSecond.isFinite() && l.speedAccuracyMetersPerSecond<=3))) l.speed*3.6 else null
+        var distance=0.0
+        if(p!=null) {
+            val d=FloatArray(1);Location.distanceBetween(p.lat,p.lon,l.latitude,l.longitude,d)
+            distance=d[0].toDouble()
+        }
+        val timeDue=p==null || l.time-p.measured>=r.options.seconds*1000
+        // Require displacement beyond the combined reported uncertainty.
+        val distanceDue=p==null || distance>=r.options.meters+p.accuracy+l.accuracy
+        val due=p==null || when(r.options.mode) { "time" -> timeDue; "distance" -> distanceDue; else -> timeDue || distanceDue }
+        if(r.options.mode!="time") windowStart=SystemClock.elapsedRealtime()
+        if(!due) return
+        val v=ContentValues().apply {
+            put("id",UUID.randomUUID().toString());put("route_id",r.id);put("seq",(p?.seq ?: 0)+1)
+            put("measured",l.time);put("lat",l.latitude);put("lon",l.longitude);put("accuracy",l.accuracy.toDouble())
+            if(speed==null) putNull("speed") else put("speed",speed)
+        }
+        db(c).insertOrThrow("points",null,v)
+        lastElapsed=l.elapsedRealtimeNanos
+        if(r.options.mode=="time") {windowStart=0;nextAttempt=SystemClock.elapsedRealtime()+maxOf(0L,l.time+r.options.seconds*1000-now-15000)}
+        else {windowStart=SystemClock.elapsedRealtime();nextAttempt=windowStart}
+        if(r.options.policy=="auto") RouteSync.kick(c)
+    }
+    fun requestSync(c: Context, id: String, commandId: String? = null) {
+        val r=routes(c).firstOrNull { it.id==id } ?: error("Ruta inexistente")
+        require(r.options.policy!="local") { "Ruta solo local" }
+        db(c).execSQL("UPDATE routes SET sync_requested=1,sync_command_id=? WHERE id=?",arrayOf(commandId,id));RouteSync.kick(c)
+    }
+    fun eligible(c: Context): List<Route> = routes(c).filter { it.options.policy=="auto" || it.syncRequested }
+    fun pending(c: Context, id: String): List<Point> = db(c).rawQuery("SELECT * FROM points WHERE route_id=? AND ack=0 ORDER BY seq LIMIT 10",arrayOf(id)).use { r ->
+        buildList { while(r.moveToNext()) add(point(r)) }
+    }
+    fun eventState(c: Context, route:String) = prefs(c).getString("event_$route","sin eventos confirmados") ?: "sin eventos confirmados"
+    fun saveEventState(c: Context, route:String, state:String) {
+        if(state in setOf("disabled","scheduled","rate_limited")) prefs(c).edit().putString("event_$route",state).commit()
+    }
+    fun ack(c: Context, ids: List<String>) {
+        val d=db(c);d.beginTransaction()
+        try { for(id in ids) d.execSQL("UPDATE points SET ack=1 WHERE id=?",arrayOf(id));d.setTransactionSuccessful() } finally { d.endTransaction() }
+    }
+    fun finishSync(c: Context, id: String) {
+        val command=db(c).rawQuery("SELECT sync_command_id FROM routes WHERE id=?",arrayOf(id)).use {
+            if(it.moveToFirst() && !it.isNull(0)) it.getString(0) else null
+        }
+        db(c).execSQL("UPDATE routes SET sync_requested=0,sync_command_id=NULL WHERE id=?",arrayOf(id))
+        if(command!=null) EventSender.queueResponse(c,command,JSONObject().put("phase","executed").put("routeId",id))
+    }
+    fun delete(c: Context, id: String) {
+        require(routes(c).firstOrNull { it.id==id }?.state!="active") { "Terminá la ruta antes de borrarla" }
+        val d=db(c);d.beginTransaction()
+        try { d.execSQL("DELETE FROM points WHERE route_id=?",arrayOf(id));d.execSQL("DELETE FROM routes WHERE id=?",arrayOf(id));d.setTransactionSuccessful() } finally { d.endTransaction() }
+    }
+    fun status(c: Context): JSONArray = JSONArray().also { a -> routes(c).forEach { r ->
+        val (count,acked)=stats(c,r.id)
+        a.put(JSONObject().put("id",r.id).put("state",r.state).put("startedAt",Instant.ofEpochMilli(r.started).toString())
+            .put("deadline",Instant.ofEpochMilli(r.deadline).toString()).put("options",optionsJson(r.options))
+            .put("points",count).put("synced",acked).put("pending",count-acked)
+            .put("lastPoint",last(c,r.id)?.let { JSONObject()
+                .put("sequence",it.seq).put("measuredAt",Instant.ofEpochMilli(it.measured).toString())
+                .put("accuracyMeters",it.accuracy) } ?: JSONObject.NULL))
+    } }
+}
+
+/** No idle polling. Retry only durable pending batches, with bounded backoff. */
+object RouteSync {
+    private val executor=Executors.newSingleThreadScheduledExecutor()
+    private val scheduled=AtomicBoolean(false)
+    private var failures=0
+    fun kick(context: Context) {
+        val c=context.applicationContext
+        if(!ConnectionState.enabled(c) || !RemoteGpsConnection.canSendLive() || !scheduled.compareAndSet(false,true)) return
+        executor.execute { run(c) }
+    }
+    private fun run(c: Context) {
+        var retry=false
+        try {
+            if(!ConnectionState.enabled(c) || !RemoteGpsConnection.canSendLive()) return
+            for(r in RouteTracker.eligible(c)) {
+                val points=RouteTracker.pending(c,r.id)
+                if(points.isEmpty()) {RouteTracker.finishSync(c,r.id);continue}
+                val body=JSONObject().put("routeId",r.id).put("notify",r.options.notify)
+                    .put("commandId",r.commandId ?: JSONObject.NULL)
+                    .put("points",JSONArray().also { a -> points.forEach { a.put(it.json()) } })
+                val response=DeviceSocketTransport.request("route_points",body)
+                val ids=response.optJSONArray("acceptedIds") ?: error("Falta confirmación durable")
+                val expected=points.map { it.id }.toSet()
+                val accepted=(0 until ids.length()).map { ids.getString(it) }.distinct()
+                require(accepted.isNotEmpty() && accepted.all { it in expected })
+                RouteTracker.ack(c,accepted)
+                RouteTracker.saveEventState(c,r.id,response.optString("eventState"))
+                failures=0
+            }
+        } catch (_: Exception) { retry=true;failures=(failures+1).coerceAtMost(6) }
+        finally {
+            scheduled.set(false)
+            if(ConnectionState.enabled(c) && RemoteGpsConnection.canSendLive() &&
+                RouteTracker.eligible(c).any { RouteTracker.pending(c,it.id).isNotEmpty() }) {
+                val delay=if(retry) minOf(300L, 2L shl failures) else 1L
+                if(scheduled.compareAndSet(false,true)) executor.schedule({ run(c) },delay,TimeUnit.SECONDS)
+            }
+        }
+    }
+}

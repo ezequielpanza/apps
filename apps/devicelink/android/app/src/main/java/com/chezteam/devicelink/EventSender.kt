@@ -51,8 +51,21 @@ object EventSender {
             val job = JSONObject().put("id", id).put("type", type).put("text", text.take(4000)).put("dueAt", System.currentTimeMillis())
             if (occurrenceId != null) job.put("occurrenceId", occurrenceId)
             jobs.put(job)
-            prefs.edit().putString(JOBS, jobs.toString()).apply()
+            prefs.edit().putString(JOBS, jobs.toString()).commit()
             deliverDue(context)
+        }
+    }
+
+    /** Apply a transport change only after its effect has been durably acknowledged. */
+    fun respondThen(context: Context, id: String, response: JSONObject, done: () -> Unit) {
+        executor.execute {
+            try {
+                val ack=request(context,"result",JSONObject().put("commandId",id).put("response",response))
+                check(ack.optBoolean("accepted"))
+                done()
+            } catch (_: Exception) {
+                queueResponse(context,id,JSONObject().put("phase","error").put("error","No se aplicó el cambio de transporte"))
+            }
         }
     }
 
@@ -61,7 +74,7 @@ object EventSender {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val jobs = JSONArray(prefs.getString(JOBS, "[]"))
             jobs.put(JSONObject().put("id", id).put("type", "response").put("response", response).put("text", "").put("dueAt", System.currentTimeMillis()))
-            prefs.edit().putString(JOBS, jobs.toString()).apply()
+            prefs.edit().putString(JOBS, jobs.toString()).commit()
             // Keep responses due immediately while offline; onOpen flushes them.
             if (RemoteGpsConnection.canSendLive()) deliverDue(context)
         }
@@ -128,6 +141,10 @@ object EventSender {
                 queueResponse(context, commandId, JSONObject().put("phase", "error").put("error", "Orden caducada"))
                 continue
             }
+            if (type in setOf("get_settings","set_settings","route_start","route_pause","route_resume","route_stop","route_status","route_sync")) {
+                LocationFeatures.handler.post { RouteCommands.execute(context,commandId,type,payload) }
+                continue
+            }
             if (AndroidControl.handles(type)) {
                 AndroidControl.execute(context, commandId, type, payload)
                 outcome = "Solicitud de control recibida"
@@ -187,7 +204,7 @@ object EventSender {
                 }
             }
         }
-        prefs.edit().putString(JOBS, jobs.toString()).apply()
+        prefs.edit().putString(JOBS, jobs.toString()).commit()
         deliverDue(context)
         return outcome
     }

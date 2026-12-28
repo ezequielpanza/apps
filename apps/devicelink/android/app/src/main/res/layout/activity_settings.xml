@@ -36,6 +36,10 @@
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Acerca de" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
                     <TextView android:text="Versión de DeviceLink" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
                 </LinearLayout>
+                <LinearLayout android:id="@+id/nav_routes" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_vertical" android:minHeight="64dp" android:padding="14dp" android:layout_marginBottom="8dp" android:background="@drawable/dl_row" android:clickable="true" android:focusable="true">
+                    <TextView android:text="Seguimiento de ruta" android:textSize="17sp" android:textColor="@color/dl_text" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                    <TextView android:text="Muestreo, entrega y rutas guardadas" android:textSize="13sp" android:textColor="@color/dl_text" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                </LinearLayout>
             </LinearLayout>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_connection" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
                 <TextView android:id="@+id/connection_status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textSize="14sp" android:textColor="@color/dl_text" />
@@ -85,7 +89,7 @@
                 <Button android:id="@+id/voice_test" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Probar voz local" android:minHeight="48dp" />
             </LinearLayout>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_control" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
-                <Button android:id="@+id/android_control" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Control de Android" android:minHeight="48dp" />
+                <LinearLayout android:id="@+id/control_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
             </LinearLayout>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_rules" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/notifications" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="Notificaciones de mensajes y eventos" android:minHeight="48dp" android:textColor="@color/dl_text" />
@@ -105,6 +109,9 @@
             </LinearLayout>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_about" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
                 <TextView android:id="@+id/about_version" android:textSize="17sp" android:textColor="@color/dl_text" android:layout_width="match_parent" android:layout_height="wrap_content" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/group_routes" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp" android:layout_marginTop="8dp" android:background="@drawable/dl_card" android:visibility="gone">
+                <LinearLayout android:id="@+id/route_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

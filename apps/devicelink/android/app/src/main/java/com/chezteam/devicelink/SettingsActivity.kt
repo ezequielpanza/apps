@@ -19,6 +19,7 @@ class SettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
         applySafePadding()
+        panels=SettingsPanels(this)
         configureNavigation(savedInstanceState)
         NetworkGate.init(this)
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.wifi_only).apply {
@@ -36,9 +37,7 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         findViewById<TextView>(R.id.network_status).text = NetworkGate.status(this)
-        findViewById<Button>(R.id.android_control).setOnClickListener {
-            startActivity(Intent(this, AndroidControlActivity::class.java))
-        }
+        panels.control()
         findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.connection_enabled).apply {
             isChecked = ConnectionState.enabled(this@SettingsActivity)
             setOnCheckedChangeListener { _, on ->
@@ -147,7 +146,30 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private lateinit var panels: SettingsPanels
+    private var exportId: String? = null
+    fun exportRoute(id:String) {
+        exportId=id
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("text/csv").putExtra(Intent.EXTRA_TITLE,"DeviceLink-$id.csv"), 733)
+    }
+    @Deprecated("Document picker result")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        val id=exportId
+        if(requestCode!=733 || resultCode!=RESULT_OK || id==null || data?.data==null) return
+        runCatching {
+            contentResolver.openOutputStream(data.data!!)?.bufferedWriter()?.use { w ->
+                w.write("id,routeId,sequence,measuredAt,latitude,longitude,accuracyMeters,speedKmh\n")
+                RouteTracker.points(this,id).forEach { p ->
+                    w.write("${p.id},${p.route},${p.seq},${java.time.Instant.ofEpochMilli(p.measured)},${p.lat},${p.lon},${p.accuracy},${p.speed ?: ""}\n")
+                }
+            } ?: error("No se pudo abrir el archivo")
+        }.onFailure { android.widget.Toast.makeText(this,"No se pudo exportar",android.widget.Toast.LENGTH_LONG).show() }
+        exportId=null
+    }
     private val categories = listOf(
+        Triple("routes", R.id.nav_routes, R.id.group_routes),
         Triple("connection", R.id.nav_connection, R.id.group_connection),
         Triple("sensors", R.id.nav_sensors, R.id.group_sensors),
         Triple("voice", R.id.nav_voice, R.id.group_voice),
@@ -158,7 +180,7 @@ class SettingsActivity : AppCompatActivity() {
     )
     private val categoryTitles = mapOf(
         "connection" to "Conexión", "sensors" to "GPS y sensores", "voice" to "Voz",
-        "control" to "Control de Android", "rules" to "Funciones y eventos",
+        "routes" to "Seguimiento de ruta", "control" to "Control de Android", "rules" to "Funciones y eventos",
         "diagnostics" to "Diagnóstico", "about" to "Acerca de"
     )
     private var category: String? = null
@@ -188,6 +210,8 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<android.view.View>(R.id.settings_back).visibility =
             if (key == null) android.view.View.GONE else android.view.View.VISIBLE
         findViewById<TextView>(R.id.settings_title).text = categoryTitles[key] ?: "Configuración"
+        if (key == "routes") panels.routes()
+        if (key == "control") panels.control()
         if (key == "diagnostics") {
             findViewById<TextView>(R.id.diagnostic_status).text =
                 "WebSocket · ${DeviceSocketTransport.status()}\n${NetworkGate.status(this)}"
@@ -212,11 +236,13 @@ class SettingsActivity : AppCompatActivity() {
         override fun run() {
             this@SettingsActivity.findViewById<TextView>(R.id.network_status).text = NetworkGate.status(this@SettingsActivity)
             findViewById<TextView>(R.id.transport_status).text = "WebSocket · ${if (ConnectionState.enabled(this@SettingsActivity)) DeviceSocketTransport.status() else "Desconectado"}"
+            if(category=="routes") panels.refreshRoutes()
             networkHandler.postDelayed(this, 3000)
         }
     }
     override fun onResume() {
         super.onResume()
+        if (::panels.isInitialized) { if(category=="control") panels.control(); if(category=="routes") panels.routes() }
         networkHandler.post(updateNetwork)
     }
     override fun onPause() {

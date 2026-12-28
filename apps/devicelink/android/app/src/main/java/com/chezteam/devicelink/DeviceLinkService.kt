@@ -16,6 +16,7 @@ class DeviceLinkService : Service() {
             if (!running) return
             RemoteGpsConnection.check()
             RecurringTimers.tick(this@DeviceLinkService)
+            RouteTracker.tick(this@DeviceLinkService)
             if (++ticks % 5 == 0) LocationFeatures.refresh(this@DeviceLinkService)
             if (ticks % 30 == 0 && DeviceSocketTransport.status() == "Conectado")
                 EventSender.send(this@DeviceLinkService) {}
@@ -32,7 +33,7 @@ class DeviceLinkService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val location = LocationFeatures.permission(this) && listOf("continuous_gps", "gps", "speed", "geofences", "speed_alarms").any { LocationFeatures.enabled(this, it) }
+        val location = LocationFeatures.permission(this) && (RouteTracker.hasDemand(this) || listOf("continuous_gps", "gps", "speed", "geofences", "speed_alarms").any { LocationFeatures.enabled(this, it) })
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             var types = if (android.os.Build.VERSION.SDK_INT >= 34) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
             if (location) types = types or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION

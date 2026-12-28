@@ -94,7 +94,7 @@ export class DeviceSocket {
       ws.serializeAttachment({...current,sent:current.sent.filter(id=>id!==msg.commandId)});
       await this.push();return;
     }
-    if(!["result","event","live"].includes(msg.kind) || typeof msg.id!=="string" || msg.id.length>100 || !msg.body || typeof msg.body!=="object") {
+    if(!["result","event","live","route_points"].includes(msg.kind) || typeof msg.id!=="string" || msg.id.length>100 || !msg.body || typeof msg.body!=="object") {
       ws.close(1008,"Invalid operation");return;
     }
     try {
