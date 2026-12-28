@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 const root=path.resolve(import.meta.dirname,".."), secret="synthetic-test-secret-not-for-production";
 const mf=new Miniflare({workers:[
- {name:"backend",modules:true,modulesRoot:root,scriptPath:root+"/mcp/dist/server/index.js",compatibilityDate:"2026-07-28",d1Databases:{DB:"test"},serviceBindings:{CHANNEL:"channel",LEGACY_CHANNEL:"legacy"},bindings:{PAIRING_SECRET:secret,CHANNEL_BRIDGE_SECRET:secret}},
+ {name:"backend",modules:true,modulesRoot:root,scriptPath:root+"/mcp/dist/server/index.js",compatibilityDate:"2026-07-28",d1Databases:{DB:"test"},serviceBindings:{CHANNEL:"channel",LEGACY_CHANNEL:"legacy",PAIR:"pair"},bindings:{PAIRING_SECRET:secret,CHANNEL_BRIDGE_SECRET:secret}},
  {name:"pair",modules:true,modulesRoot:root,scriptPath:root+"/pairing/dist/server/index.js",compatibilityDate:"2026-07-28",serviceBindings:{BACKEND:"backend"},bindings:{PAIRING_SECRET:secret,PRIVATE_SITE_URL:"https://backend.test",PRIVATE_SITE_BEARER:"synthetic",CHANNEL_SITE_URL:"https://backend.test",CHANNEL_SITE_BEARER:"synthetic",CHANNEL_BRIDGE_SECRET:secret}},
  {name:"legacy",modules:true,modulesRoot:root,scriptPath:root+"/cloudflare/legacy-worker.mjs",compatibilityDate:"2026-07-28",durableObjects:{DEVICELINK_SOCKETS:{className:"DeviceSocket",useSQLite:true}},serviceBindings:{PAIR:"pair"}},
  {name:"channel",modules:true,modulesRoot:root,scriptPath:root+"/cloudflare/worker.mjs",compatibilityDate:"2026-07-28",durableObjects:{DEVICELINK_SOCKETS:{className:"DeviceSocket",scriptName:"legacy",useSQLite:true}},serviceBindings:{PAIR:"pair"}}

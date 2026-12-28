@@ -201,6 +201,17 @@ async function channelSelfTestOne(env,channelUrl,legacy) {
     return JSON.parse(data.result.content[0].text);
   };
   try {
+    stage="http";
+    const httpGet=async (base,binding)=> {
+      const response=await (binding ? binding.fetch.bind(binding) : fetch)(base+"/api/device/commands",{
+        headers:{Authorization:"Bearer "+device.token},redirect:"manual",signal:AbortSignal.timeout(10000)});
+      if(response.status!==200) throw Error("HTTP failed");
+      const data=await response.json();
+      if(!Array.isArray(data.commands) || data.commands.length) throw Error("Unexpected HTTP response");
+    };
+    await httpGet(CHANNEL_URL,env.CHANNEL);
+    await httpGet("https://devicelink-pair.ezequielpanza.chatgpt.site",env.PAIR);
+    stage="connect";
     const connect=await (legacy && env.LEGACY_CHANNEL ? env.LEGACY_CHANNEL.fetch.bind(env.LEGACY_CHANNEL) : env.CHANNEL && !legacy ? env.CHANNEL.fetch.bind(env.CHANNEL) : fetch)(channelUrl+"/socket",{
       headers:{Upgrade:"websocket",Authorization:"Bearer "+device.token},redirect:"manual",signal:AbortSignal.timeout(10000)});
     if(connect.status!==101 || !connect.webSocket) {stage="connect_http_"+connect.status; throw Error("Upgrade failed");}
@@ -223,7 +234,15 @@ async function channelSelfTestOne(env,channelUrl,legacy) {
     if(!reply.ok) throw Error("Result rejected");
     const result=await rpcTest("devicelink_get_command_result",{commandId:command.id});
     if(result.status!=="completed") throw Error("Result not persisted");
-    return {synthetic:true,upgrade:true,ping:true,delivery:true,ack:true,result:true,latencyMs};
+    stage="reconnect";
+    ws.close(1000,"Reconnect test"); messages.length=0;
+    const again=await (legacy && env.LEGACY_CHANNEL ? env.LEGACY_CHANNEL.fetch.bind(env.LEGACY_CHANNEL) : env.CHANNEL && !legacy ? env.CHANNEL.fetch.bind(env.CHANNEL) : fetch)(channelUrl+"/socket",{
+      headers:{Upgrade:"websocket",Authorization:"Bearer "+device.token},redirect:"manual",signal:AbortSignal.timeout(10000)});
+    if(again.status!==101 || !again.webSocket) throw Error("Reconnect failed");
+    ws=again.webSocket; ws.addEventListener("message",e=>messages.push(String(e.data))); ws.accept();
+    ws.send("ping"); await wait(x=>x==="pong");
+    if(messages.some(x=>x.startsWith("{") && JSON.parse(x).kind==="command")) throw Error("Duplicate command");
+    return {synthetic:true,http:true,upgrade:true,ping:true,delivery:true,ack:true,result:true,reconnect:true,latencyMs};
   } catch (e) {return {synthetic:true,passed:false,stage,errorType:e instanceof Error ? e.name : "unknown"}}
   finally {
     try{ws?.close(1000,"Test complete")}catch{}

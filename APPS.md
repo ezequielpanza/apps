@@ -13,4 +13,4 @@
 | TravelMap Animator | apps/travelmap-animator | travelmap-animator | https://travelmap-animator.pages.dev | PWA HTML/CSS/JS + Leaflet |
 | Windy Route Builder | apps/windy-route-builder | windy-route-builder | https://windy-route-builder.pages.dev | Plugin Windy + HTML/CSS/JS |
 | Wise Steps | apps/wise-steps | wise-steps | https://wise-steps.pages.dev | PWA HTML/CSS/JS |
-| DeviceLink channel | apps/devicelink-channel | devicelink-channel | https://devicelink-channel.ezequielpanza.workers.dev | Cloudflare Worker + SQLite Durable Objects |
+| DeviceLink | apps/devicelink | devicelink | https://devicelink.ezequielpanza.workers.dev | Android, MCP y Cloudflare Worker + SQLite Durable Objects |

@@ -1,0 +1,20 @@
+name: Release DeviceLink 0.3.26
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-devicelink-0326.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish verified signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/388c6351ad93450844af6474c2f94510bc8e1757" --jq .content | base64 -d > DeviceLink-v0.3.26.apk
+          echo 'cb0c6f81b295c9edde313c4c15d2025fb7c58111061ca982af7dd75e4ee6e531  DeviceLink-v0.3.26.apk' | sha256sum -c -
+          gh release create devicelink-v0.3.26 --target "$GITHUB_SHA" --title "DeviceLink 0.3.26" --notes "Canonical devicelink Worker, shared legacy queue and compatible MCP. HTTP remains default. Synthetic production and local integration tests passed." DeviceLink-v0.3.26.apk

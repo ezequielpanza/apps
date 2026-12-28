@@ -1,7 +1,7 @@
 name: Deploy DeviceLink
 on:
   push:
-    branches: [devicelink-0326, main]
+    branches: [main]
     paths:
       - 'apps/devicelink/cloudflare/worker.mjs'
       - 'apps/devicelink/cloudflare/wrangler.toml'
