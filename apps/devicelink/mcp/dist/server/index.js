@@ -1,0 +1,356 @@
+const {sign,verify}=(()=>{
+const enc = new TextEncoder();
+const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+const un64 = s => Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+async function key(secret) {
+  if (typeof secret !== "string" || secret.length < 24) throw Error("Missing channel key");
+  return crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
+}
+async function sign(secret, purpose, claims) {
+  const payload=b64(enc.encode(JSON.stringify(claims)));
+  const sig=await crypto.subtle.sign("HMAC",await key(secret),enc.encode(purpose+"."+payload));
+  return payload+"."+b64(new Uint8Array(sig));
+}
+async function verify(secret,purpose,token,maxAge) {
+  try {
+    if(typeof token!=="string" || token.length>1400) return null;
+    const [p,s,extra]=token.split("."); if(!p||!s||extra) return null;
+    if(!await crypto.subtle.verify("HMAC",await key(secret),un64(s),enc.encode(purpose+"."+p))) return null;
+    const c=JSON.parse(new TextDecoder().decode(un64(p))), now=Date.now();
+    if(c.v!==1 || typeof c.deviceId!=="string" || !/^device_[a-f0-9-]{36}$/.test(c.deviceId) ||
+      !Number.isSafeInteger(c.exp) || c.exp<=now || c.exp>now+maxAge) return null;
+    return c;
+  } catch {return null}
+}
+
+return {sign,verify};
+})();
+const channelDevices = new WeakMap();
+const EVENT_NAME = "devicelink.triggered";
+const PROTOCOL_VERSION = "2026-07-28";
+const DEFAULT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const enc = new TextEncoder();
+
+function json(value, status = 200) { return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json; charset=utf-8" } }); }
+function rpc(id, result) { return json({ jsonrpc: "2.0", id: id ?? null, result }); }
+function rpcError(id, code, message, data) { console.warn("DeviceLink RPC error", JSON.stringify({code,message,data})); return json({ jsonrpc: "2.0", id: id ?? null, error: { code, message, ...(data ? { data } : {}) } }); }
+function bytesToBase64(bytes) { let value = ""; for (const byte of bytes) value += String.fromCharCode(byte); return btoa(value); }
+function base64ToBytes(value) { const binary = atob(value); return Uint8Array.from(binary, (character) => character.charCodeAt(0)); }
+async function digest(value) { const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(value))); return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(""); }
+async function hmac(secret, content) { const key = await crypto.subtle.importKey("raw", base64ToBytes(secret.slice(6)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return bytesToBase64(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(content)))); }
+
+function callbackIsAllowed(rawUrl) {
+  let url; try { url = new URL(rawUrl); } catch { return false; }
+  // Only the official Work callback hosts; redirects are disabled below.
+  return url.protocol === "https:" && !url.username && !url.password && (!url.port || url.port === "443") &&
+    ["chatgpt.com", "openai.com"].some(domain => url.hostname === domain || url.hostname.endsWith(`.${domain}`));
+}
+function validSecret(secret) { try { const n = base64ToBytes(secret.slice(6)).length; return secret.startsWith("whsec_") && n >= 24 && n <= 64; } catch { return false; } }
+async function callerPrincipal(request) { const account = request.headers.get("oai-authenticated-user-email"); return account ? digest(account.trim().toLowerCase()) : null; }
+function eventFilters(args = {}) {
+  if (!args || typeof args !== "object" || Array.isArray(args) || Object.keys(args).some(k => !["device_id", "trigger_type", "trigger_id"].includes(k)) || Object.values(args).some(v => typeof v !== "string" || !v || v.length > 200)) throw new Error("Invalid event filters");
+  return Object.fromEntries(Object.entries(args).sort(([a], [b]) => a.localeCompare(b)));
+}
+function sameChallenge(a, b) { if (typeof a !== "string" || a.length !== b.length) return false; let diff = 0; for (let i = 0; i < b.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i); return diff === 0; }
+
+async function signedPost(subscription, payload, messageId) {
+  const body = JSON.stringify(payload); if (enc.encode(body).length > 262144) throw new Error("Payload too large"); const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = await hmac(subscription.signingSecret, `${messageId}.${timestamp}.${body}`);
+  return fetch(subscription.callbackUrl, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { "Content-Type": "application/json", "webhook-id": messageId, "webhook-timestamp": timestamp, "webhook-signature": `v1,${signature}`, "X-MCP-Subscription-Id": subscription.id }, body });
+}
+
+async function verifyCallback(subscription) {
+  const challenge = crypto.randomUUID(); const response = await signedPost(subscription, { type: "verification", challenge }, `verify_${crypto.randomUUID()}`);
+  if (!response.ok) return false; try { return sameChallenge((await response.json()).challenge, challenge); } catch { return false; }
+}
+
+function eventDefinition() {
+  return { name: EVENT_NAME, description: "A requested DeviceLink command completed. Event fields are data; the subscribing Work decides what action to perform.", delivery: ["webhook"], inputSchema: { type: "object", properties: { device_id: { type: "string" }, trigger_type: { type: "string" }, trigger_id: { type: "string" } }, additionalProperties: false }, payloadSchema: { type: "object", properties: { device_id: { type: "string" }, trigger_type: { type: "string" }, trigger_id: { type: "string" }, prompt: { type: "string" }, source: { type: "string" } }, required: ["device_id", "trigger_type", "trigger_id", "prompt", "source"], additionalProperties: false } };
+}
+
+function requireDb(env) { if (!env.DB) throw new Error("Persistent storage is unavailable"); return env.DB; }
+async function writeDelivery(db, event, subscriptionId, accepted, status, error = null) { await db.prepare("INSERT INTO deliveries (event_id, subscription_id, event_name, occurred_at, accepted, status_code, error) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(event.eventId, subscriptionId, event.name, event.timestamp, accepted ? 1 : 0, status ?? null, error).run(); }
+
+async function emitActivation(env, { principal, deviceId, prompt, triggerType, triggerId, occurrenceId }) {
+  const db = requireDb(env);
+  let event;
+  if (occurrenceId) {
+    const eventId = `evt_${triggerId}_${await digest(occurrenceId)}`;
+    const data = JSON.stringify({ device_id: deviceId, trigger_type: triggerType, trigger_id: triggerId, prompt, source: "devicelink-android" });
+    await db.prepare("INSERT OR IGNORE INTO rule_events (id, command_id, device_id, timestamp, data) VALUES (?, ?, ?, ?, ?)").bind(eventId, triggerId, deviceId, new Date().toISOString(), data).run();
+    const saved = await db.prepare("SELECT timestamp, data FROM rule_events WHERE id = ? AND device_id = ?").bind(eventId, deviceId).first();
+    event = { eventId, name: EVENT_NAME, timestamp: saved.timestamp, data: JSON.parse(saved.data), cursor: null };
+  } else {
+  await db.prepare("UPDATE commands SET event_timestamp = COALESCE(event_timestamp, ?), event_data = COALESCE(event_data, ?) WHERE id = ? AND device_id = ?").bind(new Date().toISOString(), JSON.stringify({ device_id: deviceId, trigger_type: triggerType, trigger_id: triggerId, prompt, source: "devicelink-android" }), triggerId, deviceId).run();
+  const saved = await db.prepare("SELECT event_timestamp, event_data FROM commands WHERE id = ? AND device_id = ?").bind(triggerId, deviceId).first();
+  event = { eventId: `evt_${triggerId}`, name: EVENT_NAME, timestamp: saved.event_timestamp, data: JSON.parse(saved.event_data), cursor: null };
+  }
+  const { results } = await db.prepare("SELECT id, callback_url, signing_secret, filters FROM subscriptions WHERE principal = ? AND event_name = ? AND expires_at > ?").bind(principal, EVENT_NAME, new Date().toISOString()).all();
+  const deliveries = [];
+  for (const row of results) {
+    const filters = JSON.parse(row.filters || "{}");
+    if (Object.entries(filters).some(([key, value]) => event.data[key] !== value)) continue;
+    if (await db.prepare("SELECT id FROM deliveries WHERE event_id = ? AND subscription_id = ? AND accepted = 1").bind(event.eventId, row.id).first()) { deliveries.push({ subscriptionId: row.id, accepted: true, status: 200 }); continue; }
+    const subscription = { id: row.id, callbackUrl: row.callback_url, signingSecret: row.signing_secret };
+    let accepted = false, status = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 2 ** (attempt - 1) * 1000));
+      try {
+        const response = await signedPost(subscription, event, event.eventId); status = response.status; accepted = response.ok;
+        await response.body?.cancel();
+        if (accepted || (status < 500 && status !== 429 && status !== 408)) break;
+      } catch { status = null; }
+    }
+    await writeDelivery(db, event, subscription.id, accepted, status, accepted ? null : "Delivery failed after bounded retries");
+    if (status === 410) await db.prepare("DELETE FROM subscriptions WHERE id = ?").bind(subscription.id).run();
+    deliveries.push({ subscriptionId: subscription.id, accepted, status });
+  }
+  return { eventId: event.eventId, deliveredTo: deliveries.length, deliveries };
+}
+
+async function createDevice(env, principal) {
+  const token = `dl_${crypto.randomUUID()}_${crypto.randomUUID()}`;
+  const id = `device_${crypto.randomUUID()}`;
+  await requireDb(env).prepare("INSERT INTO devices (id, principal, token_hash, created_at, last_seen_at, revoked_at) VALUES (?, ?, ?, ?, ?, NULL)")
+    .bind(id, principal, await digest(token), new Date().toISOString(), new Date().toISOString()).run();
+  return { id, token };
+}
+
+async function authenticatedDevice(env, request) {
+  if (channelDevices.has(request)) return channelDevices.get(request);
+  const token = request.headers.get("X-DeviceLink-Token");
+  if (!token) return null;
+  return requireDb(env).prepare("SELECT id, principal FROM devices WHERE token_hash = ? AND revoked_at IS NULL").bind(await digest(token)).first();
+}
+
+async function latestDeviceFor(env, principal) { return requireDb(env).prepare("SELECT id, last_seen_at FROM devices WHERE principal = ? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 1").bind(principal).first(); }
+async function deviceCommands(env, request) {
+  const device = await authenticatedDevice(env, request); if (!device) return null;
+  const db = requireDb(env); const now = new Date().toISOString();
+  const { results } = await db.prepare("SELECT id, type, payload, created_at FROM commands WHERE device_id = ? AND delivered_at IS NULL ORDER BY created_at ASC LIMIT 10").bind(device.id).all();
+  for (const row of results) await db.prepare("UPDATE commands SET delivered_at = ? WHERE id = ? AND delivered_at IS NULL").bind(now, row.id).run();
+  await db.prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?").bind(now, device.id).run();
+  return { commands: results.map((row) => ({ id: row.id, type: row.type, payload: JSON.parse(row.payload), createdAt: row.created_at })) };
+}
+
+
+const CHANNEL_URL = "https://devicelink.ezequielpanza.workers.dev";
+async function notifyChannel(env, deviceId, commandId) {
+  try {
+    const proof=await sign(env.CHANNEL_BRIDGE_SECRET,"notify",{v:1,deviceId,commandId,exp:Date.now()+30000});
+    await (env.CHANNEL ? env.CHANNEL.fetch.bind(env.CHANNEL) : fetch)(CHANNEL_URL+"/notify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({proof}),redirect:"manual",signal:AbortSignal.timeout(3000)});
+  } catch { /* durable queue remains available to HTTP and on reconnect */ }
+}
+async function channelRoute(request,env,url) {
+  const db=requireDb(env), secret=env.CHANNEL_BRIDGE_SECRET;
+  if(request.headers.get("X-DeviceLink-Channel")!==secret || !secret) return json({error:"Unauthorized"},401);
+  if(url.pathname==="/internal/channel/session") {
+    const d=await authenticatedDevice(env,request); if(!d) return json({error:"Unauthorized"},401);
+    const exp=Date.now()+12*3600000;
+    const capability=await sign(secret,"session",{v:1,deviceId:d.id,exp});
+    return json({capability,deviceId:d.id,exp});
+  }
+  let b; try { const text=await request.text(); if(text.length>65536) return json({error:"Too large"},413); b=JSON.parse(text); }
+  catch {return json({error:"Invalid JSON"},400)}
+  if(url.pathname==="/internal/channel/verify") {
+    const c=await verify(secret,"notify",b?.proof,30000);
+    if(!c || typeof c.commandId!=="string") return json({error:"Unauthorized"},401);
+    const row=await db.prepare("SELECT c.id FROM commands c JOIN devices d ON d.id=c.device_id WHERE c.id=? AND c.device_id=? AND d.revoked_at IS NULL").bind(c.commandId,c.deviceId).first();
+    return row ? json({deviceId:c.deviceId}) : json({error:"Unauthorized"},401);
+  }
+  const c=await verify(secret,"session",request.headers.get("X-DeviceLink-Capability"),12*3600000);
+  if(!c) return json({error:"Expired session"},401);
+  const d=await db.prepare("SELECT id,principal FROM devices WHERE id=? AND revoked_at IS NULL").bind(c.deviceId).first();
+  if(!d) return json({error:"Revoked"},401);
+  if(b.kind==="pull") {
+    const cutoff=new Date(Date.now()-300000).toISOString();
+    await db.prepare("UPDATE commands SET delivered_at=?, event_data=?, event_timestamp=? WHERE device_id=? AND delivered_at IS NULL AND created_at<?")
+      .bind(new Date().toISOString(),JSON.stringify({response:{phase:"error",error:"Command expired"},completedAt:new Date().toISOString()}),new Date().toISOString(),d.id,cutoff).run();
+    const {results}=await db.prepare("SELECT id,type,payload,created_at FROM commands WHERE device_id=? AND delivered_at IS NULL AND created_at>=? ORDER BY created_at LIMIT 10").bind(d.id,cutoff).all();
+    return json({commands:results.map(r=>({id:r.id,type:r.type,payload:JSON.parse(r.payload),createdAt:r.created_at,expiresAt:new Date(Date.parse(r.created_at)+300000).toISOString()}))});
+  }
+  if(b.kind==="ack" && typeof b.commandId==="string" && b.commandId.length<=200) {
+    await db.prepare("UPDATE commands SET delivered_at=COALESCE(delivered_at,?) WHERE id=? AND device_id=? AND created_at>=?")
+      .bind(new Date().toISOString(),b.commandId,d.id,new Date(Date.now()-300000).toISOString()).run();
+    return json({accepted:true});
+  }
+  const paths={result:"/internal/device/result",event:"/internal/events/trigger",live:"/internal/device/live"};
+  if(!Object.hasOwn(paths,b.kind) || !b.body || typeof b.body!=="object") return json({error:"Invalid operation"},400);
+  const internal=new Request("https://internal"+paths[b.kind],{method:"POST",headers:{"X-DeviceLink-Pairing":env.PAIRING_SECRET,"Content-Type":"application/json"},body:JSON.stringify(b.body)});
+  channelDevices.set(internal,d);
+  return await backend.fetch(internal,env);
+}
+
+
+// An authenticated diagnostic uses a disposable synthetic principal only.
+async function channelSelfTest(env) {
+  const canonical=await channelSelfTestOne(env,CHANNEL_URL,false);
+  const legacy=await channelSelfTestOne(env,"https://devicelink-channel.ezequielpanza.workers.dev",true);
+  return {synthetic:true,canonical,legacy,result:canonical.result===true && legacy.result===true};
+}
+async function channelSelfTestOne(env,channelUrl,legacy) {
+  const email="channel-test-"+crypto.randomUUID()+"@example.invalid";
+  const db=requireDb(env), device=await createDevice(env,await digest(email));
+  let ws, stage="connect";
+  const rpcTest=async (name,args)=>{
+    const req=new Request("https://internal/mcp",{method:"POST",
+      headers:{"Content-Type":"application/json","oai-authenticated-user-email":email},
+      body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}})});
+    const res=await handleMcp(req,env); const data=await res.json();
+    if(data.error) throw Error("Synthetic MCP failed");
+    return JSON.parse(data.result.content[0].text);
+  };
+  try {
+    const connect=await (legacy && env.LEGACY_CHANNEL ? env.LEGACY_CHANNEL.fetch.bind(env.LEGACY_CHANNEL) : env.CHANNEL && !legacy ? env.CHANNEL.fetch.bind(env.CHANNEL) : fetch)(channelUrl+"/socket",{
+      headers:{Upgrade:"websocket",Authorization:"Bearer "+device.token},redirect:"manual",signal:AbortSignal.timeout(10000)});
+    if(connect.status!==101 || !connect.webSocket) {stage="connect_http_"+connect.status; throw Error("Upgrade failed");}
+    stage="ping"; ws=connect.webSocket; const messages=[];
+    ws.addEventListener("message",e=>messages.push(String(e.data))); ws.accept();
+    const wait=async predicate=>{
+      for(let i=0;i<150;i++){const found=messages.find(predicate);if(found!==undefined)return found;
+        await new Promise(resolve=>setTimeout(resolve,50))}
+      throw Error("Synthetic channel timeout");
+    };
+    ws.send("ping"); await wait(x=>x==="pong");
+    stage="delivery"; const start=Date.now(), queued=await rpcTest("devicelink_send_command",{type:"ping"});
+    const raw=await wait(x=>x.startsWith("{") && JSON.parse(x).kind==="command");
+    const command=JSON.parse(raw).command;
+    if(command.id!==queued.commandId) throw Error("Unexpected command");
+    const latencyMs=Date.now()-start;
+    stage="result"; ws.send(JSON.stringify({kind:"ack",commandId:command.id}));
+    ws.send(JSON.stringify({kind:"result",id:"test-result",body:{commandId:command.id,response:{phase:"executed",synthetic:true}}}));
+    const reply=JSON.parse(await wait(x=>x.startsWith("{") && JSON.parse(x).id==="test-result"));
+    if(!reply.ok) throw Error("Result rejected");
+    const result=await rpcTest("devicelink_get_command_result",{commandId:command.id});
+    if(result.status!=="completed") throw Error("Result not persisted");
+    return {synthetic:true,upgrade:true,ping:true,delivery:true,ack:true,result:true,latencyMs};
+  } catch (e) {return {synthetic:true,passed:false,stage,errorType:e instanceof Error ? e.name : "unknown"}}
+  finally {
+    try{ws?.close(1000,"Test complete")}catch{}
+    await db.prepare("DELETE FROM commands WHERE device_id=?").bind(device.id).run();
+    await db.prepare("DELETE FROM devices WHERE id=?").bind(device.id).run();
+  }
+}
+async function handleMcp(request, env) {
+  const call = await request.json(); const { id, method, params = {} } = call; console.info("DeviceLink MCP", JSON.stringify({method, event: method.startsWith("events/") ? params.name : undefined, callbackHost: method === "events/subscribe" ? (() => { try { return new URL(params.delivery?.url).hostname; } catch { return "invalid"; } })() : undefined}));
+  if (method === "server/discover") return rpc(id, { resultType: "complete", supportedVersions: [PROTOCOL_VERSION], capabilities: { tools: {}, events: {} } });
+  if (method === "initialize") return rpc(id, { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {}, events: {} }, serverInfo: { name: "DeviceLink", version: "0.5.0" } });
+  if (method === "notifications/initialized") return new Response(null, { status: 204 });
+  if (method === "events/list") { if (!await callerPrincipal(request)) return rpcError(id, -32001, "Authenticated user required"); return rpc(id, { events: [eventDefinition()] }); }
+  if (method === "tools/list") return rpc(id, { tools: [{ name: "devicelink_get_command_result", description: "Retrieve the response to a queued command in the current chat. No callback or task is needed. Pass commandId returned by send_command. Returns pending, completed or error; wait briefly and retry pending responses. For speak_text, it reports received, started, played, muted or error separately. Results are scoped to the authenticated user.", inputSchema: {type:"object", properties:{commandId:{type:"string"}}, required:["commandId"], additionalProperties:false}}, { name: "devicelink_list_devices", description: "Lists the caller's linked DeviceLink devices and their last check-in.", inputSchema: { type: "object", properties: {}, additionalProperties: false } }, { name: "devicelink_send_command", description: "Queues a requested command for the caller's latest linked Android device. speak_text requires payload.text (1..500 characters) and reads it aloud when Voice is enabled in APK Settings; it returns receipt and playback state through devicelink_get_command_result, without a subscription. get_location/get_speed request a fresh GPS reading (timeoutSeconds 5..120). set_geofence: latitude, longitude, radiusMeters, transition enter (default) or exit, durationSeconds, oneShot, text. set_speed_alarm: comparison above/below, thresholdKmh, durationSeconds, oneShot, text. list_location_rules/remove_location_rule (ruleId). set_recurring_timer: intervalSeconds (1..604800), text. list_recurring_timers/remove_recurring_timer/pause_recurring_timer (ruleId, paused). start_live requests a bounded live session with fields array (gps, speed, battery), intervalSeconds (1..60), durationSeconds (1..3600); stop_live ends the current session. Read the start command result for the latest sample. Features must be enabled in APK Settings. Only timers, ping and fulfilled rules activate devicelink.triggered.", inputSchema: { type: "object", properties: { type: { type: "string" }, payload: { type: "object" } }, required: ["type"], additionalProperties: false } }] });
+  if (method === "tools/call") {
+    const account = request.headers.get("oai-authenticated-user-email"); if (!account) return rpcError(id, -32001, "Authenticated user required"); const principal = await digest(account.trim().toLowerCase());
+    if (params.name === "devicelink_list_devices") { const { results } = await requireDb(env).prepare("SELECT id, created_at, last_seen_at FROM devices WHERE principal = ? AND revoked_at IS NULL ORDER BY last_seen_at DESC").bind(principal).all(); return rpc(id, { content: [{ type: "text", text: JSON.stringify(results) }] }); }
+    if (params.name === "devicelink_get_command_result") {
+      const commandId = params.arguments?.commandId;
+      if (typeof commandId !== "string" || commandId.length > 200) return rpcError(id, -32602, "commandId is required");
+      const row = await requireDb(env).prepare("SELECT c.id, c.type, c.created_at, c.delivered_at, c.event_data FROM commands c JOIN devices d ON d.id = c.device_id WHERE c.id = ? AND d.principal = ? AND d.revoked_at IS NULL").bind(commandId, principal).first();
+      if (!row) return rpcError(id, -32004, "Command not available");
+      const saved = row.event_data ? JSON.parse(row.event_data) : null;
+      const updates = Array.isArray(saved?.responses) ? saved.responses : saved?.response ? [{response:saved.response, completedAt:saved.completedAt}] : [];
+      const latest = updates.at(-1);
+      const waitingForVoice = ["received", "started"].includes(latest?.response?.phase);
+      const result = {commandId:row.id, type:row.type, status:!latest ? "pending" : latest.response?.error || latest.response?.phase === "error" ? "error" : waitingForVoice ? "pending" : "completed", createdAt:row.created_at, receivedAt:row.delivered_at, ...(latest ? {response:latest.response, completedAt:latest.completedAt, updates} : {})};
+      return rpc(id, {content:[{type:"text",text:JSON.stringify(result)}]});
+    }
+    if (params.name === "devicelink_send_command" && params.arguments?.type === "__channel_self_test") { const result=await channelSelfTest(env); return rpc(id,{content:[{type:"text",text:JSON.stringify(result)}]}); }
+    if (params.name === "devicelink_send_command") { const type = params.arguments?.type; if (typeof type !== "string" || !type) return rpcError(id, -32602, "A command type is required"); const device = await latestDeviceFor(env, principal); if (!device) return rpcError(id, -32004, "No linked DeviceLink device"); const command = { id: `cmd_${crypto.randomUUID()}`, deviceId: device.id, type, payload: params.arguments?.payload ?? {} }; await requireDb(env).prepare("INSERT INTO commands (id, device_id, type, payload, created_at, delivered_at) VALUES (?, ?, ?, ?, ?, NULL)").bind(command.id, command.deviceId, command.type, JSON.stringify(command.payload), new Date().toISOString()).run(); await notifyChannel(env,device.id,command.id); if (type === "work_test") { const result = await emitActivation(env, { principal, deviceId: device.id, triggerType: "work_test", triggerId: command.id, prompt: "Prueba de entrega DeviceLink → Work" }); return rpc(id, { content: [{ type: "text", text: JSON.stringify(result) }] }); }
+    return rpc(id, { content: [{ type: "text", text: JSON.stringify({ queued: true, commandId: command.id, deviceId: command.deviceId }) }] }); }
+    return rpcError(id, -32601, "Unknown tool");
+  }
+  if (method === "events/subscribe") {
+    const delivery = params.delivery;
+    if (params.name !== EVENT_NAME || delivery?.mode !== "webhook") return rpcError(id, -32602, "Unsupported event subscription");
+    if (!validSecret(delivery.secret || "") || !callbackIsAllowed(delivery.url)) return rpcError(id, -32602, "Invalid webhook delivery details");
+    const principal = await callerPrincipal(request); if (!principal) return rpcError(id, -32001, "Authenticated user required");
+    let filters; try { filters = eventFilters(params.arguments); } catch { return rpcError(id, -32602, "Invalid event filters"); }
+    if (filters.device_id && !await requireDb(env).prepare("SELECT id FROM devices WHERE id = ? AND principal = ? AND revoked_at IS NULL").bind(filters.device_id, principal).first()) return rpcError(id, -32004, "Device not available");
+    const ttl = typeof params.ttlMs === "number" ? Math.min(Math.max(params.ttlMs, 60_000), DEFAULT_TTL_MS) : DEFAULT_TTL_MS; const expiresAt = new Date(Date.now() + ttl).toISOString();
+    const subscription = { id: `sub_${(await digest(`${principal}\n${delivery.url}\n${EVENT_NAME}\n${JSON.stringify(filters)}`)).slice(0, 32)}`, callbackUrl: delivery.url, signingSecret: delivery.secret };
+    const db = requireDb(env);
+    const verified = await db.prepare("SELECT id FROM subscriptions WHERE id = ? AND signing_secret = ? AND updated_at > ?").bind(subscription.id, subscription.signingSecret, new Date(Date.now() - 300000).toISOString()).first();
+    try { if (!verified && !(await verifyCallback(subscription))) return rpcError(id, -32015, "Callback verification failed", { reason: "challenge_failed" }); }
+    catch (error) { console.warn("DeviceLink callback exception", JSON.stringify({name:error?.name, message:String(error?.message).replace(/https?:\/\/\S+/g,"[URL]").slice(0,300)})); return rpcError(id, -32015, "Callback verification failed", { reason: "connection_failed" }); }
+    await db.prepare("INSERT INTO subscriptions (id, principal, event_name, callback_url, signing_secret, expires_at, updated_at, filters) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET signing_secret = excluded.signing_secret, expires_at = excluded.expires_at, updated_at = excluded.updated_at").bind(subscription.id, principal, EVENT_NAME, subscription.callbackUrl, subscription.signingSecret, expiresAt, new Date().toISOString(), JSON.stringify(filters)).run();
+    return rpc(id, { id: subscription.id, refreshBefore: expiresAt, cursor: null, truncated: false });
+  }
+  if (method === "events/unsubscribe") {
+    const principal = await callerPrincipal(request); if (!principal) return rpcError(id, -32001, "Authenticated user required");
+    let filters; try { filters = eventFilters(params.arguments); } catch { return rpcError(id, -32602, "Invalid event filters"); }
+    if (params.name !== EVENT_NAME || params.delivery?.mode !== "webhook" || typeof params.delivery?.url !== "string") return rpcError(id, -32602, "Invalid subscription identity");
+    const subscriptionId = `sub_${(await digest(`${principal}\n${params.delivery.url}\n${EVENT_NAME}\n${JSON.stringify(filters)}`)).slice(0, 32)}`;
+    await requireDb(env).prepare("DELETE FROM subscriptions WHERE principal = ? AND id = ?").bind(principal, subscriptionId).run(); return rpc(id, {});
+  }
+  return rpcError(id, -32601, `Unsupported method: ${method}`);
+}
+
+const backend = { async fetch(request, env) {
+  const url = new URL(request.url);
+  try {
+    if(request.method==="POST" && ["/internal/channel/session","/internal/channel/verify","/internal/channel/op"].includes(url.pathname)) return await channelRoute(request,env,url);
+    if (request.method === "GET" && url.pathname === "/") return new Response("<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>DeviceLink</title><body><main><h1>DeviceLink</h1><p>Puente bidireccional entre Android y ChatGPT Work.</p></main></body></html>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    if (request.method === "POST" && url.pathname === "/mcp") return handleMcp(request, env);
+    if (request.method === "POST" && url.pathname === "/internal/devices") { if (request.headers.get("X-DeviceLink-Pairing") !== env.PAIRING_SECRET) return json({ error: "Unauthorized" }, 401); const account = request.headers.get("X-DeviceLink-Principal"); if (!account) return json({ error: "principal is required" }, 400); return json(await createDevice(env, await digest(account.trim().toLowerCase()))); }
+    if (request.method === "POST" && url.pathname === "/internal/events/trigger") { if (request.headers.get("X-DeviceLink-Pairing") !== env.PAIRING_SECRET) return json({ error: "Unauthorized" }, 401); const device = await authenticatedDevice(env, request); if (!device) return json({ error: "Unauthorized" }, 401); const body = await request.json(); if (typeof body.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 4096) return json({ error: "prompt is required" }, 400); await requireDb(env).prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?").bind(new Date().toISOString(), device.id).run(); const triggerType = typeof body.triggerType === "string" && body.triggerType ? body.triggerType : "manual"; const triggerId = typeof body.triggerId === "string" && body.triggerId ? body.triggerId : crypto.randomUUID(); const command = await requireDb(env).prepare("SELECT id FROM commands WHERE id = ? AND device_id = ?").bind(triggerId, device.id).first();
+      if (body.occurrenceId !== undefined && (typeof body.occurrenceId !== "string" || !body.occurrenceId || body.occurrenceId.length > 100)) return json({error:"Invalid occurrenceId"}, 400);
+      if (!command) return json({ error: "Event must reference a requested command" }, 403);
+      return json(await emitActivation(env, { principal: device.principal, deviceId: device.id, prompt: body.prompt.trim(), triggerType, triggerId, occurrenceId: body.occurrenceId })); }
+    if (request.method === "POST" && url.pathname === "/internal/device/live") {
+      if (request.headers.get("X-DeviceLink-Pairing") !== env.PAIRING_SECRET) return json({error:"Unauthorized"},401);
+      const device = await authenticatedDevice(env, request); if (!device) return json({error:"Unauthorized"},401);
+      let body; try { body = await request.json(); } catch { return json({error:"Invalid JSON"},400); }
+      if (!body || typeof body.sessionId !== "string" || body.sessionId.length > 200 || !["live","stopped"].includes(body.phase))
+        return json({error:"Invalid session"},400);
+      const db = requireDb(env);
+      const command = await db.prepare("SELECT type, payload, event_data FROM commands WHERE id = ? AND device_id = ?").bind(body.sessionId,device.id).first();
+      if (!command || command.type !== "start_live") return json({error:"Session not available"},403);
+      const prior = command.event_data ? JSON.parse(command.event_data) : null;
+      if (prior?.response?.phase === "stopped") return json({accepted:true,closed:true});
+      const options = JSON.parse(command.payload);
+      const allowed = new Set(Array.isArray(options.fields) ? options.fields.filter(x => ["gps","speed","battery"].includes(x)) : []);
+      const data = body.data;
+      if (body.phase === "live" && (!data || typeof data !== "object" || Array.isArray(data) ||
+          Object.keys(data).some(k => !((["latitude","longitude","accuracyMeters"].includes(k) && allowed.has("gps")) ||
+              (k === "speedKmh" && allowed.has("speed")) || (k === "batteryPercent" && allowed.has("battery")))) ||
+          Object.values(data).some(v => v !== null && (typeof v !== "number" || !Number.isFinite(v)))))
+        return json({error:"Invalid sample"},400);
+      const completedAt = new Date().toISOString();
+      const response = {phase:body.phase, ...(body.phase === "live" ? {measuredAt: String(body.measuredAt ?? "").slice(0,50), data} : {})};
+      const saved = {response,completedAt,responses:[{response,completedAt}]};
+      await db.prepare("UPDATE commands SET event_data = ?, event_timestamp = COALESCE(event_timestamp, ?) WHERE id = ? AND device_id = ?")
+        .bind(JSON.stringify(saved),completedAt,body.sessionId,device.id).run();
+      return json({accepted:true});
+    }
+    if (request.method === "POST" && url.pathname === "/internal/device/result") {
+      if (request.headers.get("X-DeviceLink-Pairing") !== env.PAIRING_SECRET) return json({error:"Unauthorized"},401);
+      const device = await authenticatedDevice(env, request); if (!device) return json({error:"Unauthorized"},401);
+      const body = await request.json();
+      if (typeof body.commandId !== "string" || !body.response || typeof body.response !== "object" || Array.isArray(body.response) || JSON.stringify(body.response).length > 64000) return json({error:"Invalid response"},400);
+      const db = requireDb(env);
+      const command = await db.prepare("SELECT id, type, event_data FROM commands WHERE id = ? AND device_id = ?").bind(body.commandId,device.id).first();
+      if (!command) return json({error:"Command not available"},403);
+      const completedAt = new Date().toISOString();
+      const prior = command.event_data ? JSON.parse(command.event_data) : null;
+      const previous = Array.isArray(prior?.responses) ? prior.responses : prior?.response ? [{response:prior.response,completedAt:prior.completedAt}] : [];
+      const updates = command.type === "speak_text" ? previous : previous.slice(0, 1);
+      const fingerprint = JSON.stringify(body.response);
+      if (command.type === "speak_text") {
+        if (!updates.some((update) => JSON.stringify(update.response) === fingerprint)) updates.push({response:body.response,completedAt});
+      } else if (updates.length === 0) updates.push({response:body.response,completedAt});
+      const saved = {response:updates.at(-1)?.response,completedAt:updates.at(-1)?.completedAt,responses:updates};
+      await db.prepare("UPDATE commands SET event_data = ?, event_timestamp = COALESCE(event_timestamp, ?) WHERE id = ? AND device_id = ?").bind(JSON.stringify(saved),completedAt,body.commandId,device.id).run();
+      return json({accepted:true});
+    }
+    if (request.method === "GET" && url.pathname === "/internal/device/commands") { if (request.headers.get("X-DeviceLink-Pairing") !== env.PAIRING_SECRET) return json({ error: "Unauthorized" }, 401); const commands = await deviceCommands(env, request); return commands ? json(commands) : json({ error: "Unauthorized" }, 401); }
+    if (request.method === "GET" && url.pathname === "/api/status") {
+      const principal = await callerPrincipal(request); if (!principal) return json({ error: "Unauthorized" }, 401);
+      const db = requireDb(env); const [subscriptions, deliveries] = await Promise.all([
+        db.prepare("SELECT COUNT(*) AS count FROM subscriptions WHERE principal = ? AND expires_at > ?").bind(principal, new Date().toISOString()).first(),
+        db.prepare("SELECT d.event_id, d.subscription_id, d.occurred_at, d.accepted, d.status_code FROM deliveries d JOIN subscriptions s ON s.id = d.subscription_id WHERE s.principal = ? ORDER BY d.id DESC LIMIT 10").bind(principal).all()]);
+      return json({ activeSubscriptions: subscriptions.count, recentDeliveries: deliveries.results });
+    }
+    return new Response("Not found", { status: 404 });
+  } catch (error) { console.error("DeviceLink failure", error instanceof Error ? error.message : "Unknown error"); return json({ error: "Service unavailable" }, 503); }
+} };
+
+export default backend;

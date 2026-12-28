@@ -1,0 +1,10 @@
+**/build/
+**/.gradle/
+**/.kotlin/
+**/node_modules/
+*.jks
+signing.properties
+local.properties
+.wrangler/
+.env*
+.dev.vars*

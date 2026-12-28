@@ -1,0 +1,13 @@
+name = "devicelink"
+main = "worker.mjs"
+compatibility_date = "2026-07-28"
+workers_dev = true
+
+# Keep the existing namespace, storage and hibernating sockets intact.
+[[durable_objects.bindings]]
+name = "DEVICELINK_SOCKETS"
+class_name = "DeviceSocket"
+script_name = "devicelink-channel"
+
+[observability]
+enabled = false
