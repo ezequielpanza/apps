@@ -14,3 +14,12 @@ Pendiente de validación física con un dispositivo de prueba autorizado el comp
 ## 0.3.35
 
 Pruebas sintéticas de colas, transiciones de red, GPS, permisos, seguimiento offline, validación MCP y compatibilidad del servidor. Sin acceso al S24 ni a la ruta activa. Las ventanas anteriores de 20 s y pausas de 30 s son una condición que puede perder fixes lentos, pero no demuestran la causa del hueco observado. Se necesita una prueba física separada con diagnóstico local para distinguir GNSS, permisos, suspensión y servicio foreground.
+
+## 0.3.36
+
+Pruebas Robolectric de lectura de PackageManager, sensores sintéticos, unidades,
+inventario y ciclo de vida del listener compartido. Pruebas del manejador MCP
+con SQLite temporal para lectura pendiente, versión informada, cliente antiguo
+y aislamiento entre dispositivos. Se conserva la suite de regresión anterior.
+No se accedió al S24 ni a su ruta. Disponibilidad de sensores, precisión física,
+consumo y comportamiento bajo Doze requieren validación en un dispositivo real.

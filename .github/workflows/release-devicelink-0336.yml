@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.36
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-devicelink-0336.yml]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/f84c647047b83ff9f714b7a976eae0539dc99141" --jq .content | base64 -d > DeviceLink-v0.3.36.apk
+          gh api "repos/$GH_REPO/git/blobs/a96e728064f9945c46642052e2dd58d49dcf9ac6" --jq .content | base64 -d > DeviceLink-v0.3.36-source.zip
+          echo 'fc2ae0e7fc0a4f9479d194d91899df941343dca2bbdee2658f2c90e82a6f2198  DeviceLink-v0.3.36.apk' | sha256sum -c
+          echo '8f239410022c4f85e264cffbb64c71eae1026c21865c5e9883849df906bca2b4  DeviceLink-v0.3.36-source.zip' | sha256sum -c
+          gh release create devicelink-v0.3.36 --target "$GITHUB_SHA" --title "DeviceLink 0.3.36" --notes "Consulta de versión instalada por MCP y sensores locales ampliados. Pruebas sintéticas; sin cambios de permisos ni transporte." DeviceLink-v0.3.36.apk DeviceLink-v0.3.36-source.zip

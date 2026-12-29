@@ -169,6 +169,13 @@ object EventSender {
                 queueResponse(context, commandId, JSONObject().put("phase", "error").put("error", "Orden caducada"))
                 continue
             }
+            if(type=="app_version") {
+                val result=runCatching { AppVersion.read(context) }.getOrElse {
+                    JSONObject().put("known",false).put("phase","error").put("error","No se pudo leer el paquete instalado")
+                }
+                queueResponse(context,commandId,result)
+                continue
+            }
             if(type=="travel_events") {
                 LocationFeatures.handler.post { TravelEvents.command(context,commandId,payload) };continue
             }

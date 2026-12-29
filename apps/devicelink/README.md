@@ -72,3 +72,27 @@ Pérdida y recuperación de conexión se habilitan por separado en Notificar a C
 El proveedor GPS se vuelve a solicitar si una demanda activa permanece sin fix válido. Las ventanas de adquisición de ruta permiten hasta 75 segundos y aplican pausas crecientes de 30 a 120 segundos. No se generan posiciones durante los cortes. El diagnóstico local conserva hasta 160 entradas sin coordenadas. Con consentimiento remoto local, consultar devicelink_travel_events con action=gps_diagnostics para obtener resumen y log.
 
 La causa del hueco físico informado sigue sin determinarse. Android puede suspender el proceso o denegar el servicio de ubicación en segundo plano. La detección y los reintentos dependen de que Android ejecute la aplicación. El ACK de nube no acredita recepción en una conversación.
+
+## 0.3.36 · Versión instalada y sensores locales
+
+Usá devicelink_app_version con deviceId. Consultá el commandId devuelto mediante
+devicelink_get_command_result. versionState=read contiene la lectura del paquete
+Android, con versionName, versionCode, firstInstalledAt, lastUpdatedAt y readAt
+(UTC). lastUpdatedAt es la fecha de actualización registrada por Android, no la
+fecha de compilación. Una APK antigua que responde sin versión devuelve unknown;
+sin respuesta el estado es pending. last_seen_at de la lista de dispositivos es
+histórico y no acredita una versión actual. get_settings también incluye
+appVersion cuando el control remoto local de ajustes está habilitado.
+
+La pantalla muestra ubicación, movimiento y orientación, entorno y energía.
+Altitud GPS sobre el elipsoide, rumbo de desplazamiento GPS y brújula magnética
+son lecturas distintas. La aceleración usa m/s², el giroscopio rad/s y la presión
+hPa. La temperatura ambiente requiere un sensor ambiental compatible y nunca
+se sustituye por la temperatura de la batería. Se pueden copiar los campos
+visibles y consultar la lista de sensores del sistema. Las lecturas ausentes o
+antiguas se identifican como tales.
+
+Los sensores de la vista se liberan al pausar la actividad. Las reglas locales
+activas conservan sus propias demandas mediante un listener compartido por tipo.
+La vista reutiliza las lecturas GPS autorizadas existentes y no transmite datos
+al abrirse. No se añaden permisos ni se modifica el transporte.

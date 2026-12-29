@@ -35,7 +35,7 @@ object RemoteSettings {
         flags.forEach { v.put(it,LocationFeatures.enabled(c,it)) }
         val controls=JSONObject()
         AndroidControl.features.forEach { controls.put(it.key,AndroidControl.enabled(c,it.key)) }
-        return JSONObject().put("schemaVersion",VERSION).put("values",v).put("androidControlReadOnly",controls)
+        return JSONObject().put("appVersion",runCatching { AppVersion.read(c) }.getOrElse { JSONObject().put("known",false) }).put("schemaVersion",VERSION).put("values",v).put("androidControlReadOnly",controls)
             .put("automaticArmedLocalOnly",TripAutomation.armed(c)).put("remoteControlEnabled",allowed(c)).put("systemLocationGranted",LocationFeatures.permission(c))
     }
     private fun integer(v: Any?): Long? = (v as? Number)?.let { n ->

@@ -293,6 +293,7 @@ const deviceIdSchema={type:"string",pattern:"^device_[a-f0-9-]{36}$"};
 const extraTools=[
  {name:"devicelink_travel_events",description:"Lista y configura reglas o consulta el diagnóstico GPS con consentimiento remoto local. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics"]},kind:{type:"string",enum:travelKinds},enabled:{type:"boolean"},rule:travelRuleSchema,ruleId:{type:"string",maxLength:200},source:{type:"string",enum:["location","timer"]},value:{type:"number",minimum:1,maximum:604800}},required:["deviceId","action"],additionalProperties:false}},
  {name:"devicelink_settings_schema",description:"Esquema v1 de ajustes de aplicación. Requiere consentimiento local para leer o modificar. Permisos Android, aplicaciones permitidas y armado automático son locales.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
+ {name:"devicelink_app_version",description:"Lee la versión instalada en vivo desde Android. Devuelve commandId; consultá devicelink_get_command_result. Offline queda pendiente y APK antiguas pueden no soportarlo.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
  {name:"devicelink_get_settings",description:"Solicita los valores actuales al dispositivo indicado. Consultá el resultado del comando devuelto.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
  {name:"devicelink_set_settings",description:"Modifica ajustes autorizados localmente. Cloud y Solo Wi-Fi deben enviarse por separado. Pueden desconectar el canal. Verificá el resultado aplicado.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,schemaVersion:{type:"integer",enum:[1]},values:patchSchema},required:["deviceId","schemaVersion","values"],additionalProperties:false}},
  {name:"devicelink_route_command",description:"Inicia, pausa, reanuda, termina, consulta o sincroniza rutas locales con consentimiento remoto local. Las rutas solo locales nunca se suben.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["start","pause","resume","stop","status","sync"]},routeId:{type:"string"},options:routeOptionsSchema,durationSeconds:{type:"integer",minimum:60,maximum:604800},deadline:{type:"string"}},required:["deviceId","action"],additionalProperties:false}},
@@ -393,7 +394,8 @@ async function extraCall(request,env,id,name,args) {
    return rpcError(id,-32602,"Invalid travel event rule");
   type="travel_events";payload={action:args.action};
   for(const k of ["kind","enabled","rule","ruleId","source","value"]) if(args[k]!==undefined) payload[k]=args[k];
- } else if(name==="devicelink_get_settings") type="get_settings";
+ } else if(name==="devicelink_app_version") type="app_version";
+ else if(name==="devicelink_get_settings") type="get_settings";
  else if(name==="devicelink_set_settings") {
   if(args.schemaVersion!==1 || !args.values || !Object.keys(args.values).length || !validValue(args.values,patchSchema) ||
      (Object.hasOwn(args.values,"route_duration_minutes") && Object.hasOwn(args.values,"route_deadline")) ||
@@ -439,6 +441,9 @@ async function handleMcp(request, env) {
       const latest = updates.at(-1);
       const waitingForVoice = ["received", "started", "accepted"].includes(latest?.response?.phase);
       const result = {commandId:row.id, type:row.type, status:!latest ? "pending" : latest.response?.error || latest.response?.phase === "error" ? "error" : waitingForVoice ? "pending" : "completed", createdAt:row.created_at, receivedAt:row.delivered_at, ...(latest ? {response:latest.response, completedAt:latest.completedAt, updates} : {})};
+      if(row.type==="app_version" && latest && latest.response?.known!==true) {
+        result.versionState="unknown";result.response={known:false,reason:"La APK no informa su versión instalada"};
+      } else if(row.type==="app_version") result.versionState=latest ? "read" : "pending";
       return rpc(id, {content:[{type:"text",text:JSON.stringify(result)}]});
     }
     if (params.name === "devicelink_send_command" && params.arguments?.type === "__channel_self_test") { const result=await channelSelfTest(env); return rpc(id,{content:[{type:"text",text:JSON.stringify(result)}]}); }

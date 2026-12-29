@@ -123,3 +123,23 @@ for(const args of [{action:'enable',kind:'connection_lost',enabled:true},{action
  assert.ok(denied.error);
 }
 console.log('PASS: connection transitions and scoped GPS diagnostics');
+
+async function versionCommand(deviceId) {
+ const r=await mcp('a@example.com','tools/call',{name:'devicelink_app_version',arguments:{deviceId}});
+ return r.error ? r : JSON.parse(r.result.content[0].text);
+}
+async function commandResult(commandId) {
+ return JSON.parse((await mcp('a@example.com','tools/call',{name:'devicelink_get_command_result',arguments:{commandId}})).result.content[0].text);
+}
+const version=await versionCommand(a.id);
+assert.equal((await commandResult(version.commandId)).versionState,'pending');
+assert.ok((await versionCommand(b.id)).error);
+assert.equal((await reply(b.token,version.commandId,{known:true})).status,403);
+assert.equal((await reply(a.token,version.commandId,{known:true,versionName:'0.3.36',versionCode:36,lastUpdatedAt:'2026-12-29T10:00:00Z',readAt:'2026-12-29T10:01:00Z'})).status,200);
+const liveVersion=await commandResult(version.commandId);
+assert.equal(liveVersion.versionState,'read');assert.equal(liveVersion.response.versionCode,36);
+const legacy=await versionCommand(a.id);
+await reply(a.token,legacy.commandId,{status:'not_supported'});
+const old=await commandResult(legacy.commandId);
+assert.equal(old.versionState,'unknown');assert.equal(old.response.known,false);
+console.log('PASS: live installed version, offline pending, legacy unknown, device/account isolation');

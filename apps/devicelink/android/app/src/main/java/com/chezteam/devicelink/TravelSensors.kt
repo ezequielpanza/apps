@@ -29,13 +29,8 @@ object TravelSensors : SensorEventListener {
         app=c.applicationContext
         val manager=c.getSystemService(SensorManager::class.java)
         val desired=TravelEvents.kinds.filter { it.sensor!=0 && wants(c,it.key) }.map { it.sensor }.toSet()
-        for(type in registered.toList()) if(type !in desired) {
-            manager.getDefaultSensor(type)?.let { manager.unregisterListener(this,it) };registered.remove(type);last.remove(type)
-        }
-        for(type in desired) if(type !in registered) {
-            val sensor=manager.getDefaultSensor(type) ?: continue
-            if(manager.registerListener(this,sensor,SensorManager.SENSOR_DELAY_NORMAL,main)) registered.add(type)
-        }
+        registered.clear()
+        registered.addAll(SensorHub.update(c,this,desired,SensorManager.SENSOR_DELAY_NORMAL))
         val needBattery=wants(c,"battery_alarm") || TravelEvents.enabled(c,"charger")
         if(needBattery && battery==null) {
             val receiver=object:BroadcastReceiver() {
@@ -92,7 +87,7 @@ object TravelSensors : SensorEventListener {
     override fun onAccuracyChanged(sensor:Sensor?,accuracy:Int) {}
     fun stop(c:Context) {
         val manager=c.getSystemService(SensorManager::class.java)
-        manager.unregisterListener(this);registered.clear();last.clear()
+        SensorHub.update(c,this,emptySet(),SensorManager.SENSOR_DELAY_NORMAL);registered.clear();last.clear()
         battery?.let { runCatching { c.unregisterReceiver(it) } };battery=null
         network?.let { runCatching { c.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } };network=null
         app=null;TravelEvents.stopped()
