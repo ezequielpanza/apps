@@ -199,6 +199,8 @@ class SettingsActivity : AppCompatActivity() {
         })
         showCategory((state?.getString("category") ?: intent.getStringExtra("category"))?.takeIf { key -> categories.any { it.first == key } })
     }
+    fun openRoutes() { showCategory("routes") }
+
     private fun showCategory(key: String?) {
         category = key
         findViewById<android.view.View>(R.id.category_menu).visibility =
@@ -212,6 +214,7 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.settings_title).text = categoryTitles[key] ?: "Configuración"
         if (key == "routes") panels.routes()
         if (key == "control") panels.control()
+        if (key == "rules") panels.travel()
         if (key == "diagnostics") {
             findViewById<TextView>(R.id.diagnostic_status).text =
                 "WebSocket · ${DeviceSocketTransport.status()}\n${NetworkGate.status(this)}"

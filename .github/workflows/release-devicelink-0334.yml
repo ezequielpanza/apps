@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.34
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-devicelink-0334.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish signed Android artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/e48f150204d6ffbba5a882a79f5f22fddef05627" --jq .content | base64 -d > DeviceLink-v0.3.34.apk
+          echo 'ac8dfdb39b2be5620f34a29a0c2ae694b974627b87bc577cd726bc13ad514354  DeviceLink-v0.3.34.apk' | sha256sum -c -
+          gh api "repos/$GH_REPO/git/blobs/21aa1ff3887bd7d3f2c69137cf36436ba8577891" --jq .content | base64 -d > DeviceLink-v0.3.34-source.zip
+          echo '70f8201dd72799cb3f580ad665ef78c6bac2791acda5089dfc9e605b14b51ee0  DeviceLink-v0.3.34-source.zip' | sha256sum -c -
+          gh release create devicelink-v0.3.34 --target "$GITHUB_SHA" --title "DeviceLink 0.3.34" --notes "Funciones locales y notificaciones configurables, eventos de viaje y reglas con entrega persistente." DeviceLink-v0.3.34.apk DeviceLink-v0.3.34-source.zip

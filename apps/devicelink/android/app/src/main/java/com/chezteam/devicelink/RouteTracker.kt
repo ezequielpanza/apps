@@ -131,6 +131,7 @@ object RouteTracker {
             if(commandId != null) put("command_id",commandId)
         }
         db(c).insertOrThrow("routes",null,v)
+        routes(c).firstOrNull { it.id==id }?.let { TravelEvents.trip(c,"trip_started",it) }
         resetWindow(); TripAutomation.resetEvidence(); LocationFeatures.refresh(c); DeviceLinkService.start(c)
         return id
     }
@@ -151,6 +152,7 @@ object RouteTracker {
                 arrayOf(state,System.currentTimeMillis(),cfg.stopKmh,cfg.stopSeconds,id))
         } else if(state=="ended") db(c).execSQL("UPDATE routes SET state=?,ended_at=? WHERE id=?",arrayOf(state,System.currentTimeMillis(),id))
         else db(c).execSQL("UPDATE routes SET state=? WHERE id=?",arrayOf(state,id))
+        if(state=="ended") routes(c).firstOrNull { it.id==id }?.let { TravelEvents.trip(c,"trip_ended",it) }
         resetWindow();TripAutomation.resetEvidence();LocationFeatures.refresh(c)
         if(state=="active") DeviceLinkService.start(c)
         else if(!ConnectionState.enabled(c) && !LocationFeatures.hasLocalDemand(c))
@@ -317,4 +319,5 @@ object RouteSync {
         }
     }
 }
+
 

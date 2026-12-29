@@ -16,8 +16,9 @@ class DeviceLinkService : Service() {
             if (!running) return
             RemoteGpsConnection.check()
             RecurringTimers.tick(this@DeviceLinkService)
+            TravelEvents.tick(this@DeviceLinkService)
             RouteTracker.tick(this@DeviceLinkService)
-            if (++ticks % 5 == 0) LocationFeatures.refresh(this@DeviceLinkService)
+            if (++ticks % 5 == 0) { LocationFeatures.refresh(this@DeviceLinkService); TravelSensors.reconcile(this@DeviceLinkService) }
             if (ticks % 30 == 0 && DeviceSocketTransport.status() == "Conectado")
                 EventSender.send(this@DeviceLinkService) {}
             timerHandler.postDelayed(this, 1000L)
@@ -34,7 +35,7 @@ class DeviceLinkService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         TripAutomation.reconcile(this)
-        val location = LocationFeatures.permission(this) && (RouteTracker.hasDemand(this) || TripAutomation.needsService(this) || listOf("continuous_gps", "gps", "speed", "geofences", "speed_alarms").any { LocationFeatures.enabled(this, it) })
+        val location = LocationFeatures.permission(this) && (TravelEvents.needsGps(this) || RouteTracker.hasDemand(this) || TripAutomation.needsService(this) || listOf("continuous_gps", "gps", "speed", "geofences", "speed_alarms").any { LocationFeatures.enabled(this, it) })
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             var types = if (android.os.Build.VERSION.SDK_INT >= 34) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
             if (location) types = types or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
@@ -54,6 +55,7 @@ class DeviceLinkService : Service() {
             timerHandler.removeCallbacks(timerTick)
             timerHandler.post(timerTick)
         }
+        TravelSensors.reconcile(this)
         if (ConnectionState.enabled(this) && DeviceCredentialStore.read(this) != null)
             DeviceSocketTransport.start(this)
         return START_STICKY
@@ -84,6 +86,7 @@ class DeviceLinkService : Service() {
         VoiceOutput.shutdown()
         TripAutomation.locationForegroundAllowed=false
         TripAutomation.resetEvidence()
+        TravelSensors.stop(this)
         LocationFeatures.serviceStopped(this)
         super.onDestroy()
     }

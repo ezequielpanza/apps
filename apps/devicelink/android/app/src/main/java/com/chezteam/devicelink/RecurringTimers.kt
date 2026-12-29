@@ -7,6 +7,19 @@ import org.json.JSONObject
 object RecurringTimers {
     private fun prefs(c: Context) = c.getSharedPreferences(EventSender.PREFS, Context.MODE_PRIVATE)
     private fun read(c: Context) = JSONArray(prefs(c).getString("recurring_rules", "[]"))
+    fun existing(c:Context):List<JSONObject> = read(c).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+    fun update(c:Context,id:String,seconds:Long) {
+        require(seconds in 1..604800)
+        val all=read(c);var found=false
+        for(i in 0 until all.length()) all.getJSONObject(i).let { r ->
+            if(r.optString("id")==id) { r.put("intervalSeconds",seconds).put("nextAt",System.currentTimeMillis()+seconds*1000);found=true }
+        }
+        require(found);save(c,all)
+    }
+    fun remove(c:Context,id:String) {
+        val kept=JSONArray();for(r in existing(c)) if(r.optString("id")!=id) kept.put(r)
+        save(c,kept)
+    }
     private fun save(c: Context, rules: JSONArray) { prefs(c).edit().putString("recurring_rules", rules.toString()).apply() }
     fun command(c: Context, id: String, type: String, payload: JSONObject) {
         try {
@@ -47,7 +60,9 @@ object RecurringTimers {
             if (now < due) continue
             // Skip missed intervals rather than waking Work repeatedly after a suspension.
             rule.put("nextAt", due + ((now - due) / interval + 1) * interval)
-            EventSender.queueEvent(c, rule.getString("id"), "recurring_timer", rule.getString("text") + "\nProgramado: " + java.time.Instant.ofEpochMilli(due), due.toString())
+            if(TravelEvents.enabled(c,"time_alarm")) TravelEvents.emit(c,"time_alarm",rule.getString("id"),due,
+                JSONObject().put("scheduledAt",due),rule.getString("id")+":"+due)
+            else EventSender.queueEvent(c, rule.getString("id"), "recurring_timer", rule.getString("text") + "\nProgramado: " + java.time.Instant.ofEpochMilli(due), due.toString())
             AppLog.append(c, "Timer recurrente cumplido: ${rule.getString("id")}")
         }
         save(c, rules)

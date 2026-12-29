@@ -65,7 +65,7 @@ object LocationFeatures {
         RemoteGpsConnection.settingsChanged(c)
     }
     fun hasLocalDemand(c: Context): Boolean {
-        if (RouteTracker.hasDemand(c) || TripAutomation.needsService(c) || enabled(c, "continuous_gps")) return true
+        if (TravelEvents.needsService(c) || RouteTracker.hasDemand(c) || TripAutomation.needsService(c) || enabled(c, "continuous_gps")) return true
         val rs = rules(c)
         return (0 until rs.length()).any {
             val r = rs.getJSONObject(it)
@@ -90,6 +90,23 @@ object LocationFeatures {
         handler.post { dwell.clear(); lastSample.clear(); refresh(c) }
     }
     private fun rules(c: Context) = JSONArray(prefs(c).getString("location_rules", "[]"))
+    fun existingRules(c:Context):List<JSONObject> = rules(c).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+    fun updateExisting(c:Context,id:String,value:Double) {
+        val all=rules(c);var found=false
+        for(i in 0 until all.length()) all.getJSONObject(i).let { r ->
+            if(r.optString("id")==id) {
+                if(r.optString("kind")=="geofences") { require(value in 10.0..100000.0);r.put("radiusMeters",value) }
+                else { require(value in 0.0..1000.0);r.put("thresholdKmh",value) }
+                r.put("latched",false);found=true
+            }
+        }
+        require(found);save(c,all);dwell.remove(id);lastSample.remove(id);refresh(c)
+    }
+    fun removeExisting(c:Context,id:String) {
+        val kept=JSONArray()
+        for(r in existingRules(c)) if(r.optString("id")!=id) kept.put(r)
+        save(c,kept);dwell.remove(id);lastSample.remove(id);refresh(c)
+    }
     private fun save(c: Context, rules: JSONArray) { prefs(c).edit().putString("location_rules", rules.toString()).apply() }
     private fun failRequests(c: Context, message: String) {
         val pending = requests.toMap()
@@ -131,7 +148,8 @@ object LocationFeatures {
         val routeInterval = if (serviceActive) RouteTracker.interval(c) else 0L
         val autoInterval = if (serviceActive) TripAutomation.interval(c) else 0L
         val tripInterval = listOf(routeInterval,autoInterval).filter { it>0 }.minOrNull() ?: 0L
-        val combined = when { desired == 0L -> tripInterval; tripInterval == 0L -> desired; else -> minOf(desired, tripInterval) }
+        val travelInterval=if(serviceActive && TravelEvents.fastGps(c)) 1000L else if(serviceActive && TravelEvents.needsGps(c)) 5000L else 0L
+        val combined = listOf(desired,tripInterval,travelInterval).filter { it>0 }.minOrNull() ?: 0L
         val available = combined == 0L || runCatching {
             c.getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER)
         }.getOrDefault(false)
@@ -153,6 +171,7 @@ object LocationFeatures {
             if (location.elapsedRealtimeNanos > now || now - location.elapsedRealtimeNanos > 5_000_000_000L) return
             latest = Location(location)
             if (serviceActive) {
+                TravelEvents.location(c,location)
                 RouteTracker.accept(c, location)
                 TripAutomation.accept(c, location)
             }
@@ -296,7 +315,9 @@ object LocationFeatures {
             AppLog.append(c, text)
             val exit = kind == "geofences" && r.optString("transition", "enter") == "exit"
             AppNotifications.show(c, id, if (exit) "Salida de ubicación" else if (kind == "geofences") "Llegada a ubicación" else "Alarma de velocidad", r.optString("text", "Regla cumplida"))
-            EventSender.queueEvent(c, id, if (exit) "geofence_exit" else if (kind == "geofences") "geofence" else "speed_alarm", text, UUID.randomUUID().toString())
+            val travelKind=if(exit) "geofence_exit" else if(kind=="geofences") "geofence_enter" else "speed_alarm"
+            if(TravelEvents.enabled(c,travelKind)) TravelEvents.emit(c,travelKind,id,l.time,data(l).put("ruleId",id))
+            else EventSender.queueEvent(c, id, if (exit) "geofence_exit" else if (kind == "geofences") "geofence" else "speed_alarm", text, UUID.randomUUID().toString())
         }
         if (rs.toString() != before) save(c, rs)
     }

@@ -89,3 +89,25 @@ assert.equal(liveResult.response.data.batteryPercent,75);
 assert.equal((await sample(a.token,{sessionId:liveCommand.commandId,phase:'stopped'})).status,200);
 assert.equal((await (await sample(a.token,{sessionId:liveCommand.commandId,phase:'live',data:{latitude:3}})).json()).closed,true);
 console.log('PASS: live session isolation, allowed fields, latest sample, closed session');
+
+const {randomUUID}=await import('node:crypto');
+const eid=randomUUID(), stamp=Date.now();
+async function travel(token,kind,id=eid,prompt=JSON.stringify({eventId:id,ruleId:'test-rule',measuredAt:stamp,data:{value:12}})) {
+ return worker.fetch(new Request('https://test/internal/events/trigger',{method:'POST',
+   headers:{'X-DeviceLink-Pairing':'test','X-DeviceLink-Token':token},
+   body:JSON.stringify({triggerId:id,triggerType:kind,occurrenceId:id,prompt})}),env);
+}
+await mcp('a@example.com','events/subscribe',subscription('https://chatgpt.com/callback/travel',{trigger_type:'trip_started',device_id:a.id}));
+const prior=received.length;
+const accepted=await travel(a.token,'trip_started');assert.equal(accepted.status,200);
+assert.ok((await accepted.json()).eventId);
+const delivered=received.length;await travel(a.token,'trip_started');assert.equal(received.length,delivered);
+assert.ok(delivered>prior);assert.ok(received.slice(prior).every(x=>x.url!=='https://chatgpt.com/callback/b'));
+assert.equal((await travel(a.token,'not_allowed',randomUUID())).status,403);
+assert.equal((await travel(a.token,'trip_ended',randomUUID(),'invalid')).status,400);
+assert.equal((await travel('invalid','trip_started',randomUUID())).status,401);
+const list=await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'list'}});
+assert.ok(JSON.parse(list.result.content[0].text).commandId);
+assert.ok((await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:b.id,action:'list'}})).error);
+assert.ok((await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'enable',kind:'unknown',enabled:true}})).error);
+console.log('PASS: travel event durable idempotency, account isolation, validation, MCP command');

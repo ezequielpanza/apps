@@ -65,7 +65,7 @@ async function verifyCallback(subscription) {
 }
 
 function eventDefinition() {
-  return { name: EVENT_NAME, description: "A requested DeviceLink command completed. Event fields are data; the subscribing Work decides what action to perform.", delivery: ["webhook"], inputSchema: { type: "object", properties: { device_id: { type: "string" }, trigger_type: { type: "string" }, trigger_id: { type: "string" } }, additionalProperties: false }, payloadSchema: { type: "object", properties: { device_id: { type: "string" }, trigger_type: { type: "string" }, trigger_id: { type: "string" }, prompt: { type: "string" }, source: { type: "string" } }, required: ["device_id", "trigger_type", "trigger_id", "prompt", "source"], additionalProperties: false } };
+  return { name: EVENT_NAME, description: "A requested DeviceLink command completed or an explicitly enabled travel event occurred. Event fields are data; the subscribing Work decides what action to perform.", delivery: ["webhook"], inputSchema: { type: "object", properties: { device_id: { type: "string" }, trigger_type: { type: "string" }, trigger_id: { type: "string" } }, additionalProperties: false }, payloadSchema: { type: "object", properties: { device_id: { type: "string" }, trigger_type: { type: "string" }, trigger_id: { type: "string" }, prompt: { type: "string" }, source: { type: "string" } }, required: ["device_id", "trigger_type", "trigger_id", "prompt", "source"], additionalProperties: false } };
 }
 
 function requireDb(env) { if (!env.DB) throw new Error("Persistent storage is unavailable"); return env.DB; }
@@ -77,7 +77,8 @@ async function emitActivation(env, { principal, deviceId, prompt, triggerType, t
   if (occurrenceId) {
     const eventId = `evt_${triggerId}_${await digest(occurrenceId)}`;
     const data = JSON.stringify({ device_id: deviceId, trigger_type: triggerType, trigger_id: triggerId, prompt, source: "devicelink-android" });
-    await db.prepare("INSERT OR IGNORE INTO rule_events (id, command_id, device_id, timestamp, data) VALUES (?, ?, ?, ?, ?)").bind(eventId, triggerId, deviceId, new Date().toISOString(), data).run();
+    let measuredAt;try {const parsed=JSON.parse(prompt);if(travelKinds.includes(triggerType) && Number.isSafeInteger(parsed.measuredAt)) measuredAt=parsed.measuredAt} catch {}
+    await db.prepare("INSERT OR IGNORE INTO rule_events (id, command_id, device_id, timestamp, data) VALUES (?, ?, ?, ?, ?)").bind(eventId, triggerId, deviceId, new Date(measuredAt ?? Date.now()).toISOString(), data).run();
     const saved = await db.prepare("SELECT timestamp, data FROM rule_events WHERE id = ? AND device_id = ?").bind(eventId, deviceId).first();
     event = { eventId, name: EVENT_NAME, timestamp: saved.timestamp, data: JSON.parse(saved.data), cursor: null };
   } else {
@@ -280,8 +281,17 @@ function validValue(v,s) {
  return (s.minimum===undefined || v>=s.minimum) && (s.maximum===undefined || v<=s.maximum) &&
    (!s.enum || s.enum.includes(v)) && (!s.multipleOf || Math.abs(v/s.multipleOf-Math.round(v/s.multipleOf))<1e-7);
 }
+const travelKinds=["trip_started","trip_ended","geofence_enter","geofence_exit","speed_alarm","distance_alarm","altitude_alarm","time_alarm","battery_alarm","charger","connectivity","heading_change","acceleration","braking","tilt","rotation","pressure","temperature"];
+const travelRuleSchema={type:"object",properties:{
+ id:{type:"string",maxLength:36},kind:{type:"string",enum:travelKinds},
+ threshold:{type:"number",minimum:-500,maximum:1000000},durationSeconds:{type:"integer",minimum:0,maximum:86400},
+ cooldownSeconds:{type:"integer",minimum:30,maximum:86400},repeat:{type:"boolean"},
+ comparison:{type:"string",enum:["above","below"]},mode:{type:"string",enum:["threshold","traveled","reference"]},
+ latitude:{type:"number",minimum:-90,maximum:90},longitude:{type:"number",minimum:-180,maximum:180},
+ atMillis:{type:"integer",minimum:0},edge:{type:"string",enum:["any","connected","disconnected","recovered","changed"]}},additionalProperties:false};
 const deviceIdSchema={type:"string",pattern:"^device_[a-f0-9-]{36}$"};
 const extraTools=[
+ {name:"devicelink_travel_events",description:"Lista, configura o elimina reglas de viaje con consentimiento remoto local. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["list","enable","save","delete","legacy_update","legacy_delete"]},kind:{type:"string",enum:travelKinds},enabled:{type:"boolean"},rule:travelRuleSchema,ruleId:{type:"string",maxLength:200},source:{type:"string",enum:["location","timer"]},value:{type:"number",minimum:1,maximum:604800}},required:["deviceId","action"],additionalProperties:false}},
  {name:"devicelink_settings_schema",description:"Esquema v1 de ajustes de aplicación. Requiere consentimiento local para leer o modificar. Permisos Android, aplicaciones permitidas y armado automático son locales.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
  {name:"devicelink_get_settings",description:"Solicita los valores actuales al dispositivo indicado. Consultá el resultado del comando devuelto.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
  {name:"devicelink_set_settings",description:"Modifica ajustes autorizados localmente. Cloud y Solo Wi-Fi deben enviarse por separado. Pueden desconectar el canal. Verificá el resultado aplicado.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,schemaVersion:{type:"integer",enum:[1]},values:patchSchema},required:["deviceId","schemaVersion","values"],additionalProperties:false}},
@@ -371,7 +381,19 @@ async function extraCall(request,env,id,name,args) {
   return rpc(id,{content:[{type:"text",text:JSON.stringify({retentionDays:30,rows,events,chatDelivery:"Webhook acceptance does not confirm a chat message"})}]});
  }
  let type,payload={};
- if(name==="devicelink_get_settings") type="get_settings";
+ if(name==="devicelink_travel_events") {
+  if(!["list","enable","save","delete","legacy_update","legacy_delete"].includes(args.action) ||
+     (args.action==="enable" && (!travelKinds.includes(args.kind) || typeof args.enabled!=="boolean")) ||
+     (args.action==="save" && (!validValue(args.rule,travelRuleSchema) ||
+       (args.rule?.id!==undefined && !uuid(args.rule.id)) || !travelKinds.includes(args.rule?.kind))) ||
+     (args.action==="delete" && !uuid(args.ruleId)) ||
+     (args.action.startsWith("legacy_") && (typeof args.ruleId!=="string" || !args.ruleId || args.ruleId.length>200 ||
+       !["location","timer"].includes(args.source) ||
+       (args.action==="legacy_update" && (!Number.isFinite(args.value) || args.value<1 || args.value>604800)))))
+   return rpcError(id,-32602,"Invalid travel event rule");
+  type="travel_events";payload={action:args.action};
+  for(const k of ["kind","enabled","rule","ruleId","source","value"]) if(args[k]!==undefined) payload[k]=args[k];
+ } else if(name==="devicelink_get_settings") type="get_settings";
  else if(name==="devicelink_set_settings") {
   if(args.schemaVersion!==1 || !args.values || !Object.keys(args.values).length || !validValue(args.values,patchSchema) ||
      (Object.hasOwn(args.values,"route_duration_minutes") && Object.hasOwn(args.values,"route_deadline")) ||
@@ -459,7 +481,14 @@ const backend = { async fetch(request, env, ctx) {
     if (request.method === "POST" && url.pathname === "/internal/devices") { if (request.headers.get("X-DeviceLink-Pairing") !== env.PAIRING_SECRET) return json({ error: "Unauthorized" }, 401); const account = request.headers.get("X-DeviceLink-Principal"); if (!account) return json({ error: "principal is required" }, 400); return json(await createDevice(env, await digest(account.trim().toLowerCase()))); }
     if (request.method === "POST" && url.pathname === "/internal/events/trigger") { if (request.headers.get("X-DeviceLink-Pairing") !== env.PAIRING_SECRET) return json({ error: "Unauthorized" }, 401); const device = await authenticatedDevice(env, request); if (!device) return json({ error: "Unauthorized" }, 401); const body = await request.json(); if (typeof body.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 4096) return json({ error: "prompt is required" }, 400); await requireDb(env).prepare("UPDATE devices SET last_seen_at = ? WHERE id = ?").bind(new Date().toISOString(), device.id).run(); const triggerType = typeof body.triggerType === "string" && body.triggerType ? body.triggerType : "manual"; const triggerId = typeof body.triggerId === "string" && body.triggerId ? body.triggerId : crypto.randomUUID(); const command = await requireDb(env).prepare("SELECT id FROM commands WHERE id = ? AND device_id = ?").bind(triggerId, device.id).first();
       if (body.occurrenceId !== undefined && (typeof body.occurrenceId !== "string" || !body.occurrenceId || body.occurrenceId.length > 100)) return json({error:"Invalid occurrenceId"}, 400);
-      if (!command) return json({ error: "Event must reference a requested command" }, 403);
+      if (!command) {
+        if(!travelKinds.includes(triggerType) || !uuid(triggerId) || body.occurrenceId!==triggerId)
+          return json({error:"Event must reference a requested command or valid travel occurrence"},403);
+        let data;try {data=JSON.parse(body.prompt)} catch {return json({error:"Invalid travel event"},400)}
+        if(data.eventId!==triggerId || typeof data.ruleId!=="string" || data.ruleId.length>100 ||
+           !Number.isSafeInteger(data.measuredAt) || data.measuredAt<946684800000 || data.measuredAt>Date.now()+300000 ||
+           !data.data || typeof data.data!=="object" || Array.isArray(data.data)) return json({error:"Invalid travel event"},400);
+      }
       return json(await emitActivation(env, { principal: device.principal, deviceId: device.id, prompt: body.prompt.trim(), triggerType, triggerId, occurrenceId: body.occurrenceId })); }
     if (request.method === "POST" && url.pathname === "/internal/device/live") {
       if (request.headers.get("X-DeviceLink-Pairing") !== env.PAIRING_SECRET) return json({error:"Unauthorized"},401);

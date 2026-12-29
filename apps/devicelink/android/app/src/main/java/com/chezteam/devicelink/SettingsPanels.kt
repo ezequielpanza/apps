@@ -28,6 +28,173 @@ class SettingsPanels(private val a: SettingsActivity) {
             this.text=text;minHeight=dp(48);isChecked=value;setOnCheckedChangeListener { _,v -> change(v) }
         })
     }
+    private fun travelRefresh() {
+        LocationFeatures.refresh(a)
+        if(LocationFeatures.hasLocalDemand(a)) DeviceLinkService.start(a)
+        else if(!ConnectionState.enabled(a)) a.stopService(Intent(a,DeviceLinkService::class.java))
+        travel()
+    }
+    fun travel() {
+        val p=a.findViewById<LinearLayout>(R.id.travel_panel);p.removeAllViews()
+        label(p,"Notificar a ChatGPT",20f)
+        label(p,"Cada aviso requiere una suscripción de eventos en ChatGPT. El ACK de nube confirma almacenamiento, no un mensaje en el chat.")
+        label(p,"Pendientes de envío · ${TravelEvents.pending(a)}")
+        button(p,"Reglas existentes de ubicación y temporizadores") { legacyRules() }
+        for(k in TravelEvents.kinds) {
+            val card=routeCard(p)
+            val row=LinearLayout(a).apply { orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL }
+            card.addView(row)
+            val available=TravelEvents.sensorAvailable(a,k) && (!k.gps || LocationFeatures.permission(a))
+            val sw=SwitchCompat(a).apply {
+                text=k.title;minHeight=dp(48);isChecked=TravelEvents.enabled(a,k.key)
+                isEnabled=available || isChecked
+                setOnCheckedChangeListener { _,on ->
+                    if(on) {
+                        AlertDialog.Builder(a).setTitle("Notificar · ${k.title}")
+                            .setMessage("Se enviarán eventos a la nube para suscripciones autorizadas. Los sensores necesarios pueden consumir batería.")
+                            .setPositiveButton("Activar") { _,_-> TravelEvents.setEnabled(a,k.key,true);travelRefresh() }
+                            .setNegativeButton("Cancelar") { _,_-> travel() }.setOnCancelListener { travel() }.show()
+                    } else { TravelEvents.setEnabled(a,k.key,false);travelRefresh() }
+                }
+            }
+            row.addView(sw,LinearLayout.LayoutParams(0,-2,1f))
+            icon(row,R.drawable.ic_settings,"Configurar ${k.title}") {
+                when(k.key) {
+                    "trip_started","trip_ended" -> AlertDialog.Builder(a).setTitle(k.title)
+                        .setMessage("Usa las condiciones de inicio y fin de Seguimiento de ruta.")
+                        .setPositiveButton("Abrir seguimiento") { _,_-> a.openRoutes() }.setNegativeButton("Cerrar",null).show()
+                    "charger","connectivity" -> editEdge(k)
+                    else -> {
+                        val rules=TravelEvents.rules(a).filter { it.optString("kind")==k.key }
+                        val names=rules.map { r -> "${r.optString("comparison")} · ${r.optDouble("threshold")} ${k.unit}" }+"Agregar regla"
+                        AlertDialog.Builder(a).setTitle(k.title).setItems(names.toTypedArray()) { _,i ->
+                            editTravelRule(k,if(i<rules.size) rules[i] else TravelEvents.defaultRule(k.key))
+                        }.setNegativeButton("Cerrar",null).show()
+                    }
+                }
+            }
+            if(!TravelEvents.sensorAvailable(a,k)) label(card,"Sensor ambiental o de movimiento no disponible.")
+            else if(k.gps && !LocationFeatures.permission(a)) label(card,"Requiere permiso de ubicación precisa en GPS y sensores.")
+        }
+    }
+    private fun editEdge(k:TravelEvents.Kind) {
+        val existing=TravelEvents.rules(a).firstOrNull { it.optString("kind")==k.key }
+        val r=existing ?: TravelEvents.defaultRule(k.key)
+        val box=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(12),dp(20),dp(12)) }
+        label(box,"Se avisa después de una lectura inicial.")
+        val options=if(k.key=="charger") listOf("any" to "Ambos cambios","connected" to "Al conectar","disconnected" to "Al desconectar")
+            else listOf("any" to "Recuperación y cambios","recovered" to "Al recuperar internet","changed" to "Al cambiar de red")
+        val choice=Spinner(a).apply {
+            adapter=ArrayAdapter(a,android.R.layout.simple_spinner_item,options.map { it.second })
+            setSelection(options.indexOfFirst { it.first==r.optString("edge","any") }.coerceAtLeast(0));box.addView(this)
+        }
+        label(box,"Intervalo mínimo entre avisos (s)")
+        val seconds=EditText(a).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER;setText(r.optLong("cooldownSeconds").toString());box.addView(this) }
+        val repeat=SwitchCompat(a).apply { text="Repetir";isChecked=r.optBoolean("repeat");minHeight=dp(48);box.addView(this) }
+        val dialog=AlertDialog.Builder(a).setTitle(k.title).setView(box).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null)
+        if(existing!=null) dialog.setNeutralButton("Restablecer") { _,_-> TravelEvents.delete(a,r.getString("id"));travelRefresh() }
+        val alert=dialog.create()
+        alert.setOnShowListener { alert.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            try {
+                TravelEvents.save(a,org.json.JSONObject(r.toString()).put("edge",options[choice.selectedItemPosition].first)
+                    .put("cooldownSeconds",seconds.text.toString().toLong()).put("repeat",repeat.isChecked))
+                alert.dismiss();travelRefresh()
+            } catch(e:Exception) { seconds.error=e.message ?: "Valor inválido" }
+        } };alert.show()
+    }
+    private fun legacyRules() {
+        val locations=LocationFeatures.existingRules(a)
+        val timers=RecurringTimers.existing(a)
+        val all=locations.map { it to "location" }+timers.map { it to "timer" }
+        if(all.isEmpty()) {
+            AlertDialog.Builder(a).setMessage("No hay reglas anteriores guardadas.").setPositiveButton("Cerrar",null).show();return
+        }
+        AlertDialog.Builder(a).setTitle("Reglas existentes")
+            .setItems(all.map { (r,source) -> if(source=="timer") "Temporizador · ${r.optLong("intervalSeconds")} s"
+                else "${r.optString("kind")} · ${r.optString("id").take(12)}" }.toTypedArray()) { _,i ->
+                val (r,source)=all[i]
+                AlertDialog.Builder(a).setTitle("Regla existente")
+                    .setMessage(if(source=="timer") "Intervalo: ${r.optLong("intervalSeconds")} s" else r.toString())
+                    .setPositiveButton("Editar") { _,_-> editLegacy(r,source) }
+                    .setNegativeButton("Cerrar",null)
+                    .setNeutralButton("Borrar") { _,_-> AlertDialog.Builder(a).setMessage("¿Borrar esta regla?")
+                        .setNegativeButton("Cancelar",null).setPositiveButton("Borrar") { _,_->
+                            if(source=="timer") RecurringTimers.remove(a,r.getString("id")) else LocationFeatures.removeExisting(a,r.getString("id"))
+                            travelRefresh()
+                        }.show() }.show()
+            }.setNegativeButton("Cerrar",null).show()
+    }
+    private fun editLegacy(r:org.json.JSONObject,source:String) {
+        val initial=when { source=="timer" -> r.optLong("intervalSeconds").toString()
+            r.optString("kind")=="geofences" -> r.optDouble("radiusMeters").toString()
+            else -> r.optDouble("thresholdKmh").toString() }
+        val field=EditText(a).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL;setText(initial) }
+        val dialog=AlertDialog.Builder(a).setTitle(if(source=="timer") "Intervalo (s)" else "Umbral o radio").setView(field)
+            .setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null).create()
+        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            try {
+                val v=field.text.toString().toDouble()
+                if(source=="timer") {
+                    require(v==v.toLong().toDouble() && v in 1.0..604800.0)
+                    RecurringTimers.update(a,r.getString("id"),v.toLong())
+                } else LocationFeatures.updateExisting(a,r.getString("id"),v)
+                dialog.dismiss();travelRefresh()
+            } catch(e:Exception) { field.error=e.message ?: "Valor inválido" }
+        } };dialog.show()
+    }
+    private fun editTravelRule(k:TravelEvents.Kind,r:org.json.JSONObject) {
+        val box=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),dp(8)) }
+        fun field(caption:String,value:String,numeric:Boolean=true):EditText {
+            label(box,caption)
+            return EditText(a).apply {
+                if(numeric) inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                setText(value);box.addView(this)
+            }
+        }
+        val threshold=field(if(k.key=="time_alarm") "Intervalo en segundos" else "Umbral (${k.unit})",r.optDouble("threshold").toString())
+        val duration=field("Duración sostenida (s)",r.optLong("durationSeconds").toString())
+        val cooldown=field("Intervalo mínimo entre avisos (s)",r.optLong("cooldownSeconds").toString())
+        val repeat=SwitchCompat(a).apply { text="Repetir";isChecked=r.optBoolean("repeat");box.addView(this) }
+        val compare=Spinner(a).apply {
+            adapter=ArrayAdapter(a,android.R.layout.simple_spinner_item,listOf("Por encima","Por debajo"))
+            setSelection(if(r.optString("comparison")=="below") 1 else 0);box.addView(this)
+        }
+        var mode:Spinner?=null
+        if(k.key=="distance_alarm") {
+            mode=Spinner(a).apply {
+                adapter=ArrayAdapter(a,android.R.layout.simple_spinner_item,listOf("Recorrido","Desde referencia"))
+                setSelection(if(r.optString("mode")=="reference") 1 else 0);box.addView(this)
+            }
+        }
+        var lat:EditText?=null;var lon:EditText?=null
+        if(k.key.startsWith("geofence_") || k.key=="distance_alarm") {
+            lat=field("Latitud de referencia",if(r.has("latitude")) r.getDouble("latitude").toString() else "")
+            lon=field("Longitud de referencia",if(r.has("longitude")) r.getDouble("longitude").toString() else "")
+        }
+        val at=if(k.key=="time_alarm") field("Inicio en segundos desde ahora",
+            ((r.optLong("atMillis",System.currentTimeMillis()+60000)-System.currentTimeMillis())/1000).coerceIn(1,604800).toString()) else null
+        val exists=TravelEvents.rules(a).any { it.optString("id")==r.optString("id") }
+        val dialog=AlertDialog.Builder(a).setTitle(k.title).setView(ScrollView(a).apply { addView(box) })
+            .setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null)
+        if(exists) dialog.setNeutralButton("Borrar") { _,_-> TravelEvents.delete(a,r.getString("id"));travelRefresh() }
+        val alert=dialog.create()
+        alert.setOnShowListener { alert.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            try {
+                val next=org.json.JSONObject(r.toString()).put("threshold",threshold.text.toString().toDouble())
+                    .put("durationSeconds",duration.text.toString().toLong()).put("cooldownSeconds",cooldown.text.toString().toLong())
+                    .put("repeat",repeat.isChecked).put("comparison",if(compare.selectedItemPosition==1) "below" else "above")
+                if(mode!=null) next.put("mode",if(mode.selectedItemPosition==1) "reference" else "traveled")
+                if(k.key.startsWith("geofence_") || next.optString("mode")=="reference") {
+                    next.put("latitude",lat!!.text.toString().toDouble()).put("longitude",lon!!.text.toString().toDouble())
+                }
+                if(at!=null) {
+                    val delay=at.text.toString().toLong();require(delay in 1..604800)
+                    next.put("atMillis",System.currentTimeMillis()+delay*1000)
+                }
+                TravelEvents.save(a,next);alert.dismiss();travelRefresh()
+            } catch(e:Exception) { threshold.error=e.message ?: "Valor inválido" }
+        } };alert.show()
+    }
     fun control() {
         val p=a.findViewById<LinearLayout>(R.id.control_panel);p.removeAllViews()
         label(p,"Funciones autorizadas en este teléfono",18f)
@@ -343,4 +510,5 @@ class SettingsPanels(private val a: SettingsActivity) {
         label(p,"Copia local sin vencimiento automático. Nube: 30 días desde recepción, con limpieza al consultar o recibir puntos. Los pendientes se conservan hasta confirmar o borrar explícitamente.")
     }
 }
+
 

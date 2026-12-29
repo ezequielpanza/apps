@@ -103,6 +103,12 @@ object EventSender {
                 job.put("notified", true)
             }
             try {
+                if(job.getString("type")=="timer" && TravelEvents.enabled(context,"time_alarm")) {
+                    val due=job.getLong("dueAt")
+                    TravelEvents.emit(context,"time_alarm",job.getString("id"),due,JSONObject().put("scheduledAt",due),
+                        job.getString("id")+":"+due)
+                    continue
+                }
                 if (job.getString("type") == "response") {
                     request(context, "result", JSONObject().put("commandId", job.getString("id")).put("response", job.getJSONObject("response")))
                     AppLog.append(context, "Respuesta de consulta enviada sin trigger")
@@ -140,6 +146,9 @@ object EventSender {
             }.getOrDefault(true)) {
                 queueResponse(context, commandId, JSONObject().put("phase", "error").put("error", "Orden caducada"))
                 continue
+            }
+            if(type=="travel_events") {
+                LocationFeatures.handler.post { TravelEvents.command(context,commandId,payload) };continue
             }
             if (type in setOf("get_settings","set_settings","route_start","route_pause","route_resume","route_stop","route_status","route_sync")) {
                 LocationFeatures.handler.post { RouteCommands.execute(context,commandId,type,payload) }
