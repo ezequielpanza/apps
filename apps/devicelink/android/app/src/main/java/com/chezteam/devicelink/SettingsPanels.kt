@@ -63,6 +63,7 @@ class SettingsPanels(private val a: SettingsActivity) {
                     "trip_started","trip_ended" -> AlertDialog.Builder(a).setTitle(k.title)
                         .setMessage("Usa las condiciones de inicio y fin de Seguimiento de ruta.")
                         .setPositiveButton("Abrir seguimiento") { _,_-> a.openRoutes() }.setNegativeButton("Cerrar",null).show()
+                    "connection_lost","connection_restored" -> editLink(k)
                     "charger","connectivity" -> editEdge(k)
                     else -> {
                         val rules=TravelEvents.rules(a).filter { it.optString("kind")==k.key }
@@ -76,6 +77,28 @@ class SettingsPanels(private val a: SettingsActivity) {
             if(!TravelEvents.sensorAvailable(a,k)) label(card,"Sensor ambiental o de movimiento no disponible.")
             else if(k.gps && !LocationFeatures.permission(a)) label(card,"Requiere permiso de ubicación precisa en GPS y sensores.")
         }
+    }
+    private fun editLink(k:TravelEvents.Kind) {
+        val old=TravelEvents.rules(a).firstOrNull { it.optString("kind")==k.key }
+        val r=old ?: TravelEvents.defaultRule(k.key)
+        val box=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(12),dp(20),dp(12)) }
+        label(box,"Se registra un aviso por transición del canal autenticado. No activa el GPS.")
+        val fix=SwitchCompat(a).apply { text="Incluir última posición válida y antigüedad";isChecked=r.optBoolean("includeFix",true);box.addView(this) }
+        label(box,if(k.key=="connection_restored") "Duración mínima de pérdida (s)" else "La pérdida se registra al detectarse.")
+        val seconds=EditText(a).apply {
+            inputType=android.text.InputType.TYPE_CLASS_NUMBER
+            setText(r.optLong("durationSeconds").toString())
+            if(k.key=="connection_restored") box.addView(this)
+        }
+        val dialog=AlertDialog.Builder(a).setTitle(k.title).setView(box).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null)
+        val alert=dialog.create()
+        alert.setOnShowListener { alert.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            try {
+                val next=org.json.JSONObject(r.toString()).put("includeFix",fix.isChecked)
+                    .put("durationSeconds",if(k.key=="connection_restored") seconds.text.toString().toLong() else 0)
+                TravelEvents.save(a,next);alert.dismiss();travelRefresh()
+            } catch(e:Exception) { seconds.error=e.message ?: "Valor inválido" }
+        } };alert.show()
     }
     private fun editEdge(k:TravelEvents.Kind) {
         val existing=TravelEvents.rules(a).firstOrNull { it.optString("kind")==k.key }

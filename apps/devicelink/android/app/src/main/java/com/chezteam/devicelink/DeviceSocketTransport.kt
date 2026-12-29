@@ -54,6 +54,7 @@ object DeviceSocketTransport {
         if (state == "Conectado") scheduleHeartbeat(c, generation)
     } }
     private fun clear() {
+        state="Desconectado"
         if (authenticated) {
             authenticated = false
             app?.let { RemoteGpsConnection.disconnected(it) }
@@ -63,6 +64,7 @@ object DeviceSocketTransport {
         heartbeat?.cancel(false); heartbeat = null
         socket?.cancel(); socket = null; bound = null
         replies.values.forEach { it.completeExceptionally(IOException("Canal cerrado")) }; replies.clear()
+        app?.let { LinkEvents.changed(it) }
     }
     fun networkChanged() { worker.execute {
         val c = app ?: return@execute
@@ -110,10 +112,11 @@ object DeviceSocketTransport {
                 }
                 state = "Conectado"; failures = 0; lastPong = SystemClock.elapsedRealtime()
                 authenticated = true
+                LinkEvents.changed(c)
                 RemoteGpsConnection.authenticated(c)
                 ConnectionState.status(c, "WebSocket conectado")
                 scheduleHeartbeat(c, gen)
-                EventSender.send(c) {}
+                PendingWake.connected(c)
                 RouteSync.kick(c)
             } }
             override fun onMessage(ws: WebSocket, text: String) { worker.execute {

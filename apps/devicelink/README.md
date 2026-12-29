@@ -62,3 +62,13 @@ Los avisos usan la cola SQLite local y el transporte WSS existente. Inicio y fin
 GPS usa muestras recientes con precisión válida. El rumbo usa el rumbo GPS con velocidad y precisión suficientes, no la orientación del teléfono. Aceleración y frenado se estiman a partir de cambios de velocidad GPS válidos. La distancia recorrida es una estimación filtrada de muestras y no sustituye un odómetro. Los sensores ambientales se muestran como no disponibles cuando el dispositivo no los ofrece. Android puede suspender lecturas o servicios en segundo plano. No se garantiza una alarma en tiempo real bajo Doze.
 
 El MCP expone devicelink_travel_events para listar, habilitar, guardar y borrar reglas. También permite editar o borrar reglas anteriores de ubicación y temporizadores. Consultar el resultado del comando para confirmar su aplicación. El usuario conserva el control local de los permisos y del consentimiento remoto.
+
+## 0.3.35 · Recuperación de conexión y GPS
+
+Los pendientes ya intentados se reintentan al autenticar WSS. Se conserva el orden de la cola, los IDs y las fechas originales. Las reconexiones repetidas se agrupan durante 60 segundos. Los temporizadores aún no vencidos mantienen su fecha. Los puntos de ruta conservan su ACK independiente.
+
+Pérdida y recuperación de conexión se habilitan por separado en Notificar a ChatGPT. Se distinguen Cloud desactivado, Wi-Fi requerido, Internet sin validar y WSS no disponible. La recuperación requiere cinco segundos estables. El instante registrado es el de detección local y puede diferir del corte físico. Si ya había una ubicación válida solicitada, puede adjuntarse con su fecha y antigüedad. No se activa GPS para estos eventos.
+
+El proveedor GPS se vuelve a solicitar si una demanda activa permanece sin fix válido. Las ventanas de adquisición de ruta permiten hasta 75 segundos y aplican pausas crecientes de 30 a 120 segundos. No se generan posiciones durante los cortes. El diagnóstico local conserva hasta 160 entradas sin coordenadas. Con consentimiento remoto local, consultar devicelink_travel_events con action=gps_diagnostics para obtener resumen y log.
+
+La causa del hueco físico informado sigue sin determinarse. Android puede suspender el proceso o denegar el servicio de ubicación en segundo plano. La detección y los reintentos dependen de que Android ejecute la aplicación. El ACK de nube no acredita recepción en una conversación.

@@ -150,13 +150,29 @@ object LocationFeatures {
         val tripInterval = listOf(routeInterval,autoInterval).filter { it>0 }.minOrNull() ?: 0L
         val travelInterval=if(serviceActive && TravelEvents.fastGps(c)) 1000L else if(serviceActive && TravelEvents.needsGps(c)) 5000L else 0L
         val combined = listOf(desired,tripInterval,travelInterval).filter { it>0 }.minOrNull() ?: 0L
-        val available = combined == 0L || runCatching {
+        val provider = runCatching {
             c.getSystemService(LocationManager::class.java).isProviderEnabled(LocationManager.GPS_PROVIDER)
         }.getOrDefault(false)
+        val foreground=TripAutomation.locationForegroundAllowed
+        val available=provider && (foreground || dashboardVisible || !serviceActive)
+        val details=GpsHealth.describe(c,foreground,provider)
+        val effective=if(available) combined else 0L
+        val wants=combined>0 || RouteTracker.hasDemand(c) || TripAutomation.needsService(c)
+        GpsHealth.blocked(c,when {
+            wants && !permitted -> "Falta permiso de ubicación"
+            wants && !provider -> "Proveedor GPS desactivado"
+            wants && !available -> "Servicio de ubicación no autorizado en segundo plano"
+            else -> null
+        },details)
+        GpsHealth.requested(c,effective,details)
         if (!available && requests.isNotEmpty()) failRequests(c, "GPS desactivado")
-        try { sampling.reconcile(if (available) combined else 0L) }
+        try {
+            if(effective>0 && sampling.interval()==effective && GpsHealth.shouldRestart(c,effective,details)) sampling.reconcile(0)
+            sampling.reconcile(effective)
+        }
         catch (e: RuntimeException) {
             latest = null
+            GpsHealth.record(c,"Error al solicitar GPS",JSONObject(details.toString()).put("error",e.javaClass.simpleName))
             if (requests.isNotEmpty()) failRequests(c, "GPS no disponible o permiso revocado")
             if (combined != 0L) AppLog.append(c, "GPS no disponible: ${e.javaClass.simpleName}")
         }
@@ -168,7 +184,18 @@ object LocationFeatures {
             RemoteGpsConnection.check()
             if (sampling.interval() == 0L || !permission(c)) { refresh(c); return }
             val now = SystemClock.elapsedRealtimeNanos()
-            if (location.elapsedRealtimeNanos > now || now - location.elapsedRealtimeNanos > 5_000_000_000L) return
+            if (location.elapsedRealtimeNanos<=0 || location.elapsedRealtimeNanos > now || now - location.elapsedRealtimeNanos > 5_000_000_000L) {
+                GpsHealth.rejected(c,"edad o reloj inválido",location);return
+            }
+            if(!location.latitude.isFinite() || location.latitude !in -90.0..90.0 ||
+                !location.longitude.isFinite() || location.longitude !in -180.0..180.0 ||
+                location.time<=0 || location.time>System.currentTimeMillis()+1000) {
+                GpsHealth.rejected(c,"coordenadas o fecha inválidas",location);return
+            }
+            if(location.hasAccuracy() && location.accuracy.isFinite() && location.accuracy in 0.01f..50f)
+                GpsHealth.fix(c,location)
+            else GpsHealth.rejected(c,"precisión ausente o mayor a 50 m",location)
+            LinkEvents.fix(c,location)
             latest = Location(location)
             if (serviceActive) {
                 TravelEvents.location(c,location)

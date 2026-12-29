@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.35
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-devicelink-0335.yml]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/f4a4de14813912a54337d8397f7f5ed935d800f3" --jq .content | base64 -d > DeviceLink-v0.3.35.apk
+          gh api "repos/$GH_REPO/git/blobs/29a291752d38042b70d54e051ffd3ed0fd48d57f" --jq .content | base64 -d > DeviceLink-v0.3.35-source.zip
+          echo '67e2d9122b6693db88c3b4ceee026b0e938915c8436e50be3ed667edd9a77177  DeviceLink-v0.3.35.apk' | sha256sum -c
+          echo '12486a5f2c7383fb81f0e00b43285c3d9119478c0e8dcbffa897c18647a9ecf0  DeviceLink-v0.3.35-source.zip' | sha256sum -c
+          gh release create devicelink-v0.3.35 --target "$GITHUB_SHA" --title "DeviceLink 0.3.35" --notes "Reintentos tras reconexión autenticada, eventos de conexión y diagnóstico GPS local. Pruebas sintéticas; sin cambios en el Worker ni en el S24." DeviceLink-v0.3.35.apk DeviceLink-v0.3.35-source.zip

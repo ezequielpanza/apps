@@ -10,3 +10,7 @@
 Pruebas automatizadas con Robolectric y datos sintéticos para navegación de Configuración, reglas, muestras inválidas, eventos de viaje, deduplicación, ACK perdido y consentimiento remoto. Las pruebas Node del Site usan SQLite temporal y callbacks simulados para aislamiento, autenticación y eventos idempotentes. No se accedió al S24 ni se modificaron sus rutas o permisos.
 
 Pendiente de validación física con un dispositivo de prueba autorizado el comportamiento de sensores específicos, restricciones de segundo plano, Doze y recepción efectiva de eventos en una conversación. Las pruebas simuladas no demuestran la entrega a ChatGPT ni la disponibilidad de sensores ambientales en un modelo concreto.
+
+## 0.3.35
+
+Pruebas sintéticas de colas, transiciones de red, GPS, permisos, seguimiento offline, validación MCP y compatibilidad del servidor. Sin acceso al S24 ni a la ruta activa. Las ventanas anteriores de 20 s y pausas de 30 s son una condición que puede perder fixes lentos, pero no demuestran la causa del hueco observado. Se necesita una prueba física separada con diagnóstico local para distinguir GNSS, permisos, suspensión y servicio foreground.

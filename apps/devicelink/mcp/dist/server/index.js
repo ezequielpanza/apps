@@ -281,17 +281,17 @@ function validValue(v,s) {
  return (s.minimum===undefined || v>=s.minimum) && (s.maximum===undefined || v<=s.maximum) &&
    (!s.enum || s.enum.includes(v)) && (!s.multipleOf || Math.abs(v/s.multipleOf-Math.round(v/s.multipleOf))<1e-7);
 }
-const travelKinds=["trip_started","trip_ended","geofence_enter","geofence_exit","speed_alarm","distance_alarm","altitude_alarm","time_alarm","battery_alarm","charger","connectivity","heading_change","acceleration","braking","tilt","rotation","pressure","temperature"];
+const travelKinds=["trip_started","trip_ended","geofence_enter","geofence_exit","speed_alarm","distance_alarm","altitude_alarm","time_alarm","battery_alarm","charger","connectivity","connection_lost","connection_restored","heading_change","acceleration","braking","tilt","rotation","pressure","temperature"];
 const travelRuleSchema={type:"object",properties:{
  id:{type:"string",maxLength:36},kind:{type:"string",enum:travelKinds},
  threshold:{type:"number",minimum:-500,maximum:1000000},durationSeconds:{type:"integer",minimum:0,maximum:86400},
  cooldownSeconds:{type:"integer",minimum:30,maximum:86400},repeat:{type:"boolean"},
  comparison:{type:"string",enum:["above","below"]},mode:{type:"string",enum:["threshold","traveled","reference"]},
  latitude:{type:"number",minimum:-90,maximum:90},longitude:{type:"number",minimum:-180,maximum:180},
- atMillis:{type:"integer",minimum:0},edge:{type:"string",enum:["any","connected","disconnected","recovered","changed"]}},additionalProperties:false};
+ atMillis:{type:"integer",minimum:0},includeFix:{type:"boolean"},edge:{type:"string",enum:["any","connected","disconnected","recovered","changed"]}},additionalProperties:false};
 const deviceIdSchema={type:"string",pattern:"^device_[a-f0-9-]{36}$"};
 const extraTools=[
- {name:"devicelink_travel_events",description:"Lista, configura o elimina reglas de viaje con consentimiento remoto local. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["list","enable","save","delete","legacy_update","legacy_delete"]},kind:{type:"string",enum:travelKinds},enabled:{type:"boolean"},rule:travelRuleSchema,ruleId:{type:"string",maxLength:200},source:{type:"string",enum:["location","timer"]},value:{type:"number",minimum:1,maximum:604800}},required:["deviceId","action"],additionalProperties:false}},
+ {name:"devicelink_travel_events",description:"Lista y configura reglas o consulta el diagnóstico GPS con consentimiento remoto local. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics"]},kind:{type:"string",enum:travelKinds},enabled:{type:"boolean"},rule:travelRuleSchema,ruleId:{type:"string",maxLength:200},source:{type:"string",enum:["location","timer"]},value:{type:"number",minimum:1,maximum:604800}},required:["deviceId","action"],additionalProperties:false}},
  {name:"devicelink_settings_schema",description:"Esquema v1 de ajustes de aplicación. Requiere consentimiento local para leer o modificar. Permisos Android, aplicaciones permitidas y armado automático son locales.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
  {name:"devicelink_get_settings",description:"Solicita los valores actuales al dispositivo indicado. Consultá el resultado del comando devuelto.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
  {name:"devicelink_set_settings",description:"Modifica ajustes autorizados localmente. Cloud y Solo Wi-Fi deben enviarse por separado. Pueden desconectar el canal. Verificá el resultado aplicado.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,schemaVersion:{type:"integer",enum:[1]},values:patchSchema},required:["deviceId","schemaVersion","values"],additionalProperties:false}},
@@ -382,7 +382,7 @@ async function extraCall(request,env,id,name,args) {
  }
  let type,payload={};
  if(name==="devicelink_travel_events") {
-  if(!["list","enable","save","delete","legacy_update","legacy_delete"].includes(args.action) ||
+  if(!["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics"].includes(args.action) ||
      (args.action==="enable" && (!travelKinds.includes(args.kind) || typeof args.enabled!=="boolean")) ||
      (args.action==="save" && (!validValue(args.rule,travelRuleSchema) ||
        (args.rule?.id!==undefined && !uuid(args.rule.id)) || !travelKinds.includes(args.rule?.kind))) ||

@@ -114,6 +114,7 @@ object RouteTracker {
     }
     private var windowStart = 0L
     private var nextAttempt = 0L
+    private var acquisitionFailures=0
     private var windowRoute: String? = null
     private var lastElapsed = 0L
     @Synchronized fun start(c: Context, o: Options, deadline: Long, commandId: String? = null, endMode: String="duration", automatic: Boolean=false): String {
@@ -135,7 +136,7 @@ object RouteTracker {
         resetWindow(); TripAutomation.resetEvidence(); LocationFeatures.refresh(c); DeviceLinkService.start(c)
         return id
     }
-    private fun resetWindow() { windowRoute=null; windowStart=0;nextAttempt=0;lastElapsed=0 }
+    private fun resetWindow() { windowRoute=null; windowStart=0;nextAttempt=0;lastElapsed=0;acquisitionFailures=0 }
     @Synchronized fun change(c: Context, id: String, state: String, manual: Boolean=true) {
         require(state in setOf("active","paused","ended"))
         val r=routes(c).firstOrNull { it.id==id } ?: error("Ruta inexistente")
@@ -181,8 +182,9 @@ object RouteTracker {
         val elapsed=SystemClock.elapsedRealtime()
         if(windowRoute!=r.id) { windowRoute=r.id; windowStart=elapsed;nextAttempt=elapsed }
         if(elapsed<nextAttempt) return 0
-        if(elapsed-windowStart>=20000 && windowStart!=0L) {
-            windowStart=0;nextAttempt=elapsed+30000;return 0
+        if(elapsed-windowStart>=75000 && windowStart!=0L) {
+            val pause=minOf(120000L,30000L shl minOf(acquisitionFailures++,2))
+            windowStart=0;nextAttempt=elapsed+pause;return 0
         }
         if(windowStart==0L) windowStart=elapsed
         val p=last(c,r.id)
@@ -207,12 +209,18 @@ object RouteTracker {
         val r=active(c) ?: return
         val now=System.currentTimeMillis()
         val ns=SystemClock.elapsedRealtimeNanos()
-        if(now>=r.deadline || !l.hasAccuracy() || !l.accuracy.isFinite() || l.accuracy<=0 || l.accuracy>50 ||
-            !l.latitude.isFinite() || l.latitude !in -90.0..90.0 || !l.longitude.isFinite() || l.longitude !in -180.0..180.0 ||
-            l.elapsedRealtimeNanos>ns || ns-l.elapsedRealtimeNanos>5_000_000_000L || l.time>now+1000 || l.time<r.started ||
-            l.elapsedRealtimeNanos<=lastElapsed) return
+        if(now>=r.deadline) return
+        val rejection=when {
+            !l.hasAccuracy() || !l.accuracy.isFinite() || l.accuracy<=0 || l.accuracy>50 -> "ruta: precisión inválida"
+            !l.latitude.isFinite() || l.latitude !in -90.0..90.0 || !l.longitude.isFinite() || l.longitude !in -180.0..180.0 -> "ruta: coordenadas inválidas"
+            l.elapsedRealtimeNanos<=0 || l.elapsedRealtimeNanos>ns || ns-l.elapsedRealtimeNanos>5_000_000_000L -> "ruta: fix antiguo"
+            l.time>now+1000 || l.time<r.started || l.elapsedRealtimeNanos<=lastElapsed -> "ruta: fecha o secuencia inválida"
+            else -> null
+        }
+        if(rejection!=null) { GpsHealth.rejected(c,rejection,l);return }
+        acquisitionFailures=0
         val p=last(c,r.id)
-        if(p!=null && l.time<=p.measured) return
+        if(p!=null && l.time<=p.measured) { GpsHealth.rejected(c,"ruta: fecha repetida",l);return }
         val speed=if(l.hasSpeed() && l.speed.isFinite() && l.speed in 0f..150f &&
             (!l.hasSpeedAccuracy() || (l.speedAccuracyMetersPerSecond.isFinite() && l.speedAccuracyMetersPerSecond<=3))) l.speed*3.6 else null
         var distance=0.0
@@ -284,12 +292,20 @@ object RouteSync {
     private val executor=Executors.newSingleThreadScheduledExecutor()
     private val scheduled=AtomicBoolean(false)
     private var failures=0
+    private var generation=0L
+    @Synchronized fun wake(context:Context) {
+        generation++;scheduled.set(false);failures=0
+        kick(context)
+    }
+    @Synchronized
     fun kick(context: Context) {
         val c=context.applicationContext
         if(!ConnectionState.enabled(c) || !RemoteGpsConnection.canSendLive() || !scheduled.compareAndSet(false,true)) return
-        executor.execute { run(c) }
+        val g=generation
+        executor.execute { run(c,g) }
     }
-    private fun run(c: Context) {
+    private fun run(c: Context,g:Long) {
+        synchronized(this) { if(g!=generation) return }
         var retry=false
         try {
             if(!ConnectionState.enabled(c) || !RemoteGpsConnection.canSendLive()) return
@@ -310,11 +326,15 @@ object RouteSync {
             }
         } catch (_: Exception) { retry=true;failures=(failures+1).coerceAtMost(6) }
         finally {
+            synchronized(this) {
+            if(g==generation) {
             scheduled.set(false)
             if(ConnectionState.enabled(c) && RemoteGpsConnection.canSendLive() &&
                 RouteTracker.eligible(c).any { RouteTracker.pending(c,it.id).isNotEmpty() }) {
                 val delay=if(retry) minOf(300L, 2L shl failures) else 1L
-                if(scheduled.compareAndSet(false,true)) executor.schedule({ run(c) },delay,TimeUnit.SECONDS)
+                if(scheduled.compareAndSet(false,true)) executor.schedule({ run(c,g) },delay,TimeUnit.SECONDS)
+            }
+            }
             }
         }
     }

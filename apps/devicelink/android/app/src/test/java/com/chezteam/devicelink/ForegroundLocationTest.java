@@ -29,6 +29,7 @@ import static org.robolectric.Shadows.shadowOf;
 public class ForegroundLocationTest {
     private Application app;
     @Before public void setup() {
+        TripAutomation.INSTANCE.setLocationForegroundAllowed(true);
         app = RuntimeEnvironment.getApplication();
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION);
         shadowOf(app.getSystemService(LocationManager.class)).setProviderEnabled(LocationManager.GPS_PROVIDER, true);
@@ -43,6 +44,7 @@ public class ForegroundLocationTest {
         return ((LocationSampling)field.get(LocationFeatures.INSTANCE)).interval();
     }
     @After public void cleanup() {
+        TripAutomation.INSTANCE.setLocationForegroundAllowed(false);
         LocationFeatures.INSTANCE.serviceStopped(app);
         ConnectionState.INSTANCE.setEnabled(app,false);
         RemoteGpsConnection.INSTANCE.cloudDisabled(app);

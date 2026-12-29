@@ -12,6 +12,7 @@ import android.os.Looper
 object NetworkGate {
     private val lock = Any()
     private var manager: ConnectivityManager? = null
+    private var app:Context?=null
     private var initialized = false
     private val wifiNetworks = mutableSetOf<Network>()
     private var switching = false
@@ -29,11 +30,13 @@ object NetworkGate {
             if (available) wifiNetworks.add(network) else wifiNetworks.remove(network)
         }
         DeviceSocketTransport.networkChanged()
+        app?.let { LinkEvents.changed(it) }
     }
     fun init(c: Context) = synchronized(lock) {
         if (initialized) return@synchronized
         initialized = true
         val cm = c.applicationContext.getSystemService(ConnectivityManager::class.java)
+        app=c.applicationContext
         manager = cm
         val callback = object : ConnectivityManager.NetworkCallback() {
             // Android supplies capabilities asynchronously. Do not query ConnectivityManager
@@ -52,6 +55,10 @@ object NetworkGate {
                 object : ConnectivityManager.NetworkCallback() {
                     override fun onLost(network: Network) { DeviceSocketTransport.networkLost(network) }
                 })
+            cm.registerDefaultNetworkCallback(object:ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network:Network,caps:NetworkCapabilities) { LinkEvents.changed(c.applicationContext) }
+                override fun onLost(network:Network) { LinkEvents.changed(c.applicationContext) }
+            })
             // Seed the cache before the first callback. Missing information fails closed.
             cm.allNetworks.forEach { n -> if (valid(cm.getNetworkCapabilities(n))) wifiNetworks.add(n) }
         } catch (_: SecurityException) {

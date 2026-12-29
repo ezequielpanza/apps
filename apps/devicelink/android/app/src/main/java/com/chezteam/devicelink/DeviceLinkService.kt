@@ -15,6 +15,7 @@ class DeviceLinkService : Service() {
         override fun run() {
             if (!running) return
             RemoteGpsConnection.check()
+            if(ticks % 5==0) LinkEvents.observe(this@DeviceLinkService)
             RecurringTimers.tick(this@DeviceLinkService)
             TravelEvents.tick(this@DeviceLinkService)
             RouteTracker.tick(this@DeviceLinkService)
@@ -42,6 +43,7 @@ class DeviceLinkService : Service() {
             try { startForeground(NOTIFICATION_ID, notification(), types); TripAutomation.locationForegroundAllowed=location }
             catch (_: SecurityException) {
                 TripAutomation.locationForegroundAllowed=false
+                GpsHealth.record(this,"Android rechazó servicio de ubicación",org.json.JSONObject().put("error","SecurityException"))
                 startForeground(NOTIFICATION_ID, notification(), if (android.os.Build.VERSION.SDK_INT >= 34) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
                 AppLog.append(this, "Abrí DeviceLink para reactivar la ubicación")
             }

@@ -28,6 +28,8 @@ object TravelEvents {
         Kind("battery_alarm","Alarma de batería","%",20.0,1.0,100.0),
         Kind("charger","Conexión o desconexión del cargador"),
         Kind("connectivity","Recuperación o cambio de red"),
+        Kind("connection_lost","Pérdida de conexión"),
+        Kind("connection_restored","Recuperación de conexión"),
         Kind("heading_change","Cambio de rumbo","°",30.0,1.0,180.0,true),
         Kind("acceleration","Aceleración brusca","m/s²",2.5,0.5,30.0,true),
         Kind("braking","Frenado brusco","m/s²",2.5,0.5,30.0,true),
@@ -82,6 +84,7 @@ object TravelEvents {
         require(r.optLong("durationSeconds",-1) in 0..86400 && r.optLong("cooldownSeconds",-1) in 30..86400) { "Tiempo inválido" }
         require(r.optString("comparison") in setOf("above","below")) { "Comparación inválida" }
         require(r.opt("repeat") is Boolean)
+        require(!r.has("includeFix") || r.opt("includeFix") is Boolean)
         if(k.key.startsWith("geofence_") || (k.key=="distance_alarm" && r.optString("mode")=="reference")) {
             require(r.has("latitude") && r.has("longitude") && r.getDouble("latitude") in -90.0..90.0 &&
                 r.getDouble("longitude") in -180.0..180.0) { "Faltan coordenadas válidas de referencia" }
@@ -90,7 +93,7 @@ object TravelEvents {
     }
     @Synchronized fun save(c:Context,r:JSONObject) {
         validate(r)
-        require(r.keys().asSequence().all { it in setOf("id","kind","threshold","durationSeconds","cooldownSeconds","repeat","comparison","mode","latitude","longitude","atMillis","edge") }) { "Campo desconocido" }
+        require(r.keys().asSequence().all { it in setOf("id","kind","threshold","durationSeconds","cooldownSeconds","repeat","comparison","mode","latitude","longitude","atMillis","edge","includeFix") }) { "Campo desconocido" }
         require(rules(c).size<100 || rules(c).any { it.getString("id")==r.getString("id") })
         db(c).execSQL("INSERT OR REPLACE INTO rules(id,kind,data) VALUES(?,?,?)",arrayOf(r.getString("id"),r.getString("kind"),r.toString()))
         evidence.remove(r.getString("id"))
@@ -107,6 +110,7 @@ object TravelEvents {
     }
     fun needsService(c:Context)=kinds.any { enabled(c,it.key) && (it.key in setOf("charger","connectivity") ||
         rules(c).any { r -> r.optString("kind")==it.key } ||
+        it.key in setOf("connection_lost","connection_restored") ||
         (it.key=="time_alarm" && RecurringTimers.existing(c).isNotEmpty())) }
     private data class Evidence(var since:Long=0,var last:Long=0,var lat:Double=0.0,var lon:Double=0.0,
         var total:Double=0.0,var bearing:Double?=null,var speed:Double?=null,var latched:Boolean=false,
@@ -291,7 +295,7 @@ object TravelEvents {
             val body=JSONObject().put("eventId",id).put("ruleId",ruleId).put("measuredAt",measured).put("data",data)
             d.execSQL("INSERT INTO emitted(id) VALUES(?)",arrayOf(id))
             d.execSQL("INSERT INTO outbox(id,kind,measured,data,priority) VALUES(?,?,?,?,?)",
-                arrayOf(id,key,measured,body.toString(),if(key.startsWith("trip_")) 1 else 0))
+                arrayOf(id,key,measured,body.toString(),if(key.startsWith("trip_") || key.startsWith("connection_")) 1 else 0))
             d.setTransactionSuccessful()
         } finally { d.endTransaction() }
         flush(c);return true
@@ -302,9 +306,9 @@ object TravelEvents {
     internal fun drain(c:Context,now:Long,send:(String,JSONObject)->JSONObject) {
         val d=db(c)
         repeat(20) {
-            val row=d.rawQuery("SELECT id,kind,data,attempts FROM outbox WHERE next_at<=? ORDER BY priority DESC,measured LIMIT 1",
-                arrayOf(now.toString())).use {
-                if(it.moveToFirst()) listOf(it.getString(0),it.getString(1),it.getString(2),it.getInt(3).toString()) else null
+            val row=d.rawQuery("SELECT id,kind,data,attempts,next_at FROM outbox ORDER BY priority DESC,measured,rowid LIMIT 1",
+                null).use {
+                if(it.moveToFirst() && it.getLong(4)<=now) listOf(it.getString(0),it.getString(1),it.getString(2),it.getInt(3).toString()) else null
             } ?: return
             val (id,key,body,attempt)=row
             try {
@@ -317,6 +321,17 @@ object TravelEvents {
                 d.execSQL("UPDATE outbox SET attempts=?,next_at=? WHERE id=?",
                     arrayOf(n,now+(30000L shl (n-1)).coerceAtMost(900000),id))
                 return
+            }
+        }
+    }
+    /** A newly authenticated channel may retry failed work, never future scheduled work. */
+    fun wake(c:Context) {
+        val app=c.applicationContext
+        executor.execute {
+            db(app).execSQL("UPDATE outbox SET next_at=0 WHERE attempts>0")
+            if(sending.compareAndSet(false,true)) {
+                try { drain(app,System.currentTimeMillis()) { kind,body -> DeviceSocketTransport.request(kind,body) } }
+                finally { sending.set(false) }
             }
         }
     }
@@ -337,6 +352,7 @@ object TravelEvents {
                     kinds.forEach { put(it.key,enabled(c,it.key)) }
                 }).put("pending",pending(c)).put("legacyLocation",JSONArray(LocationFeatures.existingRules(c)))
                     .put("legacyTimers",JSONArray(RecurringTimers.existing(c)))
+                "gps_diagnostics" -> GpsHealth.summary(c)
                 "enable" -> {setEnabled(c,p.getString("kind"),p.getBoolean("enabled"));JSONObject().put("applied",true)}
                 "save" -> {
                     val patch=p.getJSONObject("rule")

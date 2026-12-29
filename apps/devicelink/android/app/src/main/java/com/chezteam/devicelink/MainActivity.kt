@@ -33,7 +33,7 @@ class MainActivity : AppCompatActivity() {
         val distance=distanceValue?.let { if(it>=1000) String.format(java.util.Locale.getDefault(),"≈ %.1f km",it/1000)
             else String.format(java.util.Locale.getDefault(),"≈ %.0f m",it) } ?: "Distancia no disponible"
         val duration="${((System.currentTimeMillis()-r.started).coerceAtLeast(0)/60000)} min desde inicio"
-        metrics.text="$duration · $distance\n$count puntos · $ack sincronizados · ${count-ack} pendientes"
+        metrics.text="$duration · $distance\n$count puntos · $ack sincronizados · ${count-ack} pendientes\nGPS · ${GpsHealth.display(this)}"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

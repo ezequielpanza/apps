@@ -217,9 +217,9 @@ class SettingsActivity : AppCompatActivity() {
         if (key == "rules") panels.travel()
         if (key == "diagnostics") {
             findViewById<TextView>(R.id.diagnostic_status).text =
-                "WebSocket · ${DeviceSocketTransport.status()}\n${NetworkGate.status(this)}"
+                "WebSocket · ${DeviceSocketTransport.status()}\n${NetworkGate.status(this)}\nGPS · ${GpsHealth.summary(this).optString("state")}"
             findViewById<TextView>(R.id.diagnostic_log).text =
-                AppLog.read(this).joinToString("\n").ifBlank { "Sin eventos registrados" }
+                (AppLog.read(this).joinToString("\n") + "\nGPS\n" + GpsHealth.summary(this).getJSONArray("log").toString(2))
         }
         findViewById<android.widget.ScrollView>(R.id.settings_scroll).scrollTo(0, 0)
     }

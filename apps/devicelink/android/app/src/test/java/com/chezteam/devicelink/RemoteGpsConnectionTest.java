@@ -34,11 +34,13 @@ public class RemoteGpsConnectionTest {
         LocationFeatures.INSTANCE.setEnabled(app,"speed",true);
         ShadowLooper.idleMainLooper();
         ConnectionState.INSTANCE.setEnabled(app,true);
+        TripAutomation.INSTANCE.setLocationForegroundAllowed(true);
         LocationFeatures.INSTANCE.serviceStarted(app);
         RemoteGpsConnection.INSTANCE.authenticated(app);
         ShadowLooper.idleMainLooper();
     }
     @After public void cleanup() {
+        TripAutomation.INSTANCE.setLocationForegroundAllowed(false);
         ConnectionState.INSTANCE.setEnabled(app,false);
         RemoteGpsConnection.INSTANCE.cloudDisabled(app);
         LocationFeatures.INSTANCE.serviceStopped(app);

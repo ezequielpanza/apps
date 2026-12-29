@@ -111,3 +111,15 @@ assert.ok(JSON.parse(list.result.content[0].text).commandId);
 assert.ok((await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:b.id,action:'list'}})).error);
 assert.ok((await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'enable',kind:'unknown',enabled:true}})).error);
 console.log('PASS: travel event durable idempotency, account isolation, validation, MCP command');
+const lossId=randomUUID(), recoveryId=randomUUID();
+const loss=await travel(a.token,'connection_lost',lossId);
+assert.equal(loss.status,200);
+assert.equal((await travel(a.token,'connection_lost',lossId)).status,200);
+assert.equal((await travel(a.token,'connection_restored',recoveryId)).status,200);
+for(const args of [{action:'enable',kind:'connection_lost',enabled:true},{action:'gps_diagnostics'}]) {
+ const ok=await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,...args}});
+ assert.ok(ok.result);
+ const denied=await mcp('b@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,...args}});
+ assert.ok(denied.error);
+}
+console.log('PASS: connection transitions and scoped GPS diagnostics');

@@ -86,18 +86,40 @@ object EventSender {
     }
 
     private fun defer(job: JSONObject) {
+        if(!job.has("originalDueAt")) job.put("originalDueAt",job.getLong("dueAt"))
         val attempts = (job.optInt("attempts", 0) + 1).coerceAtMost(6)
         job.put("attempts", attempts)
         job.put("dueAt", System.currentTimeMillis() + (30_000L shl (attempts - 1)).coerceAtMost(900_000L))
+    }
+    internal fun makeRetryDue(jobs:JSONArray,now:Long) {
+        for(i in 0 until jobs.length()) {
+            val j=jobs.getJSONObject(i)
+            if(j.optInt("attempts")>0 && j.optLong("originalDueAt",0)<=now)
+                j.put("dueAt",now)
+        }
+    }
+    fun reconnected(context:Context, retryFailed:Boolean) = executor.execute {
+        if(retryFailed) {
+            val prefs=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+            val jobs=JSONArray(prefs.getString(JOBS,"[]"))
+            val now=System.currentTimeMillis()
+            makeRetryDue(jobs,now)
+            prefs.edit().putString(JOBS,jobs.toString()).commit()
+        }
+        deliverDue(context)
     }
 
     private fun deliverDue(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val jobs = JSONArray(prefs.getString(JOBS, "[]"))
         val pending = JSONArray()
+        var blocked=false
         for (i in 0 until jobs.length()) {
             val job = jobs.getJSONObject(i)
-            if (job.getLong("dueAt") > System.currentTimeMillis()) { pending.put(job); continue }
+            if (blocked || job.getLong("dueAt") > System.currentTimeMillis()) {
+                if(job.optInt("attempts")>0) blocked=true
+                pending.put(job); continue
+            }
             if (!job.optBoolean("notified")) {
                 if (job.getString("type") == "timer") AppNotifications.show(context, job.getString("id"), "Temporizador cumplido", job.getString("text"))
                 job.put("notified", true)
@@ -121,10 +143,10 @@ object EventSender {
                 var accepted = 0
                 for (j in 0 until deliveries.length()) if (deliveries.getJSONObject(j).optBoolean("accepted")) accepted++
                 AppLog.append(context, "Evento ${job.getString("type")} enviado: $accepted Work aceptaron la entrega")
-                if (accepted < deliveries.length()) { defer(job); pending.put(job) }
+                if (accepted < deliveries.length()) { defer(job); pending.put(job); blocked=true }
                 else if (job.getString("type") == "recurring_timer") recurringPending.remove(job.getString("id"))
             } catch (_: Exception) {
-                defer(job); pending.put(job)
+                defer(job); pending.put(job); blocked=true
                 AppLog.append(context, "Evento pendiente de envío; se reintentará")
             }
         }
