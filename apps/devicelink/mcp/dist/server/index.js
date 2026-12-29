@@ -289,9 +289,11 @@ const travelRuleSchema={type:"object",properties:{
  comparison:{type:"string",enum:["above","below"]},mode:{type:"string",enum:["threshold","traveled","reference"]},
  latitude:{type:"number",minimum:-90,maximum:90},longitude:{type:"number",minimum:-180,maximum:180},
  atMillis:{type:"integer",minimum:0},includeFix:{type:"boolean"},edge:{type:"string",enum:["any","connected","disconnected","recovered","changed"]}},additionalProperties:false};
+const eventActionSchema={type:"object",properties:{speak:{type:"boolean"},text:{type:"string",maxLength:500},
+ notify:{type:"boolean"},confirm:{type:"boolean"},ttlSeconds:{type:"integer",minimum:5,maximum:86400}},additionalProperties:false};
 const deviceIdSchema={type:"string",pattern:"^device_[a-f0-9-]{36}$"};
 const extraTools=[
- {name:"devicelink_travel_events",description:"Lista y configura reglas o consulta el diagnóstico GPS con consentimiento remoto local. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics"]},kind:{type:"string",enum:travelKinds},enabled:{type:"boolean"},rule:travelRuleSchema,ruleId:{type:"string",maxLength:200},source:{type:"string",enum:["location","timer"]},value:{type:"number",minimum:1,maximum:604800}},required:["deviceId","action"],additionalProperties:false}},
+ {name:"devicelink_travel_events",description:"Lista y configura reglas o consulta el diagnóstico GPS con consentimiento remoto local. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics","actions_get","actions_set","actions_reset"]},kind:{type:"string",enum:travelKinds},enabled:{type:"boolean"},rule:travelRuleSchema,actions:eventActionSchema,ruleId:{type:"string",maxLength:200},source:{type:"string",enum:["location","timer"]},value:{type:"number",minimum:1,maximum:604800}},required:["deviceId","action"],additionalProperties:false}},
  {name:"devicelink_settings_schema",description:"Esquema v1 de ajustes de aplicación. Requiere consentimiento local para leer o modificar. Permisos Android, aplicaciones permitidas y armado automático son locales.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
  {name:"devicelink_app_version",description:"Lee la versión instalada en vivo desde Android. Devuelve commandId; consultá devicelink_get_command_result. Offline queda pendiente y APK antiguas pueden no soportarlo.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
  {name:"devicelink_get_settings",description:"Solicita los valores actuales al dispositivo indicado. Consultá el resultado del comando devuelto.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
@@ -383,17 +385,24 @@ async function extraCall(request,env,id,name,args) {
  }
  let type,payload={};
  if(name==="devicelink_travel_events") {
-  if(!["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics"].includes(args.action) ||
+  if(!["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics","actions_get","actions_set","actions_reset"].includes(args.action) ||
      (args.action==="enable" && (!travelKinds.includes(args.kind) || typeof args.enabled!=="boolean")) ||
      (args.action==="save" && (!validValue(args.rule,travelRuleSchema) ||
        (args.rule?.id!==undefined && !uuid(args.rule.id)) || !travelKinds.includes(args.rule?.kind))) ||
      (args.action==="delete" && !uuid(args.ruleId)) ||
+     (args.action.startsWith("actions_") && (!travelKinds.includes(args.kind) ||
+       (args.ruleId!==undefined && (typeof args.ruleId!=="string" || !args.ruleId.length || args.ruleId.length>200)) ||
+       (args.action==="actions_set" && (!validValue(args.actions,eventActionSchema) ||
+         typeof args.actions?.speak!=="boolean" || typeof args.actions?.notify!=="boolean" ||
+         typeof args.actions?.confirm!=="boolean" || typeof args.actions?.text!=="string" ||
+         !Number.isInteger(args.actions?.ttlSeconds) || (args.actions.speak && !args.actions.text.trim()) ||
+         (args.actions.confirm && !(args.actions.speak && args.actions.notify)))))) ||
      (args.action.startsWith("legacy_") && (typeof args.ruleId!=="string" || !args.ruleId || args.ruleId.length>200 ||
        !["location","timer"].includes(args.source) ||
        (args.action==="legacy_update" && (!Number.isFinite(args.value) || args.value<1 || args.value>604800)))))
    return rpcError(id,-32602,"Invalid travel event rule");
   type="travel_events";payload={action:args.action};
-  for(const k of ["kind","enabled","rule","ruleId","source","value"]) if(args[k]!==undefined) payload[k]=args[k];
+  for(const k of ["kind","enabled","rule","ruleId","source","value","actions"]) if(args[k]!==undefined) payload[k]=args[k];
  } else if(name==="devicelink_app_version") type="app_version";
  else if(name==="devicelink_get_settings") type="get_settings";
  else if(name==="devicelink_set_settings") {

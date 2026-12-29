@@ -16,12 +16,16 @@ class DeviceLinkService : Service() {
             if (!running) return
             RemoteGpsConnection.check()
             if(ticks % 5==0) LinkEvents.observe(this@DeviceLinkService)
+            EventSender.tickLocal(this@DeviceLinkService)
             RecurringTimers.tick(this@DeviceLinkService)
             TravelEvents.tick(this@DeviceLinkService)
             RouteTracker.tick(this@DeviceLinkService)
             if (++ticks % 5 == 0) { LocationFeatures.refresh(this@DeviceLinkService); TravelSensors.reconcile(this@DeviceLinkService) }
             if (ticks % 30 == 0 && DeviceSocketTransport.status() == "Conectado")
                 EventSender.send(this@DeviceLinkService) {}
+            if(!ConnectionState.enabled(this@DeviceLinkService) && !LocationFeatures.hasLocalDemand(this@DeviceLinkService)) {
+                stopSelf();return
+            }
             timerHandler.postDelayed(this, 1000L)
         }
     }

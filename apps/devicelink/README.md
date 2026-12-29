@@ -96,3 +96,28 @@ Los sensores de la vista se liberan al pausar la actividad. Las reglas locales
 activas conservan sus propias demandas mediante un listener compartido por tipo.
 La vista reutiliza las lecturas GPS autorizadas existentes y no transmite datos
 al abrirse. No se añaden permisos ni se modifica el transporte.
+
+## 0.3.37 · Eventos pendientes y voz condicional
+
+La tarjeta plegable de inicio muestra reglas armadas o pausadas por separado
+de entregas disparadas pendientes de ACK. Cancelar una regla requiere
+confirmación y conserva las entregas ya pendientes. La vista solo consulta
+estado local. Las reglas anteriores y los temporizadores recurrentes siguen
+disponibles.
+
+En Configuración > Funciones y eventos, Acciones permite elegir voz local,
+notificación a ChatGPT, ambas o ninguna. Una regla individual puede heredar las
+acciones del tipo o tener las suyas. La voz respeta los ajustes de voz y silencio,
+requiere una voz instalada declarada sin conexión y caduca según el plazo
+configurado. El sistema puede denegar el foco de audio o suspender el proceso.
+La aplicación registra el ID antes de intentar hablar para evitar repeticiones.
+No reenvía voces antiguas al reconectar. Una interrupción del proceso puede
+impedir una reproducción ya reclamada.
+
+devicelink_travel_events admite actions_get, actions_set y actions_reset con
+kind y ruleId opcional. actions_set recibe speak, text, notify, confirm y
+ttlSeconds. Requiere el consentimiento remoto local existente. confirm agrega
+un evento separado con el resultado de voz cuando también se habilitó la
+notificación. El ACK del servidor confirma aceptación durable, no recepción en
+un chat ni reproducción física. Consultá devicelink_get_command_result para
+verificar el cambio.

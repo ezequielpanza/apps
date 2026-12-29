@@ -46,7 +46,7 @@ class SettingsPanels(private val a: SettingsActivity) {
             card.addView(row)
             val available=TravelEvents.sensorAvailable(a,k) && (!k.gps || LocationFeatures.permission(a))
             val sw=SwitchCompat(a).apply {
-                text=k.title;minHeight=dp(48);isChecked=TravelEvents.enabled(a,k.key)
+                text=k.title;minHeight=dp(48);isChecked=TravelEvents.cloudEnabled(a,k.key)
                 isEnabled=available || isChecked
                 setOnCheckedChangeListener { _,on ->
                     if(on) {
@@ -74,6 +74,7 @@ class SettingsPanels(private val a: SettingsActivity) {
                     }
                 }
             }
+            button(card,"Acciones · voz y ChatGPT") { EventActionEditor.show(a,k.key) { travelRefresh() } }
             if(!TravelEvents.sensorAvailable(a,k)) label(card,"Sensor ambiental o de movimiento no disponible.")
             else if(k.gps && !LocationFeatures.permission(a)) label(card,"Requiere permiso de ubicación precisa en GPS y sensores.")
         }
@@ -139,8 +140,11 @@ class SettingsPanels(private val a: SettingsActivity) {
                 AlertDialog.Builder(a).setTitle("Regla existente")
                     .setMessage(if(source=="timer") "Intervalo: ${r.optLong("intervalSeconds")} s" else r.toString())
                     .setPositiveButton("Editar") { _,_-> editLegacy(r,source) }
-                    .setNegativeButton("Cerrar",null)
-                    .setNeutralButton("Borrar") { _,_-> AlertDialog.Builder(a).setMessage("¿Borrar esta regla?")
+                    .setNegativeButton("Acciones") { _,_->
+                        val key=if(source=="timer") "time_alarm" else if(r.optString("kind")=="geofences")
+                            if(r.optString("transition")=="exit") "geofence_exit" else "geofence_enter" else "speed_alarm"
+                        EventActionEditor.show(a,key,r.getString("id")) { travelRefresh() }
+                    }.setNeutralButton("Borrar") { _,_-> AlertDialog.Builder(a).setMessage("¿Borrar esta regla?")
                         .setNegativeButton("Cancelar",null).setPositiveButton("Borrar") { _,_->
                             if(source=="timer") RecurringTimers.remove(a,r.getString("id")) else LocationFeatures.removeExisting(a,r.getString("id"))
                             travelRefresh()
@@ -197,6 +201,7 @@ class SettingsPanels(private val a: SettingsActivity) {
         val at=if(k.key=="time_alarm") field("Inicio en segundos desde ahora",
             ((r.optLong("atMillis",System.currentTimeMillis()+60000)-System.currentTimeMillis())/1000).coerceIn(1,604800).toString()) else null
         val exists=TravelEvents.rules(a).any { it.optString("id")==r.optString("id") }
+        if(exists) button(box,"Acciones de esta regla") { EventActionEditor.show(a,k.key,r.getString("id")) { travelRefresh() } }
         val dialog=AlertDialog.Builder(a).setTitle(k.title).setView(ScrollView(a).apply { addView(box) })
             .setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null)
         if(exists) dialog.setNeutralButton("Borrar") { _,_-> TravelEvents.delete(a,r.getString("id"));travelRefresh() }

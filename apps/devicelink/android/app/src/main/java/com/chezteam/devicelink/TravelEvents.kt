@@ -40,12 +40,14 @@ object TravelEvents {
     )
     private fun kind(key:String)=kinds.firstOrNull { it.key==key } ?: error("Evento desconocido")
     private fun prefs(c:Context)=c.getSharedPreferences("travel_events",Context.MODE_PRIVATE)
-    fun enabled(c:Context,key:String)=prefs(c).getBoolean("enabled_${kind(key).key}",false)
+    fun cloudEnabled(c:Context,key:String)=prefs(c).getBoolean("enabled_${kind(key).key}",false)
+    fun enabled(c:Context,key:String)=cloudEnabled(c,key) || EventActions.any(c,key)
     fun setEnabled(c:Context,key:String,on:Boolean) {
         val k=kind(key)
         require(!on || sensorAvailable(c,k)) { "Sensor no disponible" }
         require(!on || !k.gps || LocationFeatures.permission(c)) { "Falta permiso de ubicación precisa" }
         prefs(c).edit().putBoolean("enabled_$key",on).commit()
+        EventActions.updateKindNotify(c,key,on)
     }
     private class Store(c:Context):SQLiteOpenHelper(c.applicationContext,"travel_events.db",null,1) {
         override fun onCreate(db:SQLiteDatabase) {
@@ -100,13 +102,19 @@ object TravelEvents {
         prefs(c).edit().remove("done_"+r.getString("id")).remove("last_"+r.getString("id")).commit()
     }
     @Synchronized fun delete(c:Context,id:String) {
+        val kind=rules(c).firstOrNull { it.optString("id")==id }?.optString("kind")
         db(c).delete("rules","id=?",arrayOf(id));evidence.remove(id)
+        if(kind!=null) EventActions.remove(c,kind,id)
     }
     fun sensorAvailable(c:Context,k:Kind):Boolean = k.sensor==0 ||
         c.getSystemService(android.hardware.SensorManager::class.java).getDefaultSensor(k.sensor)!=null
-    fun needsGps(c:Context)=kinds.any { it.gps && enabled(c,it.key) && rules(c).any { r -> r.optString("kind")==it.key } }
-    fun fastGps(c:Context)=listOf("acceleration","braking","heading_change").any { k ->
-        enabled(c,k) && rules(c).any { it.optString("kind")==k }
+    fun activeRule(c:Context,r:JSONObject):Boolean {
+        val a=EventActions.get(c,r.getString("kind"),r.getString("id"))
+        return a.speak || a.notify
+    }
+    fun needsGps(c:Context):Boolean=rules(c).any { kind(it.getString("kind")).gps && activeRule(c,it) }
+    fun fastGps(c:Context):Boolean=rules(c).any {
+        it.optString("kind") in setOf("acceleration","braking","heading_change") && activeRule(c,it)
     }
     fun needsService(c:Context)=kinds.any { enabled(c,it.key) && (it.key in setOf("charger","connectivity") ||
         rules(c).any { r -> r.optString("kind")==it.key } ||
@@ -162,7 +170,7 @@ object TravelEvents {
             return
         }
         for(r in rules(c)) {
-            val key=r.getString("kind");if(!enabled(c,key) || !kind(key).gps) continue
+            val key=r.getString("kind");if(!activeRule(c,r) || !kind(key).gps) continue
             val e=ev(r.getString("id"));if(t<=e.last) continue
             val threshold=r.getDouble("threshold")
             val speed=if(l.hasSpeed() && l.speed.isFinite() && l.speed>=0 && l.hasSpeedAccuracy() &&
@@ -221,12 +229,12 @@ object TravelEvents {
     }
     fun scalar(c:Context,key:String,value:Double,measuredMs:Long,mono:Long=SystemClock.elapsedRealtimeNanos()) {
         if(!enabled(c,key) || !value.isFinite()) return
-        for(r in rules(c).filter { it.getString("kind")==key })
+        for(r in rules(c).filter { it.getString("kind")==key && activeRule(c,it) })
             condition(c,r,value,compare(r,value),measuredMs,mono)
     }
     fun tick(c:Context) {
         val now=System.currentTimeMillis()
-        if(enabled(c,"time_alarm")) for(r in rules(c).filter { it.getString("kind")=="time_alarm" }) {
+        if(enabled(c,"time_alarm")) for(r in rules(c).filter { it.getString("kind")=="time_alarm" && activeRule(c,it) }) {
             val e=ev(r.getString("id"));val due=r.optLong("atMillis",0)
             val interval=r.getDouble("threshold").toLong()*1000
             val first=if(due>0) due else 0L
@@ -253,6 +261,7 @@ object TravelEvents {
             emit(c,key,"device",now,details.put("previous",old).put("current",value));return
         }
         for(r in rs) {
+            if(!activeRule(c,r)) continue
             val match=when(r.optString("edge","any")) {
                 "connected" -> value!="desconectado"
                 "disconnected" -> value=="desconectado"
@@ -288,17 +297,44 @@ object TravelEvents {
     @Synchronized fun emit(c:Context,key:String,ruleId:String,measured:Long,data:JSONObject,stable:String?=null):Boolean {
         if(!enabled(c,key)) return false
         val id=stable?.let { UUID.nameUUIDFromBytes(it.toByteArray(StandardCharsets.UTF_8)).toString() } ?: UUID.randomUUID().toString()
+        val options=EventActions.get(c,key,ruleId)
+        if(!options.speak && !options.notify) return false
         val d=db(c);d.beginTransaction()
         try {
             val exists=d.rawQuery("SELECT 1 FROM emitted WHERE id=?",arrayOf(id)).use { it.moveToFirst() }
             if(exists) return false
-            val body=JSONObject().put("eventId",id).put("ruleId",ruleId).put("measuredAt",measured).put("data",data)
             d.execSQL("INSERT INTO emitted(id) VALUES(?)",arrayOf(id))
-            d.execSQL("INSERT INTO outbox(id,kind,measured,data,priority) VALUES(?,?,?,?,?)",
-                arrayOf(id,key,measured,body.toString(),if(key.startsWith("trip_") || key.startsWith("connection_")) 1 else 0))
+            if(options.notify) insertCloud(d,id,key,ruleId,measured,data)
             d.setTransactionSuccessful()
         } finally { d.endTransaction() }
-        flush(c);return true
+        if(options.speak) EventActions.play(c,id,key,options,measured)
+        if(options.notify) flush(c)
+        return true
+    }
+    private fun insertCloud(d:SQLiteDatabase,id:String,key:String,ruleId:String,measured:Long,data:JSONObject) {
+        val body=JSONObject().put("eventId",id).put("ruleId",ruleId).put("measuredAt",measured).put("data",data)
+        d.execSQL("INSERT OR IGNORE INTO outbox(id,kind,measured,data,priority) VALUES(?,?,?,?,?)",
+            arrayOf(id,key,measured,body.toString(),if(key.startsWith("trip_") || key.startsWith("connection_")) 1 else 0))
+    }
+    @Synchronized fun playbackReceipt(c:Context,key:String,eventId:String,measured:Long,phase:String,reason:String?) {
+        val id=UUID.nameUUIDFromBytes(("$eventId:playback").toByteArray(StandardCharsets.UTF_8)).toString()
+        val d=db(c);d.beginTransaction()
+        try {
+            val exists=d.rawQuery("SELECT 1 FROM emitted WHERE id=?",arrayOf(id)).use { it.moveToFirst() }
+            if(!exists) {
+                d.execSQL("INSERT INTO emitted(id) VALUES(?)",arrayOf(id))
+                insertCloud(d,id,key,eventId,System.currentTimeMillis(),JSONObject().put("phase","tts_playback")
+                    .put("originalEventId",eventId).put("originalMeasuredAt",measured).put("playback",phase)
+                    .apply { if(reason!=null) put("reason",reason) })
+            }
+            d.setTransactionSuccessful()
+        } finally { d.endTransaction() }
+        flush(c)
+    }
+    fun queued(c:Context):List<JSONObject> = db(c).rawQuery(
+        "SELECT id,kind,measured,attempts FROM outbox ORDER BY measured,rowid LIMIT 100",null).use { cur ->
+        buildList { while(cur.moveToNext()) add(JSONObject().put("id",cur.getString(0)).put("kind",cur.getString(1))
+            .put("measured",cur.getLong(2)).put("attempts",cur.getInt(3))) }
     }
     private val executor=Executors.newSingleThreadExecutor()
     private val sending=AtomicBoolean(false)
@@ -353,6 +389,15 @@ object TravelEvents {
                 }).put("pending",pending(c)).put("legacyLocation",JSONArray(LocationFeatures.existingRules(c)))
                     .put("legacyTimers",JSONArray(RecurringTimers.existing(c)))
                 "gps_diagnostics" -> GpsHealth.summary(c)
+                "actions_get" -> EventActions.get(c,p.getString("kind"),p.optString("ruleId","*")).json()
+                "actions_set" -> {
+                    val key=p.getString("kind");val rid=p.optString("ruleId","*")
+                    EventActions.save(c,key,rid,EventActions.parse(p.getJSONObject("actions")))
+                    JSONObject().put("applied",true).put("actions",EventActions.get(c,key,rid).json())
+                }
+                "actions_reset" -> {
+                    EventActions.remove(c,p.getString("kind"),p.optString("ruleId","*"));JSONObject().put("applied",true)
+                }
                 "enable" -> {setEnabled(c,p.getString("kind"),p.getBoolean("enabled"));JSONObject().put("applied",true)}
                 "save" -> {
                     val patch=p.getJSONObject("rule")

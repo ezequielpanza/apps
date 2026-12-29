@@ -18,7 +18,7 @@ object RecurringTimers {
     }
     fun remove(c:Context,id:String) {
         val kept=JSONArray();for(r in existing(c)) if(r.optString("id")!=id) kept.put(r)
-        save(c,kept)
+        save(c,kept);EventActions.remove(c,"time_alarm",id)
     }
     private fun save(c: Context, rules: JSONArray) { prefs(c).edit().putString("recurring_rules", rules.toString()).apply() }
     fun command(c: Context, id: String, type: String, payload: JSONObject) {
@@ -37,9 +37,8 @@ object RecurringTimers {
                 }
                 "list_recurring_timers" -> EventSender.queueEvent(c, id, "recurring_timers", rules.toString())
                 "remove_recurring_timer" -> {
-                    val kept = JSONArray(); val target = payload.getString("ruleId")
-                    for (i in 0 until rules.length()) if (rules.getJSONObject(i).getString("id") != target) kept.put(rules.getJSONObject(i))
-                    save(c, kept); EventSender.queueEvent(c, id, "rule_removed", "Timer eliminado: $target")
+                    val target = payload.getString("ruleId")
+                    remove(c,target); EventSender.queueEvent(c, id, "rule_removed", "Timer eliminado: $target")
                 }
                 "pause_recurring_timer" -> {
                     val target = payload.getString("ruleId")
@@ -60,7 +59,7 @@ object RecurringTimers {
             if (now < due) continue
             // Skip missed intervals rather than waking Work repeatedly after a suspension.
             rule.put("nextAt", due + ((now - due) / interval + 1) * interval)
-            if(TravelEvents.enabled(c,"time_alarm")) TravelEvents.emit(c,"time_alarm",rule.getString("id"),due,
+            if(TravelEvents.cloudEnabled(c,"time_alarm") || EventActions.configured(c,"time_alarm",rule.getString("id"))) TravelEvents.emit(c,"time_alarm",rule.getString("id"),due,
                 JSONObject().put("scheduledAt",due),rule.getString("id")+":"+due)
             else EventSender.queueEvent(c, rule.getString("id"), "recurring_timer", rule.getString("text") + "\nProgramado: " + java.time.Instant.ofEpochMilli(due), due.toString())
             AppLog.append(c, "Timer recurrente cumplido: ${rule.getString("id")}")

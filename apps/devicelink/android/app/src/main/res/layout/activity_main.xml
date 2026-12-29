@@ -20,6 +20,10 @@
                 <TextView android:id="@+id/current_trip_metrics" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/dl_muted" android:layout_marginTop="4dp" />
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Abrir seguimiento ›" android:textSize="13sp" android:textColor="@color/dl_accent" android:layout_marginTop="6dp" />
             </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/dl_card" android:padding="16dp" android:layout_marginBottom="12dp">
+                <Button android:id="@+id/pending_toggle" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Eventos pendientes" />
+                <LinearLayout android:id="@+id/pending_rows" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone" />
+            </LinearLayout>
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sensores locales" android:textSize="20sp" android:textColor="@color/dl_text" android:textStyle="bold" android:accessibilityHeading="true" android:layout_marginBottom="8dp" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/dl_card" android:padding="16dp">
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Ubicación" android:textSize="14sp" android:textStyle="bold" android:textColor="@color/dl_accent" android:accessibilityHeading="true" android:layout_marginBottom="8dp" />

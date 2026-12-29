@@ -65,7 +65,7 @@ object LocationFeatures {
         RemoteGpsConnection.settingsChanged(c)
     }
     fun hasLocalDemand(c: Context): Boolean {
-        if (TravelEvents.needsService(c) || RouteTracker.hasDemand(c) || TripAutomation.needsService(c) || enabled(c, "continuous_gps")) return true
+        if (VoiceOutput.hasPendingLocal() || EventSender.hasLocalTimerDemand(c) || TravelEvents.needsService(c) || RouteTracker.hasDemand(c) || TripAutomation.needsService(c) || enabled(c, "continuous_gps")) return true
         val rs = rules(c)
         return (0 until rs.length()).any {
             val r = rs.getJSONObject(it)
@@ -104,7 +104,9 @@ object LocationFeatures {
     }
     fun removeExisting(c:Context,id:String) {
         val kept=JSONArray()
-        for(r in existingRules(c)) if(r.optString("id")!=id) kept.put(r)
+        for(r in existingRules(c)) if(r.optString("id")!=id) kept.put(r) else {
+            for(k in listOf("geofence_enter","geofence_exit","speed_alarm")) EventActions.remove(c,k,id)
+        }
         save(c,kept);dwell.remove(id);lastSample.remove(id);refresh(c)
     }
     private fun save(c: Context, rules: JSONArray) { prefs(c).edit().putString("location_rules", rules.toString()).apply() }
@@ -299,9 +301,8 @@ object LocationFeatures {
                 }
                 "list_location_rules" -> EventSender.queueEvent(c, id, "location_rules", rules(c).toString())
                 "remove_location_rule" -> {
-                    val rs = rules(c); val kept = JSONArray(); val target = payload.getString("ruleId")
-                    for (i in 0 until rs.length()) if (rs.getJSONObject(i).getString("id") != target) kept.put(rs.getJSONObject(i))
-                    save(c, kept); dwell.remove(target); lastSample.remove(target); refresh(c)
+                    val target = payload.getString("ruleId")
+                    removeExisting(c,target)
                     EventSender.queueEvent(c, id, "rule_removed", "Regla eliminada: $target")
                 }
             }
@@ -343,7 +344,8 @@ object LocationFeatures {
             val exit = kind == "geofences" && r.optString("transition", "enter") == "exit"
             AppNotifications.show(c, id, if (exit) "Salida de ubicación" else if (kind == "geofences") "Llegada a ubicación" else "Alarma de velocidad", r.optString("text", "Regla cumplida"))
             val travelKind=if(exit) "geofence_exit" else if(kind=="geofences") "geofence_enter" else "speed_alarm"
-            if(TravelEvents.enabled(c,travelKind)) TravelEvents.emit(c,travelKind,id,l.time,data(l).put("ruleId",id))
+            if(TravelEvents.cloudEnabled(c,travelKind) || EventActions.configured(c,travelKind,id))
+                TravelEvents.emit(c,travelKind,id,l.time,data(l).put("ruleId",id),"$id:${l.elapsedRealtimeNanos}")
             else EventSender.queueEvent(c, id, if (exit) "geofence_exit" else if (kind == "geofences") "geofence" else "speed_alarm", text, UUID.randomUUID().toString())
         }
         if (rs.toString() != before) save(c, rs)

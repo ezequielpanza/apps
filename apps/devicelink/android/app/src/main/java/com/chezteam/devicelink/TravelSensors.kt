@@ -24,7 +24,7 @@ object TravelSensors : SensorEventListener {
     private var battery:BroadcastReceiver?=null
     private var network:ConnectivityManager.NetworkCallback?=null
     private val main=android.os.Handler(android.os.Looper.getMainLooper())
-    private fun wants(c:Context,key:String)=TravelEvents.enabled(c,key) && TravelEvents.rules(c).any { it.optString("kind")==key }
+    private fun wants(c:Context,key:String)=TravelEvents.rules(c).any { it.optString("kind")==key && TravelEvents.activeRule(c,it) }
     fun reconcile(c:Context) {
         app=c.applicationContext
         val manager=c.getSystemService(SensorManager::class.java)

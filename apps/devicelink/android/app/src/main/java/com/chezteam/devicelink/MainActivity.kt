@@ -11,6 +11,7 @@ import java.util.Date
 
 class MainActivity : AppCompatActivity() {
     private lateinit var dashboard: SensorDashboard
+    private lateinit var pendingPanel:PendingEventsPanel
     private val usageHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var usageRefresh: Runnable? = null
     private var distanceKey: Pair<String,Long>? = null
@@ -53,6 +54,7 @@ class MainActivity : AppCompatActivity() {
                 } + "\n" + NetworkGate.status(this@MainActivity)
                 usage.text = ConnectionState.sample(this@MainActivity)
                 showTrip()
+                pendingPanel.refresh()
                 handler.postDelayed(this, 5000)
             }
         }
@@ -60,6 +62,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<android.view.View>(R.id.current_trip_card).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java).putExtra("category","routes"))
         }
+        pendingPanel=PendingEventsPanel(this)
         dashboard = SensorDashboard(this)
         findViewById<TextView>(R.id.version).text = "Versión ${BuildConfig.VERSION_NAME}"
         findViewById<android.widget.ImageButton>(R.id.menu).setOnClickListener {

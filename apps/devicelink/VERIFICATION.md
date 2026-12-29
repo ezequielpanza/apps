@@ -23,3 +23,11 @@ con SQLite temporal para lectura pendiente, versión informada, cliente antiguo
 y aislamiento entre dispositivos. Se conserva la suite de regresión anterior.
 No se accedió al S24 ni a su ruta. Disponibilidad de sensores, precisión física,
 consumo y comportamiento bajo Doze requieren validación en un dispositivo real.
+
+## 0.3.37
+
+Pruebas Android sintéticas de reglas, acciones independientes, deduplicación,
+caducidad, consentimiento y tarjeta de inicio. Pruebas MCP con SQLite temporal
+para validación y aislamiento. Se conserva la suite anterior. La reproducción
+real, voces offline instaladas, foco de audio y ejecución bajo Doze requieren
+un dispositivo de prueba. No se accedió al S24 ni a su ruta.

@@ -80,6 +80,42 @@ object EventSender {
         }
     }
 
+    fun hasLocalTimerDemand(c:Context):Boolean = pendingJobs(c).any {
+        it.optString("type")=="timer" && EventActions.configured(c,"time_alarm",it.optString("id")) &&
+            EventActions.get(c,"time_alarm",it.optString("id")).let { o -> o.speak || o.notify }
+    }
+    /** Process explicitly configured local timers without waiting for WSS. */
+    fun tickLocal(c:Context) {
+        if(!hasLocalTimerDemand(c)) return
+        executor.execute {
+            val p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+            val jobs=JSONArray(p.getString(JOBS,"[]"));val keep=JSONArray();val now=System.currentTimeMillis()
+            for(i in 0 until jobs.length()) {
+                val j=jobs.getJSONObject(i);val id=j.optString("id");val due=j.optLong("dueAt")
+                if(j.optString("type")=="timer" && due<=now && EventActions.configured(c,"time_alarm",id)) {
+                    AppNotifications.show(c,id,"Temporizador cumplido",j.optString("text"))
+                    TravelEvents.emit(c,"time_alarm",id,due,JSONObject().put("scheduledAt",due),"$id:$due")
+                } else keep.put(j)
+            }
+            p.edit().putString(JOBS,keep.toString()).commit()
+        }
+    }
+    fun cancelScheduled(c:Context,id:String) = executor.execute {
+        val p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+        val a=JSONArray(p.getString(JOBS,"[]"));val keep=JSONArray()
+        for(i in 0 until a.length()) {
+            val j=a.getJSONObject(i)
+            if(j.optString("id")!=id || j.optString("type")!="timer" || j.optLong("dueAt")<=System.currentTimeMillis()) keep.put(j)
+        }
+        p.edit().putString(JOBS,keep.toString()).commit()
+        EventActions.remove(c,"time_alarm",id)
+    }
+
+    fun pendingJobs(c:Context):List<JSONObject> {
+        val a=JSONArray(c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getString(JOBS,"[]"))
+        return (0 until a.length()).map { a.getJSONObject(it) }
+    }
+
     // Legacy receiver cannot emit an unsolicited event. Only ChatGPT commands create jobs.
     fun send(context: Context, complete: () -> Unit) = executor.execute {
         try { deliverDue(context) } finally { complete() }
@@ -125,7 +161,7 @@ object EventSender {
                 job.put("notified", true)
             }
             try {
-                if(job.getString("type")=="timer" && TravelEvents.enabled(context,"time_alarm")) {
+                if(job.getString("type")=="timer" && (TravelEvents.cloudEnabled(context,"time_alarm") || EventActions.configured(context,"time_alarm",job.getString("id")))) {
                     val due=job.getLong("dueAt")
                     TravelEvents.emit(context,"time_alarm",job.getString("id"),due,JSONObject().put("scheduledAt",due),
                         job.getString("id")+":"+due)

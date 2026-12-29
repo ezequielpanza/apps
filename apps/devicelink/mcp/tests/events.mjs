@@ -143,3 +143,13 @@ await reply(a.token,legacy.commandId,{status:'not_supported'});
 const old=await commandResult(legacy.commandId);
 assert.equal(old.versionState,'unknown');assert.equal(old.response.known,false);
 console.log('PASS: live installed version, offline pending, legacy unknown, device/account isolation');
+
+const actions={speak:true,text:'Llegaste',notify:true,confirm:true,ttlSeconds:120};
+for(const action of ['actions_get','actions_set','actions_reset']) {
+ const args={deviceId:a.id,action,kind:'geofence_enter',...(action==='actions_set'?{actions}:{})};
+ assert.ok((await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:args})).result);
+ assert.ok((await mcp('b@example.com','tools/call',{name:'devicelink_travel_events',arguments:args})).error);
+}
+assert.ok((await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{
+ deviceId:a.id,action:'actions_set',kind:'geofence_enter',actions:{...actions,text:'x'.repeat(501)}}})).error);
+console.log('PASS: scoped event actions and validation');
