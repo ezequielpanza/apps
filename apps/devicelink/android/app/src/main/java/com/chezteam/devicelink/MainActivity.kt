@@ -13,6 +13,28 @@ class MainActivity : AppCompatActivity() {
     private lateinit var dashboard: SensorDashboard
     private val usageHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var usageRefresh: Runnable? = null
+    private var distanceKey: Pair<String,Long>? = null
+    private var distanceValue: Double? = null
+    private fun showTrip() {
+        val all=RouteTracker.routes(this)
+        val r=all.firstOrNull { it.state=="active" } ?: all.firstOrNull { it.state=="paused" }
+        val title=findViewById<TextView>(R.id.current_trip_status)
+        val metrics=findViewById<TextView>(R.id.current_trip_metrics)
+        if(r==null) {
+            title.text=if(TripAutomation.armed(this)) "Automático armado · esperando" else "Sin viaje activo"
+            metrics.text=if(TripAutomation.armed(this)) "Iniciará al detectar movimiento válido." else "Seguimiento inactivo."
+            distanceKey=null;return
+        }
+        title.text=(if(r.state=="active") "En curso" else "En pausa") +
+            (if(r.autoStarted) " · automático" else " · manual") + (if(TripAutomation.armed(this)) " · auto armado" else "")
+        val (count,ack)=RouteTracker.stats(this,r.id)
+        val key=r.id to count
+        if(key!=distanceKey) { distanceValue=RouteTracker.sampledDistance(this,r);distanceKey=key }
+        val distance=distanceValue?.let { if(it>=1000) String.format(java.util.Locale.getDefault(),"≈ %.1f km",it/1000)
+            else String.format(java.util.Locale.getDefault(),"≈ %.0f m",it) } ?: "Distancia no disponible"
+        val duration="${((System.currentTimeMillis()-r.started).coerceAtLeast(0)/60000)} min desde inicio"
+        metrics.text="$duration · $distance\n$count puntos · $ack sincronizados · ${count-ack} pendientes"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,10 +52,14 @@ class MainActivity : AppCompatActivity() {
                     else -> DeviceSocketTransport.status()
                 } + "\n" + NetworkGate.status(this@MainActivity)
                 usage.text = ConnectionState.sample(this@MainActivity)
+                showTrip()
                 handler.postDelayed(this, 5000)
             }
         }
         usageRefresh = refresh
+        findViewById<android.view.View>(R.id.current_trip_card).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java).putExtra("category","routes"))
+        }
         dashboard = SensorDashboard(this)
         findViewById<TextView>(R.id.version).text = "Versión ${BuildConfig.VERSION_NAME}"
         findViewById<android.widget.ImageButton>(R.id.menu).setOnClickListener {

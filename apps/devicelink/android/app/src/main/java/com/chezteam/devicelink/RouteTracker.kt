@@ -156,6 +156,20 @@ object RouteTracker {
         else if(!ConnectionState.enabled(c) && !LocationFeatures.hasLocalDemand(c))
             c.stopService(android.content.Intent(c,DeviceLinkService::class.java))
     }
+    /** Change the ending of a manually started live trip only after a local action. */
+    @Synchronized fun setManualEnding(c: Context, mode: String) {
+        require(mode in setOf("manual","stop","duration"))
+        val r=active(c)
+        if(r!=null) {
+            require(!r.autoStarted) { "El viaje automático termina por detención" }
+            val limit=if(mode=="duration") deadline(c) ?: (System.currentTimeMillis()+durationMinutes(c)*60000) else Long.MAX_VALUE
+            require(mode!="duration" || limit>System.currentTimeMillis()) { "La fecha límite ya pasó" }
+            db(c).execSQL("UPDATE routes SET end_mode=?,deadline=? WHERE id=?",arrayOf(mode,limit,r.id))
+        }
+        TripAutomation.setEndMode(c,mode)
+        TripAutomation.resetEvidence()
+        LocationFeatures.refresh(c)
+    }
     fun hasDemand(c: Context) = active(c) != null
     /** Called on the main looper, using monotonic time for acquisition windows. */
     fun interval(c: Context): Long {
@@ -303,3 +317,4 @@ object RouteSync {
         }
     }
 }
+

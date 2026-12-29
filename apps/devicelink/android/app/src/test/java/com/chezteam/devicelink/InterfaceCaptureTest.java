@@ -38,10 +38,19 @@ public class InterfaceCaptureTest {
         ConnectionState.INSTANCE.setEnabled(RuntimeEnvironment.getApplication(),false);
         ActivityController<MainActivity> main=Robolectric.buildActivity(MainActivity.class).create().start().resume().visible();
         capture(main.get(),"dashboard");
+        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(
+            android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION);
+        String route=RouteTracker.INSTANCE.start(main.get(),new RouteTracker.Options("time",300,500.0,"local",false),
+            Long.MAX_VALUE,null,"stop",false);
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        main.get().findViewById(com.chezteam.devicelink.R.id.current_trip_card).performClick();
+        main.pause().stop().restart().start().resume().visible();
+        capture(main.get(),"dashboard-active");
+        RouteTracker.INSTANCE.change(main.get(),route,"ended",false);
         main.pause().stop().destroy();
         ActivityController<SettingsActivity> settings=Robolectric.buildActivity(SettingsActivity.class).create().start().resume().visible();
         capture(settings.get(),"settings");
-        for (String category:new String[]{"connection","sensors","voice","diagnostics"}) {
+        for (String category:new String[]{"connection","sensors","voice","routes","diagnostics"}) {
             int id=settings.get().getResources().getIdentifier("nav_"+category,"id",settings.get().getPackageName());
             if (id != 0) {
                 settings.get().findViewById(id).performClick();

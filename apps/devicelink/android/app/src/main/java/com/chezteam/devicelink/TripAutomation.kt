@@ -6,8 +6,8 @@ import android.os.SystemClock
 
 /** Local opt-in only. Evidence is based on fresh measured speeds, never on silence. */
 object TripAutomation {
-    data class Config(val startKmh: Double=5.0, val startSeconds: Long=30,
-                      val stopKmh: Double=1.0, val stopSeconds: Long=600) {
+    data class Config(val startKmh: Double=5.0, val startSeconds: Long=60,
+                      val stopKmh: Double=1.0, val stopSeconds: Long=60) {
         fun valid() = startKmh in 2.0..150.0 && stopKmh in 0.1..100.0 &&
             stopKmh < startKmh && startSeconds in 10..600 && stopSeconds in 30..86400
     }
@@ -15,8 +15,8 @@ object TripAutomation {
     private fun prefs(c: Context) = c.getSharedPreferences("trip_automation",Context.MODE_PRIVATE)
     fun armed(c: Context) = prefs(c).getBoolean("armed",false)
     private fun storedConfig(c: Context): Config = prefs(c).let {
-        Config(it.getFloat("start_kmh",5f).toDouble(),it.getLong("start_seconds",30),
-            it.getFloat("stop_kmh",1f).toDouble(),it.getLong("stop_seconds",600))
+        Config(it.getFloat("start_kmh",5f).toDouble(),it.getLong("start_seconds",60),
+            it.getFloat("stop_kmh",1f).toDouble(),it.getLong("stop_seconds",60))
     }
     /**
      * In 0.3.31 an in-progress stop-mode trip kept a snapshot. Preserve its
@@ -25,6 +25,17 @@ object TripAutomation {
      */
     fun config(c: Context): Config {
         val p=prefs(c)
+        if(!p.getBoolean("defaults_v33",false)) {
+            val open=RouteTracker.routes(c).any { it.state!="ended" }
+            synchronized(this) {
+                if(!p.getBoolean("defaults_v33",false)) {
+                    val e=p.edit().putBoolean("defaults_v33",true)
+                    if(open && !p.contains("start_seconds")) e.putLong("start_seconds",30)
+                    if(open && !p.contains("stop_seconds")) e.putLong("stop_seconds",600)
+                    e.commit()
+                }
+            }
+        }
         if(!p.getBoolean("shared_stop_v32",false)) {
             val active=RouteTracker.routes(c).firstOrNull { it.state=="active" && it.endMode=="stop" }
                 ?: RouteTracker.routes(c).firstOrNull { it.state=="paused" && it.endMode=="stop" }
@@ -80,13 +91,14 @@ object TripAutomation {
         resetEvidence()
     }
     private var highSince=0L
-    private var lowSince=0L
+    private val stopEvidence=StopEvidence()
+    fun stopStatus() = stopEvidence.reason
     private var releaseSince=0L
     private var lastFix=0L
     private var burstUntil=0L
     private var nextProbe=0L
     fun resetEvidence() {
-        highSince=0;lowSince=0;releaseSince=0;lastFix=0;burstUntil=0;nextProbe=0
+        highSince=0;releaseSince=0;lastFix=0;burstUntil=0;nextProbe=0;stopEvidence.reset()
     }
     /** Manual stop or pause prevents an immediate restart during the same motion. */
     fun manualInterruption(c: Context) {
@@ -123,36 +135,30 @@ object TripAutomation {
         val r=RouteTracker.active(c)
         val monitoring=(r?.endMode=="stop") || (needsService(c) && r==null && !paused(c))
         if(!monitoring) return
+        // This branch receives every GPS callback, not only recorded route points.
+        if(r!=null) {
+            highSince=0;releaseSince=0
+            if(r.endMode!="stop") { stopEvidence.reset();return }
+            val stop=config(c)
+            if(stopEvidence.accept(l,now,stop.stopKmh,stop.stopSeconds)) {
+                RouteTracker.change(c,r.id,"ended",manual=false)
+                resetEvidence()
+            }
+            return
+        }
         if(t<=0 || t>now || now-t>5_000_000_000L || t<=lastFix ||
             !l.hasAccuracy() || !l.accuracy.isFinite() || l.accuracy<=0 || l.accuracy>25 ||
             !l.latitude.isFinite() || l.latitude !in -90.0..90.0 || !l.longitude.isFinite() ||
             l.longitude !in -180.0..180.0 || !l.hasSpeed() || !l.speed.isFinite() ||
             l.speed !in 0f..150f || !l.hasSpeedAccuracy() || !l.speedAccuracyMetersPerSecond.isFinite() ||
             l.speedAccuracyMetersPerSecond>1.5f) {
-            highSince=0;lowSince=0;releaseSince=0
-            return
+            highSince=0;releaseSince=0;return
         }
-        if(lastFix!=0L && t-lastFix>15_000_000_000L) {
-            highSince=0;lowSince=0;releaseSince=0
+        if(lastFix!=0L && t-lastFix>20_000_000_000L) {
+            highSince=0;releaseSince=0
         }
         lastFix=t
         val kmh=l.speed*3.6
-        if(r!=null) {
-            highSince=0;releaseSince=0
-            if(r.endMode!="stop") { lowSince=0;return }
-            val stop=config(c)
-            // Reject uncertain speeds; missing fixes never count toward the duration.
-            val reliable=l.speedAccuracyMetersPerSecond*3.6 <= maxOf(1.0,stop.stopKmh)
-            if(reliable && kmh<stop.stopKmh) {
-                if(lowSince==0L) lowSince=t
-                if(t-lowSince>=stop.stopSeconds*1_000_000_000L) {
-                    RouteTracker.change(c,r.id,"ended",manual=false)
-                    resetEvidence()
-                }
-            } else lowSince=0
-            return
-        }
-        lowSince=0
         val cfg=config(c)
         if(suppressed(c)) {
             highSince=0
@@ -166,7 +172,7 @@ object TripAutomation {
         }
         releaseSince=0
         val lower=kmh-l.speedAccuracyMetersPerSecond*3.6
-        if(lower>=cfg.startKmh) {
+        if(lower>cfg.startKmh) {
             burstUntil=SystemClock.elapsedRealtime()+20000
             if(highSince==0L) highSince=t
             if(t-highSince>=cfg.startSeconds*1_000_000_000L) {
@@ -178,3 +184,4 @@ object TripAutomation {
         else highSince=0 // uncertain speeds cannot establish sustained movement
     }
 }
+

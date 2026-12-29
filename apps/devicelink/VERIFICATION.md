@@ -1,6 +1,6 @@
-# DeviceLink 0.3.32
+# DeviceLink 0.3.33
 
-- Android release build and Robolectric tests cover the settings entry point, shared stop threshold, manual and automatic trips, rearming, migration and existing regressions.
-- MCP command handling is tested with synthetic settings and local consent. Existing Sites and Worker interfaces are unchanged.
-- Original package, signing certificate and permissions are retained. No signing secrets are included in source.
-- Physical GPS, screen-off behavior, Doze and battery usage remain unverified. No S24 or real trip was accessed.
+- Android release and Robolectric tests exercise dashboard navigation, settings, migration, synthetic GPS callbacks, stop boundaries, gaps, uncertainty and automatic rearming.
+- The reported physical trip cannot establish a root cause without raw fix and service diagnostics. The previous uncertainty and continuity checks could reject stationary fixes.
+- No physical S24, real trip, backend or MCP configuration was accessed or changed. Physical GPS, locked-screen behavior, Doze and battery consumption remain unverified.
+- Original package and signing certificate retained. No signing secrets included in source.

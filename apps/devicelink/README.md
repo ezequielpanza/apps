@@ -29,7 +29,7 @@ Run Android tests with Gradle testDebugUnitTest; run npm ci and npm test in test
 
 ## Automated trips
 
-Three end modes are available for manually started trips. Automatic mode is off by default, requires local confirmation and precise location permission, and cannot be armed through MCP. It starts a trip after sustained valid movement, ends it after sustained low speed, and remains armed for the next trip. Defaults are 5 km/h for 30 seconds to start and below 1 km/h for 10 minutes to stop. Thresholds are configurable. Manual stop-on-stationary trips and automatic trips share one stop threshold and duration. Changes reset the current evidence window and apply to open trips. Completed trips retain their final threshold snapshot.
+Three end modes are available for manually started trips. Automatic mode is off by default, requires local confirmation and precise location permission, and cannot be armed through MCP. It starts a trip after sustained valid movement, ends it after sustained low speed, and remains armed for the next trip. New defaults are above 5 km/h for 60 seconds to start and below 1 km/h for 60 seconds to stop. Existing explicitly saved settings are preserved. Thresholds are configurable. Manual stop-on-stationary trips and automatic trips share one stop threshold and duration. Changes reset the current evidence window and apply to open trips. Completed trips retain their final threshold snapshot.
 
 While armed and waiting, the app requests GPS in 20-second windows every 60 seconds. Confirmed movement extends the window. A stop-detection trip requests updates every 5 seconds. Speed and speed accuracy must be available, fixes must be fresh, and gaps reset the evidence. Missing fixes never count as a stop. Manual pause or stop suppresses automatic restart until a sustained stationary period. Disarming pauses automatically started trips; manually resumed trips remain under manual control. No new Android permissions are added.
 
@@ -42,3 +42,13 @@ The compact history uses the device's local time. Distance is the approximate su
 The manual start flow selects the ending for one trip. Persistent automatic mode independently starts trips on sustained motion and closes them with the same stop detector. It remains locally opt-in and off by default. Existing MCP keys and schema remain unchanged.
 
 On first use after upgrading, an active stop-mode trip's threshold is preserved as the shared setting. If none is active, the most recent paused stop-mode trip is used. Previous defaults are retained privately when different. No trip state, consent, deadline or stored point is changed by migration.
+
+
+
+## Dashboard and stop detection (0.3.33)
+
+The dashboard shows the current trip using stored local state and points only. Tap it to open the trip settings. The start and stop controls have separate condition editors. Automatic start remains a local opt-in; choosing automatic end never arms automatic start.
+
+Stop detection consumes fresh GPS callbacks independently of route point intervals and WSS. It requests updates every 5 seconds while a stop-mode trip is active. The monotonic timer advances only across valid fixes, with a maximum 20-second gap. A reported speed below the threshold, bounded speed uncertainty (up to 1 m/s for the default threshold), horizontal accuracy up to 25 m and displacement consistent with the threshold and position uncertainty are required. Stale, missing or uncertain fixes cannot prove a stop. Sustained movement resets the timer. Android may delay or suspend delivery; no stop is inferred during a gap.
+
+The previous detector rejected speed uncertainty above 1 km/h at the default threshold and required uninterrupted fixes within 15 seconds. Either condition could prevent closure even with displayed speed zero. The physical report alone cannot establish which occurred. New installs use 60-second defaults. Existing explicit settings and implicit settings of open trips are preserved on upgrade. No new permissions, server changes, or HTTP polling are introduced.

@@ -197,7 +197,7 @@ class SettingsActivity : AppCompatActivity() {
                 else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
             }
         })
-        showCategory(state?.getString("category")?.takeIf { key -> categories.any { it.first == key } })
+        showCategory((state?.getString("category") ?: intent.getStringExtra("category"))?.takeIf { key -> categories.any { it.first == key } })
     }
     private fun showCategory(key: String?) {
         category = key
