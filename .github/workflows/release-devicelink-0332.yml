@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.32
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-devicelink-0332.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish signed Android artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/4782f321c6b75af74169d9cf4fabcfe62f0f7b73" --jq .content | base64 -d > DeviceLink-v0.3.32.apk
+          echo '8e9604251672e812d0ef9b9349d9f2c2dde1fe9bef769c91f5decb2b1c3a1c4d  DeviceLink-v0.3.32.apk' | sha256sum -c -
+          gh api "repos/$GH_REPO/git/blobs/ad279f684b68b1141cda185c1e429c5898be52b7" --jq .content | base64 -d > DeviceLink-v0.3.32-source.zip
+          echo '6995c92a162471972a47a0505d32da73dc3a0afbab3d450e23f173a7992e1a40  DeviceLink-v0.3.32-source.zip' | sha256sum -c -
+          gh release create devicelink-v0.3.32 --target "$GITHUB_SHA" --title "DeviceLink 0.3.32" --notes "Detención sostenida compartida entre viajes manuales y modo automático." DeviceLink-v0.3.32.apk DeviceLink-v0.3.32-source.zip
