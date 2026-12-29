@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.33
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-devicelink-0333.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish signed Android artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/8897ba6cdc875fc995c830f95956527414513c16" --jq .content | base64 -d > DeviceLink-v0.3.33.apk
+          echo '2551e7ef1c57c3530ea3a0cbcbf9e83202850677a66cc11bbb4d132eae55af49  DeviceLink-v0.3.33.apk' | sha256sum -c -
+          gh api "repos/$GH_REPO/git/blobs/f39fbdac020f9650e69ec615c1d0ae19c3e853c9" --jq .content | base64 -d > DeviceLink-v0.3.33-source.zip
+          echo '4f49fb50eca0693332e926977b9afeb809e8b24587bfa5f8ce6cc193cf8f8c5e  DeviceLink-v0.3.33-source.zip' | sha256sum -c -
+          gh release create devicelink-v0.3.33 --target "$GITHUB_SHA" --title "DeviceLink 0.3.33" --notes "Tarjeta de viaje actual y detección independiente de detención sostenida." DeviceLink-v0.3.33.apk DeviceLink-v0.3.33-source.zip
