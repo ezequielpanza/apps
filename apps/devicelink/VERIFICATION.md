@@ -1,6 +1,6 @@
-# DeviceLink 0.3.31 verification
+# DeviceLink 0.3.32
 
-- Android release build and Robolectric tests exercise automatic start/stop, gaps, jitter/invalid accuracy, manual interruption, disarming, local consent, migration from the 0.3.30 database, and history navigation.
-- Isolated workerd/SQLite and MCP event tests cover existing WSS, authentication, isolation, ACK, deduplication and settings validation. New settings are additive. Existing Worker and transport are unchanged.
-- No physical device or real identity was used. Screen-off behavior, Doze, actual GPS accuracy, battery consumption, and Android background start restrictions need physical validation. No settings or route on the S24 were changed.
-- Release APK preserves the original package and certificate, versionCode 31. Signing material is excluded from source.
+- Android release build and Robolectric tests cover the settings entry point, shared stop threshold, manual and automatic trips, rearming, migration and existing regressions.
+- MCP command handling is tested with synthetic settings and local consent. Existing Sites and Worker interfaces are unchanged.
+- Original package, signing certificate and permissions are retained. No signing secrets are included in source.
+- Physical GPS, screen-off behavior, Doze and battery usage remain unverified. No S24 or real trip was accessed.

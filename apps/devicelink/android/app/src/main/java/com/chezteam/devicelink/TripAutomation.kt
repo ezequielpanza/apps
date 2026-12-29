@@ -14,16 +14,43 @@ object TripAutomation {
     @Volatile var locationForegroundAllowed=false
     private fun prefs(c: Context) = c.getSharedPreferences("trip_automation",Context.MODE_PRIVATE)
     fun armed(c: Context) = prefs(c).getBoolean("armed",false)
-    fun config(c: Context): Config = prefs(c).let {
+    private fun storedConfig(c: Context): Config = prefs(c).let {
         Config(it.getFloat("start_kmh",5f).toDouble(),it.getLong("start_seconds",30),
             it.getFloat("stop_kmh",1f).toDouble(),it.getLong("stop_seconds",600))
+    }
+    /**
+     * In 0.3.31 an in-progress stop-mode trip kept a snapshot. Preserve its
+     * thresholds on upgrade, and retain the previous defaults privately if different.
+     * No trip, consent or deadline is changed by this migration.
+     */
+    fun config(c: Context): Config {
+        val p=prefs(c)
+        if(!p.getBoolean("shared_stop_v32",false)) {
+            val active=RouteTracker.routes(c).firstOrNull { it.state=="active" && it.endMode=="stop" }
+                ?: RouteTracker.routes(c).firstOrNull { it.state=="paused" && it.endMode=="stop" }
+            synchronized(this) {
+            if(!p.getBoolean("shared_stop_v32",false)) {
+            val old=storedConfig(c)
+            val next=active?.let { old.copy(stopKmh=it.stopKmh,stopSeconds=it.stopSeconds) }
+                ?.takeIf { it.valid() } ?: old
+            val edit=p.edit().putBoolean("shared_stop_v32",true)
+            if(next.stopKmh!=old.stopKmh || next.stopSeconds!=old.stopSeconds) {
+                edit.putFloat("legacy_stop_kmh",old.stopKmh.toFloat()).putLong("legacy_stop_seconds",old.stopSeconds)
+                edit.putFloat("stop_kmh",next.stopKmh.toFloat()).putLong("stop_seconds",next.stopSeconds)
+            }
+            edit.commit()
+            }
+            }
+        }
+        return storedConfig(c)
     }
     fun endMode(c: Context) = prefs(c).getString("end_mode","duration") ?: "duration"
     fun saveConfig(c: Context, v: Config) {
         require(v.valid())
+        val old=config(c)
         prefs(c).edit().putFloat("start_kmh",v.startKmh.toFloat()).putLong("start_seconds",v.startSeconds)
             .putFloat("stop_kmh",v.stopKmh.toFloat()).putLong("stop_seconds",v.stopSeconds).commit()
-        resetEvidence()
+        if(old!=storedConfig(c)) resetEvidence()
     }
     fun setEndMode(c: Context, mode: String) {
         require(mode in setOf("duration","manual","stop"))
@@ -113,11 +140,12 @@ object TripAutomation {
         if(r!=null) {
             highSince=0;releaseSince=0
             if(r.endMode!="stop") { lowSince=0;return }
-            // Require speed plus its uncertainty to remain below the threshold.
-            val reliable=l.speedAccuracyMetersPerSecond*3.6 <= maxOf(1.0,r.stopKmh)
-            if(reliable && kmh<r.stopKmh) {
+            val stop=config(c)
+            // Reject uncertain speeds; missing fixes never count toward the duration.
+            val reliable=l.speedAccuracyMetersPerSecond*3.6 <= maxOf(1.0,stop.stopKmh)
+            if(reliable && kmh<stop.stopKmh) {
                 if(lowSince==0L) lowSince=t
-                if(t-lowSince>=r.stopSeconds*1_000_000_000L) {
+                if(t-lowSince>=stop.stopSeconds*1_000_000_000L) {
                     RouteTracker.change(c,r.id,"ended",manual=false)
                     resetEvidence()
                 }

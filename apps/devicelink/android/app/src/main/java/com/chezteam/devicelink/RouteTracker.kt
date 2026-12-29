@@ -131,7 +131,7 @@ object RouteTracker {
             if(commandId != null) put("command_id",commandId)
         }
         db(c).insertOrThrow("routes",null,v)
-        resetWindow(); LocationFeatures.refresh(c); DeviceLinkService.start(c)
+        resetWindow(); TripAutomation.resetEvidence(); LocationFeatures.refresh(c); DeviceLinkService.start(c)
         return id
     }
     private fun resetWindow() { windowRoute=null; windowStart=0;nextAttempt=0;lastElapsed=0 }
@@ -145,9 +145,13 @@ object RouteTracker {
         }
         if(manual && state in setOf("paused","ended")) TripAutomation.manualInterruption(c)
         if(state=="active" && manual) db(c).execSQL("UPDATE routes SET auto_started=0 WHERE id=?",arrayOf(id))
-        if(state=="ended") db(c).execSQL("UPDATE routes SET state=?,ended_at=? WHERE id=?",arrayOf(state,System.currentTimeMillis(),id))
+        if(state=="ended" && r.endMode=="stop") {
+            val cfg=TripAutomation.config(c)
+            db(c).execSQL("UPDATE routes SET state=?,ended_at=?,stop_kmh=?,stop_seconds=? WHERE id=?",
+                arrayOf(state,System.currentTimeMillis(),cfg.stopKmh,cfg.stopSeconds,id))
+        } else if(state=="ended") db(c).execSQL("UPDATE routes SET state=?,ended_at=? WHERE id=?",arrayOf(state,System.currentTimeMillis(),id))
         else db(c).execSQL("UPDATE routes SET state=? WHERE id=?",arrayOf(state,id))
-        resetWindow();LocationFeatures.refresh(c)
+        resetWindow();TripAutomation.resetEvidence();LocationFeatures.refresh(c)
         if(state=="active") DeviceLinkService.start(c)
         else if(!ConnectionState.enabled(c) && !LocationFeatures.hasLocalDemand(c))
             c.stopService(android.content.Intent(c,DeviceLinkService::class.java))
@@ -248,9 +252,10 @@ object RouteTracker {
     }
     fun status(c: Context): JSONArray = JSONArray().also { a -> routes(c).forEach { r ->
         val (count,acked)=stats(c,r.id)
+        val stop=if(r.state!="ended" && r.endMode=="stop") TripAutomation.config(c) else null
         a.put(JSONObject().put("id",r.id).put("state",r.state).put("startedAt",Instant.ofEpochMilli(r.started).toString())
             .put("deadline",if(r.endMode=="duration") Instant.ofEpochMilli(r.deadline).toString() else JSONObject.NULL)
-            .put("endMode",r.endMode).put("automatic",r.autoStarted).put("stopKmh",r.stopKmh).put("stopSeconds",r.stopSeconds).put("options",optionsJson(r.options))
+            .put("endMode",r.endMode).put("automatic",r.autoStarted).put("stopKmh",stop?.stopKmh ?: r.stopKmh).put("stopSeconds",stop?.stopSeconds ?: r.stopSeconds).put("options",optionsJson(r.options))
             .put("points",count).put("synced",acked).put("pending",count-acked)
             .put("lastPoint",last(c,r.id)?.let { JSONObject()
                 .put("sequence",it.seq).put("measuredAt",Instant.ofEpochMilli(it.measured).toString())

@@ -193,7 +193,7 @@ class SettingsPanels(private val a: SettingsActivity) {
         val p=a.findViewById<LinearLayout>(R.id.route_panel);p.removeAllViews()
         val o=RouteTracker.options(a)
         val endMode=TripAutomation.endMode(a)
-        fun endLabel(m:String)=when(m) { "duration"->"Duración o fecha"; "manual"->"Hasta detener manualmente"; else->"Detención sostenida" }
+        fun endLabel(m:String)=when(m) { "duration"->"Duración o fecha"; "manual"->"Solo al pulsar Finalizar"; else->"Detención sostenida" }
         val all=RouteTracker.routes(a)
         label(p,"Viaje activo",18f)
         val live=all.filter { it.state!="ended" }
@@ -207,7 +207,7 @@ class SettingsPanels(private val a: SettingsActivity) {
             label(card,"Cierre · "+endLabel(r.endMode))
             actions(card,r,false)
         }
-        if(RouteTracker.active(a)==null && live.isEmpty()) button(p,"Iniciar seguimiento") { safe {
+        if(RouteTracker.active(a)==null && live.isEmpty()) button(p,"Iniciar viaje manual") { safe {
             val limit=if(endMode=="duration") deadline ?: (System.currentTimeMillis()+duration*60000) else Long.MAX_VALUE
             RouteTracker.start(a,o,limit,endMode=endMode)
         } }
@@ -259,9 +259,11 @@ class SettingsPanels(private val a: SettingsActivity) {
         }
         toggle(p,"Evento por lote en ChatGPT",o.notify) { save(o.copy(notify=it)) }
         label(p,"Solo al enviar a nube. Máximo un evento cada 15 min por ruta. Requiere una suscripción de Work.")
-        button(p,"Finalizar · "+endLabel(endMode)) {
-            AlertDialog.Builder(a).setTitle("Finalizar ruta").setSingleChoiceItems(
-                arrayOf("Duración o fecha","Hasta detener manualmente","Detención sostenida"),
+        label(p,"Inicio manual · un viaje",18f)
+        label(p,"Al iniciar un viaje manual, elegí cómo termina.")
+        button(p,"Finalización del viaje manual · "+endLabel(endMode)) {
+            AlertDialog.Builder(a).setTitle("Finalización del viaje manual").setSingleChoiceItems(
+                arrayOf("Duración o fecha","Solo al pulsar Finalizar","Detención sostenida"),
                 listOf("duration","manual","stop").indexOf(endMode)) { d,i ->
                 TripAutomation.setEndMode(a,listOf("duration","manual","stop")[i]);d.dismiss();routes()
             }.setNegativeButton("Cancelar",null).show()
@@ -278,13 +280,14 @@ class SettingsPanels(private val a: SettingsActivity) {
                 }
             }
         }
-        label(p,"Automatización local",18f)
+        label(p,"Modo automático permanente",18f)
+        label(p,"Inicia un viaje al detectar movimiento sostenido, lo cierra por detención sostenida y espera el siguiente.")
         label(p,TripAutomation.status(a)+" · "+when {
             RouteTracker.active(a)!=null -> "Siguiente acción según el modo de cierre"
             TripAutomation.armed(a) -> "Detectar movimiento para iniciar"
             else -> "Inicio manual"
         })
-        toggle(p,"Inicio y fin automáticos",TripAutomation.armed(a)) { on ->
+        toggle(p,"Armar modo automático",TripAutomation.armed(a)) { on ->
             if(on) {
                 AlertDialog.Builder(a).setTitle("Armar seguimiento automático")
                     .setMessage("Usará GPS en ráfagas para detectar viajes y durante la detención sostenida. La entrega usará la opción elegida arriba. Puede consumir batería y continuar sin conexión. Se requiere ubicación precisa.")
@@ -301,12 +304,14 @@ class SettingsPanels(private val a: SettingsActivity) {
                 input(title,initial) { v -> TripAutomation.saveConfig(a,change(v.toDouble())) }
             }
         }
-        configField("Inicio · km/h",cfg.startKmh.toString()) { cfg.copy(startKmh=it) }
-        configField("Inicio · segundos",cfg.startSeconds.toString()) { require(it==it.toLong().toDouble());cfg.copy(startSeconds=it.toLong()) }
-        configField("Detención · km/h",cfg.stopKmh.toString()) { cfg.copy(stopKmh=it) }
-        configField("Detención · segundos",cfg.stopSeconds.toString()) { require(it==it.toLong().toDouble());cfg.copy(stopSeconds=it.toLong()) }
+        configField("Movimiento de inicio · km/h",cfg.startKmh.toString()) { cfg.copy(startKmh=it) }
+        configField("Movimiento de inicio · segundos",cfg.startSeconds.toString()) { require(it==it.toLong().toDouble());cfg.copy(startSeconds=it.toLong()) }
+        label(p,"Detención sostenida · compartida",18f)
+        label(p,"Este umbral y tiempo cierran tanto los viajes manuales configurados por detención como los del modo automático.")
+        configField("Velocidad inferior a · km/h",cfg.stopKmh.toString()) { cfg.copy(stopKmh=it) }
+        configField("Durante · segundos",cfg.stopSeconds.toString()) { require(it==it.toLong().toDouble());cfg.copy(stopSeconds=it.toLong()) }
         label(p,"Automático inicia con movimiento sostenido, termina al detenerse y queda armado. Desarmar pausa la ruta iniciada automáticamente. Pausar o finalizar manualmente evita reiniciar durante el mismo movimiento. Sin GPS válido no se infiere una parada.")
-        label(p,"Los umbrales de detención se guardan al iniciar cada ruta.")
+        label(p,"Los cambios se aplican a viajes abiertos y futuros. La cuenta de detención vuelve a empezar al cambiar los umbrales.")
         label(p,"GPS en ráfagas mientras espera y cada 5 s durante detección o cierre automático. Android puede demorar la ejecución.")
         val perHour=3600.0/o.seconds
         val last=RouteTracker.active(a)?.let { RouteTracker.lastPoint(a,it.id) }

@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.location.Location
 import android.os.SystemClock
+import org.json.JSONObject
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -166,7 +167,7 @@ class TripAutomationTest {
         val activity=org.robolectric.Robolectric.buildActivity(SettingsActivity::class.java).create().start().resume().visible()
         activity.get().findViewById<android.view.View>(R.id.nav_routes).performClick()
         fun find(v:android.view.View):android.view.View? {
-            if(v is android.widget.TextView && v.text.toString()=="Inicio y fin automáticos") return v
+            if(v is android.widget.TextView && v.text.toString()=="Armar modo automático") return v
             if(v is android.view.ViewGroup) for(i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
             return null
         }
@@ -183,6 +184,116 @@ class TripAutomationTest {
         assertTrue(TripAutomation.armed(app))
         TripAutomation.setArmedLocally(app,false)
         activity.pause().stop().destroy()
+    }
+
+    @Test fun manualAndAutomaticTripsUseOneStopSettingAndFreshEvidence() {
+        TripAutomation.saveConfig(app,TripAutomation.Config(5.0,10,1.0,30))
+        val manual=RouteTracker.start(app,RouteTracker.Options(),Long.MAX_VALUE,endMode="stop")
+        repeat(4) { step(0f) }
+        TripAutomation.saveConfig(app,TripAutomation.Config(5.0,10,2.0,30))
+        repeat(6) { step(0f) }
+        assertEquals(manual,RouteTracker.active(app)!!.id) // old evidence was discarded
+        step(0f)
+        assertNull(RouteTracker.active(app))
+        TripAutomation.setArmedLocally(app,true)
+        repeat(3) { step(3f) }
+        val auto=RouteTracker.active(app)!!
+        assertTrue(auto.autoStarted)
+        assertEquals(2.0,TripAutomation.config(app).stopKmh,0.001)
+        repeat(7) { step(0f) }
+        assertNull(RouteTracker.active(app))
+        assertTrue(TripAutomation.armed(app))
+        repeat(3) { step(3f) }
+        assertNotEquals(auto.id,RouteTracker.active(app)!!.id)
+    }
+    @Test fun migrationKeepsActiveStopThresholdAndOldDefaults() {
+        val id=RouteTracker.start(app,RouteTracker.Options(),Long.MAX_VALUE,endMode="stop")
+        // Simulate a 0.3.31 trip whose snapshot differs from the next-trip defaults.
+        val p=app.getSharedPreferences("trip_automation",0)
+        p.edit().putBoolean("shared_stop_v32",false).putFloat("stop_kmh",2f)
+            .putLong("stop_seconds",900).commit()
+        val cfg=TripAutomation.config(app)
+        assertEquals(1.0,cfg.stopKmh,0.001);assertEquals(600L,cfg.stopSeconds)
+        assertEquals(2f,p.getFloat("legacy_stop_kmh",0f),0.001f)
+        assertEquals(900L,p.getLong("legacy_stop_seconds",0))
+        assertEquals(id,RouteTracker.active(app)!!.id)
+        assertFalse(TripAutomation.armed(app))
+    }
+    @Test fun settingsShowsOneSharedStopSectionAndDistinctStartModes() {
+        val activity=org.robolectric.Robolectric.buildActivity(SettingsActivity::class.java).create().start().resume().visible()
+        activity.get().findViewById<android.view.View>(R.id.nav_routes).performClick()
+        val panel=activity.get().findViewById<android.view.ViewGroup>(R.id.route_panel)
+        fun count(v:android.view.View,needle:String):Int {
+            val own=if(v is android.widget.TextView && v.text.toString().contains(needle)) 1 else 0
+            return own+(if(v is android.view.ViewGroup) (0 until v.childCount).sumOf { count(v.getChildAt(it),needle) } else 0)
+        }
+        assertEquals(1,count(panel,"Detención sostenida · compartida"))
+        assertEquals(1,count(panel,"Inicio manual · un viaje"))
+        assertEquals(1,count(panel,"Modo automático permanente"))
+        assertEquals(1,count(panel,"Velocidad inferior a · km/h"))
+        assertEquals(1,count(panel,"Durante · segundos"))
+        assertFalse(TripAutomation.armed(app))
+        activity.pause().stop().destroy()
+    }
+    @Test fun remoteSettingsUseSharedThresholdsWithoutArming() {
+        RemoteSettings.validate(app,JSONObject().put("trip_stop_kmh",2.0).put("trip_stop_seconds",120))
+        assertThrows(IllegalArgumentException::class.java) {
+            RemoteSettings.validate(app,JSONObject().put("trip_stop_kmh",10.0))
+        }
+        assertThrows(IllegalStateException::class.java) {
+            RemoteSettings.validate(app,JSONObject().put("trip_armed",true))
+        }
+        TripAutomation.saveConfig(app,TripAutomation.Config(5.0,30,2.0,120))
+        val values=RemoteSettings.snapshot(app).getJSONObject("values")
+        assertEquals(2.0,values.getDouble("trip_stop_kmh"),0.001)
+        assertEquals(120L,values.getLong("trip_stop_seconds"))
+        assertFalse(TripAutomation.armed(app))
+    }
+
+    @Test fun settingsEntryPointChangesManualModeAndSharedThreshold() {
+        val activity=org.robolectric.Robolectric.buildActivity(SettingsActivity::class.java).create().start().resume().visible()
+        activity.get().findViewById<android.view.View>(R.id.nav_routes).performClick()
+        val panel=activity.get().findViewById<android.view.ViewGroup>(R.id.route_panel)
+        fun find(v:android.view.View,prefix:String):android.view.View? {
+            if(v is android.widget.TextView && v.text.toString().startsWith(prefix)) return v
+            if(v is android.view.ViewGroup) for(i in 0 until v.childCount) find(v.getChildAt(i),prefix)?.let { return it }
+            return null
+        }
+        find(panel,"Finalización del viaje manual")!!.performClick()
+        val mode=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        mode.listView.performItemClick(null,2,2)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals("stop",TripAutomation.endMode(app))
+        assertFalse(TripAutomation.armed(app))
+        find(panel,"Velocidad inferior a")!!.performClick()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val edit=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val field=edit.findViewById<android.widget.EditText>(android.R.id.edit)
+        // The dialog contains a programmatically created EditText without a resource id.
+        fun findEdit(v:android.view.View):android.widget.EditText? {
+            if(v is android.widget.EditText) return v
+            if(v is android.view.ViewGroup) for(i in 0 until v.childCount) findEdit(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        (field ?: findEdit(edit.window!!.decorView)!!).setText("2")
+        edit.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(2.0,TripAutomation.config(app).stopKmh,0.001)
+        activity.pause().stop().destroy()
+    }
+    @Test fun remoteCommandAppliesSharedValuesOnlyWithConsent() {
+        val patch=JSONObject().put("schemaVersion",1).put("values",JSONObject()
+            .put("route_end_mode","stop").put("trip_stop_kmh",2.0).put("trip_stop_seconds",120))
+        RemoteSettings.setAllowed(app,true)
+        RemoteSettings.command(app,"test-settings","set_settings",patch)
+        assertEquals("stop",TripAutomation.endMode(app))
+        assertEquals(2.0,TripAutomation.config(app).stopKmh,0.001)
+        assertEquals(120L,TripAutomation.config(app).stopSeconds)
+        assertFalse(TripAutomation.armed(app))
+        RemoteSettings.setAllowed(app,false)
+        RemoteSettings.command(app,"test-denied","set_settings",JSONObject().put("schemaVersion",1)
+            .put("values",JSONObject().put("trip_stop_seconds",300)))
+        assertEquals(120L,TripAutomation.config(app).stopSeconds)
     }
 
 }
