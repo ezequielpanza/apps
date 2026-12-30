@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.39
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-devicelink-0339.yml]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/64911b7324e851f3dcc6a15baf73051ae17a496a" --jq .content | base64 -d > DeviceLink-v0.3.39.apk
+          gh api "repos/$GH_REPO/git/blobs/e880f0c905506248cbe3ee9b089b682adb1e43ca" --jq .content | base64 -d > DeviceLink-v0.3.39-source.zip
+          echo '83d41712607f1a8052606b2212c20a32062f947ac47022f2c541e59ae7c41a86  DeviceLink-v0.3.39.apk' | sha256sum -c
+          echo '53e6a933a12d4a38d0dc5cccbc62e2fed7a9a530a7253d3ba0f3b06c0624bdb0  DeviceLink-v0.3.39-source.zip' | sha256sum -c
+          gh release create devicelink-v0.3.39 --target "$GITHUB_SHA" --title "DeviceLink 0.3.39" --notes "Catálogo local de puntos, mapa de coordenadas, alertas opt-in, GeoJSON/GPX y gestión MCP con consentimiento." DeviceLink-v0.3.39.apk DeviceLink-v0.3.39-source.zip

@@ -1,8 +1,8 @@
-# DeviceLink 0.3.38
+# DeviceLink 0.3.39
 
 Android, Cloudflare transport, MCP and pairing source live in this project.
 
-- `android/` contains the Android application. Package `com.chezteam.devicelink`, versionCode 38. Build a release using the original private JKS and local `signing.properties`; neither is stored in this repository.
+- `android/` contains the Android application. Package `com.chezteam.devicelink`, versionCode 39. Build a release using the original private JKS and local `signing.properties`; neither is stored in this repository.
 - `cloudflare/` contains the canonical `devicelink` Worker. HTTP requests use a fixed allowlist and the existing pairing Site. WSS uses the existing SQLite Durable Object namespace owned by `devicelink-channel`. The old Worker stays online for older clients. Do not deploy the legacy configuration as part of the canonical workflow or create another namespace.
 - `mcp/` and `pairing/` mirror the existing Sites deployments. The Sites remain the authenticated ChatGPT MCP and pairing façades. Their existing D1 database, identity, secrets and deployment settings remain in place. Deploy changes to Sites through its authorized publishing workflow. These mirrors contain no credentials or database contents.
 - `tests/` runs an isolated workerd/SQLite integration test with synthetic identities. Install dependencies with `npm ci` and run `npm test` in that directory. Android tests and checks are in `android/tests/`.
@@ -147,3 +147,28 @@ guardan en la cola durable existente hasta recibir ACK; la aceptación no confir
 la entrega a un chat. Android puede suspender listeners o limitar su frecuencia
 en segundo plano. No se solicitan permisos de uso de aplicaciones, accesibilidad,
 notificaciones ajenas ni grabación de audio.
+
+## 0.3.39 · Puntos de interés
+
+Configuración → Puntos de interés guarda hasta 1000 puntos privados. El mapa
+es una representación de coordenadas sin calles ni teselas y funciona sin red.
+No consulta GPS al navegar por el catálogo. Se pueden armar hasta 20 alertas
+explícitamente, compartiendo la adquisición GPS existente. Acercamiento cruza
+el radio exterior; entrada y salida usan el radio interior. Se exige una lectura
+precisa y una transición observada. La falta de fix no genera avisos.
+Seleccionar por viaje compara muestras y segmentos conocidos, sin interpolar
+huecos largos. Se admiten hasta 5000 muestras por viaje para esta búsqueda.
+
+Exportación GeoJSON FeatureCollection de Point en orden longitud, latitud.
+Las propiedades contienen ID, nombre, categoría, grupo, descripción, radios,
+condición y ajustes de aviso. La importación admite este formato y waypoints
+GPX con nombre y descripción. Máximo 16 MB y 1000 puntos. Se omiten IDs o
+nombres/coordenadas duplicados. Todo punto importado queda desarmado y sin
+acciones de voz o nube. La exportación es una acción local explícita.
+
+El acceso MCP devicelink_pois requiere el control remoto general y el permiso
+local específico de puntos. list usa offset y limit (máximo 50); get consulta
+un ID; save aplica campos parciales; arm cambia armed; delete requiere confirm=true.
+El dispositivo valida permisos y límites. Los avisos elegidos para ChatGPT
+incluyen ID, nombre y condición, sin coordenadas. El ACK confirma almacenamiento,
+no una entrega en el chat.

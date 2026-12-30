@@ -35,6 +35,7 @@ class DeviceLinkService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        PoiStore.reconcile(this)
         NetworkGate.init(this)
     }
 

@@ -63,6 +63,10 @@ object RouteTracker {
     fun points(c: Context, route: String): List<Point> = db(c).rawQuery("SELECT * FROM points WHERE route_id=? ORDER BY seq",arrayOf(route)).use { r ->
         buildList { while(r.moveToNext()) add(point(r)) }
     }
+    fun pointsForPoi(c:Context,route:String):List<Point> = db(c).rawQuery(
+        "SELECT * FROM points WHERE route_id=? ORDER BY seq LIMIT 5001",arrayOf(route)).use { r ->
+        buildList { while(r.moveToNext()) add(point(r)) }
+    }
     private fun last(c: Context, id: String): Point? = db(c).rawQuery("SELECT * FROM points WHERE route_id=? ORDER BY seq DESC LIMIT 1",arrayOf(id)).use { if(it.moveToFirst()) point(it) else null }
     fun lastPoint(c: Context, id: String): Point? = last(c,id)
     /** Sum of straight segments between recorded fixes. Unknown if there are gaps. */

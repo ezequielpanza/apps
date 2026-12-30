@@ -292,7 +292,15 @@ const travelRuleSchema={type:"object",properties:{
 const eventActionSchema={type:"object",properties:{speak:{type:"boolean"},text:{type:"string",maxLength:500},
  notify:{type:"boolean"},confirm:{type:"boolean"},ttlSeconds:{type:"integer",minimum:5,maximum:86400}},additionalProperties:false};
 const deviceIdSchema={type:"string",pattern:"^device_[a-f0-9-]{36}$"};
+const poiSchema={type:"object",properties:{
+ id:{type:"string",maxLength:36},name:{type:"string",minLength:1,maxLength:120},
+ latitude:{type:"number",minimum:-90,maximum:90},longitude:{type:"number",minimum:-180,maximum:180},
+ category:{type:"string",minLength:1,maxLength:80},group:{type:"string",maxLength:120},description:{type:"string",maxLength:2000},
+ radiusMeters:{type:"number",minimum:10,maximum:100000},boundaryMeters:{type:"number",minimum:10,maximum:100000},
+ condition:{type:"string",enum:["approach","enter","exit"]},armed:{type:"boolean"},speak:{type:"boolean"},
+ text:{type:"string",maxLength:500},notify:{type:"boolean"}},additionalProperties:false};
 const extraTools=[
+ {name:"devicelink_pois",description:"Gestiona puntos locales con consentimiento remoto específico en Android. list admite offset/limit; save acepta cambios parciales; arm activa o desactiva. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,op:{type:"string",enum:["list","get","save","arm","delete"]},id:{type:"string",maxLength:36},point:poiSchema,armed:{type:"boolean"},confirm:{type:"boolean"},offset:{type:"integer",minimum:0,maximum:1000},limit:{type:"integer",minimum:1,maximum:50}},required:["deviceId","op"],additionalProperties:false}},
  {name:"devicelink_travel_events",description:"Lista y configura reglas o consulta el diagnóstico GPS con consentimiento remoto local. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics","actions_get","actions_set","actions_reset"]},kind:{type:"string",enum:travelKinds},enabled:{type:"boolean"},rule:travelRuleSchema,actions:eventActionSchema,ruleId:{type:"string",maxLength:200},source:{type:"string",enum:["location","timer"]},value:{type:"number",minimum:1,maximum:604800}},required:["deviceId","action"],additionalProperties:false}},
  {name:"devicelink_settings_schema",description:"Esquema v1 de ajustes de aplicación. Requiere consentimiento local para leer o modificar. Permisos Android, aplicaciones permitidas y armado automático son locales.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
  {name:"devicelink_app_version",description:"Lee la versión instalada en vivo desde Android. Devuelve commandId; consultá devicelink_get_command_result. Offline queda pendiente y APK antiguas pueden no soportarlo.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
@@ -384,7 +392,17 @@ async function extraCall(request,env,id,name,args) {
   return rpc(id,{content:[{type:"text",text:JSON.stringify({retentionDays:30,rows,events,chatDelivery:"Webhook acceptance does not confirm a chat message"})}]});
  }
  let type,payload={};
- if(name==="devicelink_travel_events") {
+ if(name==="devicelink_pois") {
+  if(!["list","get","save","arm","delete"].includes(args.op) ||
+    (["get","arm","delete"].includes(args.op) && !uuid(args.id)) ||
+    (args.op==="save" && (!validValue(args.point,poiSchema) || (args.point.id!==undefined && !uuid(args.point.id)))) ||
+    (args.op==="arm" && typeof args.armed!=="boolean") || (args.op==="delete" && args.confirm!==true) ||
+    (args.offset!==undefined && (!Number.isInteger(args.offset)||args.offset<0||args.offset>1000)) ||
+    (args.limit!==undefined && (!Number.isInteger(args.limit)||args.limit<1||args.limit>50)))
+    return rpcError(id,-32602,"Invalid POI operation");
+  type="travel_events";payload={action:"poi",poi:{op:args.op}};
+  for(const k of ["id","point","armed","offset","limit","confirm"]) if(args[k]!==undefined) payload.poi[k]=args[k];
+ } else if(name==="devicelink_travel_events") {
   if(!["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics","actions_get","actions_set","actions_reset"].includes(args.action) ||
      (args.action==="enable" && (!travelKinds.includes(args.kind) || typeof args.enabled!=="boolean")) ||
      (args.action==="save" && (!validValue(args.rule,travelRuleSchema) ||

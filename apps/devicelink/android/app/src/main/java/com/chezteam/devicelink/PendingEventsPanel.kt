@@ -38,7 +38,7 @@ class PendingEventsPanel(private val a:MainActivity) {
                 setImageResource(R.drawable.ic_settings);contentDescription="Configurar ${row.title}";minimumWidth=dp(48);minimumHeight=dp(48)
                 setOnClickListener {
                     if(row.source=="scheduled") EventActionEditor.show(a,"time_alarm",row.id) { refresh() }
-                    else a.startActivity(Intent(a,SettingsActivity::class.java).putExtra("category","rules"))
+                    else a.startActivity(Intent(a,SettingsActivity::class.java).putExtra("category",if(row.source=="poi") "poi" else "rules"))
                 }
             })
             line.addView(ImageButton(a).apply {

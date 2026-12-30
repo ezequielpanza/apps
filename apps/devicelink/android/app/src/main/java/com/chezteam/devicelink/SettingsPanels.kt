@@ -69,7 +69,7 @@ class SettingsPanels(private val a: SettingsActivity) {
                     "charger","connectivity" -> editEdge(k)
                     in DeviceSignals.keys -> editSignal(k)
                     else -> {
-                        val rules=TravelEvents.rules(a).filter { it.optString("kind")==k.key }
+                        val rules=TravelEvents.rules(a).filter { it.optString("kind")==k.key && !PoiStore.managed(a,it.optString("id")) }
                         val names=rules.map { r -> "${r.optString("comparison")} · ${r.optDouble("threshold")} ${k.unit}" }+"Agregar regla"
                         AlertDialog.Builder(a).setTitle(k.title).setItems(names.toTypedArray()) { _,i ->
                             editTravelRule(k,if(i<rules.size) rules[i] else TravelEvents.defaultRule(k.key))
@@ -92,7 +92,7 @@ class SettingsPanels(private val a: SettingsActivity) {
         }
     }
     private fun editSignal(k:TravelEvents.Kind) {
-        val old=TravelEvents.rules(a).filter { it.optString("kind")==k.key }
+        val old=TravelEvents.rules(a).filter { it.optString("kind")==k.key && !PoiStore.managed(a,it.optString("id")) }
         val names=old.map { if(k.key=="steps") "${it.optLong("threshold")} pasos" else it.optString("edge","any") }+"Agregar regla"
         AlertDialog.Builder(a).setTitle(k.title).setItems(names.toTypedArray()) { _,i ->
             val r=if(i<old.size) old[i] else TravelEvents.defaultRule(k.key)
@@ -130,7 +130,7 @@ class SettingsPanels(private val a: SettingsActivity) {
         }.setNegativeButton("Cerrar",null).show()
     }
     private fun editLink(k:TravelEvents.Kind) {
-        val old=TravelEvents.rules(a).firstOrNull { it.optString("kind")==k.key }
+        val old=TravelEvents.rules(a).firstOrNull { it.optString("kind")==k.key && !PoiStore.managed(a,it.optString("id")) }
         val r=old ?: TravelEvents.defaultRule(k.key)
         val box=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(12),dp(20),dp(12)) }
         label(box,"Se registra un aviso por transición del canal autenticado. No activa el GPS.")
@@ -152,7 +152,7 @@ class SettingsPanels(private val a: SettingsActivity) {
         } };alert.show()
     }
     private fun editEdge(k:TravelEvents.Kind) {
-        val existing=TravelEvents.rules(a).firstOrNull { it.optString("kind")==k.key }
+        val existing=TravelEvents.rules(a).firstOrNull { it.optString("kind")==k.key && !PoiStore.managed(a,it.optString("id")) }
         val r=existing ?: TravelEvents.defaultRule(k.key)
         val box=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(12),dp(20),dp(12)) }
         label(box,"Se avisa después de una lectura inicial.")

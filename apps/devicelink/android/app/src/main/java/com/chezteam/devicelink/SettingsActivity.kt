@@ -146,6 +146,13 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private val poiPanel by lazy { PoiPanel(this,findViewById(R.id.group_poi)) }
+    fun poiDocument(export:Boolean) {
+        val intent=if(export) Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/geo+json").putExtra(Intent.EXTRA_TITLE,"DeviceLink-puntos.geojson")
+        else Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        startActivityForResult(intent,if(export) 735 else 734)
+    }
     private lateinit var panels: SettingsPanels
     private var exportId: String? = null
     fun exportRoute(id:String) {
@@ -156,6 +163,10 @@ class SettingsActivity : AppCompatActivity() {
     @Deprecated("Document picker result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode in 734..735) {
+            if(resultCode==RESULT_OK) data?.data?.let { poiPanel.document(requestCode==735,it) }
+            return
+        }
         val id=exportId
         if(requestCode!=733 || resultCode!=RESULT_OK || id==null || data?.data==null) return
         runCatching {
@@ -170,6 +181,7 @@ class SettingsActivity : AppCompatActivity() {
     }
     private val categories = listOf(
         Triple("routes", R.id.nav_routes, R.id.group_routes),
+        Triple("poi", R.id.nav_poi, R.id.group_poi),
         Triple("connection", R.id.nav_connection, R.id.group_connection),
         Triple("sensors", R.id.nav_sensors, R.id.group_sensors),
         Triple("voice", R.id.nav_voice, R.id.group_voice),
@@ -180,7 +192,7 @@ class SettingsActivity : AppCompatActivity() {
     )
     private val categoryTitles = mapOf(
         "connection" to "Conexión", "sensors" to "GPS y sensores", "voice" to "Voz",
-        "routes" to "Seguimiento de ruta", "control" to "Control de Android", "rules" to "Funciones y eventos",
+        "poi" to "Puntos de interés", "routes" to "Seguimiento de ruta", "control" to "Control de Android", "rules" to "Funciones y eventos",
         "diagnostics" to "Diagnóstico", "about" to "Acerca de"
     )
     private var category: String? = null
@@ -212,6 +224,7 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<android.view.View>(R.id.settings_back).visibility =
             if (key == null) android.view.View.GONE else android.view.View.VISIBLE
         findViewById<TextView>(R.id.settings_title).text = categoryTitles[key] ?: "Configuración"
+        if (key == "poi") poiPanel.show()
         if (key == "routes") panels.routes()
         if (key == "control") panels.control()
         if (key == "rules") panels.travel()

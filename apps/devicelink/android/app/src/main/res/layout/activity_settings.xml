@@ -24,6 +24,10 @@
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Control de Android" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
                     <TextView android:text="Funciones y aplicaciones permitidas" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
                 </LinearLayout>
+                <LinearLayout android:id="@+id/nav_poi" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_vertical" android:minHeight="64dp" android:padding="14dp" android:layout_marginBottom="8dp" android:background="@drawable/dl_row" android:clickable="true" android:focusable="true">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Puntos de interés" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Catálogo, mapa y alertas" android:textSize="13sp" android:textColor="@color/dl_muted" />
+                </LinearLayout>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/nav_rules" android:orientation="vertical" android:gravity="center_vertical" android:minHeight="64dp" android:padding="14dp" android:layout_marginBottom="8dp" android:background="@drawable/dl_row" android:clickable="true" android:focusable="true" android:importantForAccessibility="yes">
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Funciones y eventos" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
                     <TextView android:text="Geocercas, alarmas y pantalla" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
@@ -91,6 +95,7 @@
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_control" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
                 <LinearLayout android:id="@+id/control_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
             </LinearLayout>
+            <LinearLayout android:id="@+id/group_poi" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_rules" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/notifications" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="Notificaciones de mensajes y eventos" android:minHeight="48dp" android:textColor="@color/dl_text" />
                 <Button android:id="@+id/request_notifications" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Conceder permiso de notificaciones de DeviceLink" android:minHeight="48dp" />

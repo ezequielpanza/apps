@@ -21,6 +21,11 @@ object PendingEvents {
         val state=c.getSharedPreferences("travel_events",Context.MODE_PRIVATE)
         for(r in rules) {
             val id=r.getString("id");val kind=r.getString("kind")
+            val poi=PoiStore.metadata(c,id)
+            if(poi!=null) {
+                add("poi",poi.getString("poiId"),poi.getString("name"),"Armado · ${poi.getString("condition")}")
+                continue
+            }
             val title=TravelEvents.kinds.firstOrNull { it.key==kind }?.title ?: kind
             val active=TravelEvents.enabled(c,kind)
             val done=state.getBoolean("done_$id",false)
@@ -62,6 +67,10 @@ object PendingEvents {
     }
     fun cancel(c:Context,row:Row) {
         when(row.source) {
+            "poi" -> {
+                val p=PoiStore.get(c,row.id) ?: return
+                PoiStore.save(c,p.put("armed",false))
+            }
             "travel" -> {
                 val rule=TravelEvents.rules(c).firstOrNull { it.optString("id")==row.id } ?: return
                 TravelEvents.delete(c,row.id);EventActions.remove(c,rule.getString("kind"),row.id)

@@ -52,3 +52,18 @@ APK: paquete com.chezteam.devicelink, versionCode 38, certificado SHA-256
 No se probó hardware Bluetooth, rutas de audio reales, contador o actividad
 en un Android físico. Tampoco se verificó entrega efectiva al chat o consumo
 de batería bajo Doze. No se accedió al S24 de Eze.
+
+## 0.3.39
+
+Release Android y suite Robolectric correctos. 84 pruebas, 0 fallos, 0 errores,
+1 omitida. Siete pruebas específicas de catálogo, importación/exportación,
+duplicados, consentimiento, reapertura SQLite, geocercas y navegación.
+La suite del manejador MCP usa SQLite temporal e identidades sintéticas para
+validar operaciones, entradas inválidas y aislamiento entre cuentas.
+Site publicado con MCP habilitado, versión 33, deployment
+appgdep_6b3531f325948191969c54433b916253. Worker sin cambios.
+
+APK com.chezteam.devicelink, versionCode 39, certificado SHA-256
+59afcabbe6e40ed860e59aa7f0d5358c7dce2dce371e1e7d3f6e77188f47c9bd.
+No se accedió al S24. Pendientes las pruebas físicas de GPS, voz, Doze y
+precisión de avisos en movimiento. El mapa de coordenadas carece de calles.

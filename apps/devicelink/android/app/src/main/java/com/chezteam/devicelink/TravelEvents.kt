@@ -127,6 +127,8 @@ object TravelEvents {
     fun sensorAvailable(c:Context,k:Kind):Boolean = k.sensor==0 ||
         c.getSystemService(android.hardware.SensorManager::class.java).getDefaultSensor(k.sensor)!=null
     fun activeRule(c:Context,r:JSONObject):Boolean {
+        if(PoiStore.managed(c,r.getString("id")) && PoiStore.metadata(c,r.getString("id"))==null) return false
+        if(PoiStore.managed(c,r.getString("id")) && !EventActions.stored(c,r.getString("kind"),r.getString("id"))) return false
         val a=EventActions.get(c,r.getString("kind"),r.getString("id"))
         return a.speak || a.notify
     }
@@ -316,6 +318,7 @@ object TravelEvents {
         if(!enabled(c,key)) return false
         val id=stable?.let { UUID.nameUUIDFromBytes(it.toByteArray(StandardCharsets.UTF_8)).toString() } ?: UUID.randomUUID().toString()
         val options=EventActions.get(c,key,ruleId)
+        PoiStore.metadata(c,ruleId)?.let { data.put("poi",it) }
         if(!options.speak && !options.notify) return false
         val d=db(c);d.beginTransaction()
         try {
@@ -401,8 +404,13 @@ object TravelEvents {
     fun command(c:Context,id:String,p:JSONObject) {
         try {
             check(RemoteSettings.allowed(c)) { "Control remoto desactivado localmente" }
+            if(p.optString("action")!="poi") {
+                for(idKey in listOf("ruleId")) if(p.has(idKey)) require(!PoiStore.managed(c,p.optString(idKey))) { "Usá el menú de puntos" }
+                p.optJSONObject("rule")?.let { require(!PoiStore.managed(c,it.optString("id"))) { "Usá el menú de puntos" } }
+            }
             val result=when(p.optString("action")) {
-                "list" -> JSONObject().put("rules",JSONArray(rules(c))).put("enabled",JSONObject().apply {
+                "poi" -> PoiStore.command(c,p.getJSONObject("poi"))
+                "list" -> JSONObject().put("rules",JSONArray(rules(c).filterNot { PoiStore.managed(c,it.getString("id")) })).put("enabled",JSONObject().apply {
                     kinds.forEach { put(it.key,enabled(c,it.key)) }
                 }).put("pending",pending(c)).put("legacyLocation",JSONArray(LocationFeatures.existingRules(c)))
                     .put("legacyTimers",JSONArray(RecurringTimers.existing(c)))
