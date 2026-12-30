@@ -129,3 +129,15 @@ assert.ok((await poiCall('a@example.com',a.id,{op:'delete',id:crypto.randomUUID(
 assert.ok((await poiCall('a@example.com',a.id,{op:'save',point:{latitude:91}})).error);
 assert.ok((await poiCall('a@example.com',a.id,{op:'save',point:{name:'Fixture',latitude:10,longitude:20}})).result);
 console.log('PASS: POI MCP validation and account isolation');
+for(const kind of ['volume_media','volume_ring','volume_call','volume_alarm','ambient_above','ambient_below','voice_started','voice_ended']) {
+ const res=await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'enable',kind,enabled:true}});
+ assert.ok(res.result,JSON.stringify(res));
+}
+const audioStatus=await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'audio_status'}});
+assert.ok(audioStatus.result);
+assert.ok((await mcp('b@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'audio_status'}})).error);
+const audioRule=await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'save',rule:{kind:'ambient_above',threshold:-35,hysteresis:3,durationSeconds:2,cooldownSeconds:60,repeat:true,comparison:'above'}}});
+assert.ok(audioRule.result);
+const captureRemote=await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'start_capture'}});
+assert.ok(captureRemote.error);
+console.log('PASS: audio event schemas, read-only status, account isolation and no remote microphone activation');

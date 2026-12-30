@@ -281,14 +281,14 @@ function validValue(v,s) {
  return (s.minimum===undefined || v>=s.minimum) && (s.maximum===undefined || v<=s.maximum) &&
    (!s.enum || s.enum.includes(v)) && (!s.multipleOf || Math.abs(v/s.multipleOf-Math.round(v/s.multipleOf))<1e-7);
 }
-const travelKinds=["trip_started","trip_ended","geofence_enter","geofence_exit","speed_alarm","distance_alarm","altitude_alarm","time_alarm","battery_alarm","charger","connectivity","connection_lost","connection_restored","heading_change","acceleration","braking","tilt","rotation","pressure","temperature","bluetooth_connected","bluetooth_disconnected","audio_output","audio_started","audio_stopped","steps","activity_change","screen_on","screen_off"];
+const travelKinds=["trip_started","trip_ended","geofence_enter","geofence_exit","speed_alarm","distance_alarm","altitude_alarm","time_alarm","battery_alarm","charger","connectivity","connection_lost","connection_restored","heading_change","acceleration","braking","tilt","rotation","pressure","temperature","bluetooth_connected","bluetooth_disconnected","audio_output","audio_started","audio_stopped","steps","activity_change","screen_on","screen_off","volume_media","volume_ring","volume_call","volume_alarm","ambient_above","ambient_below","voice_started","voice_ended"];
 const travelRuleSchema={type:"object",properties:{
  id:{type:"string",maxLength:36},kind:{type:"string",enum:travelKinds},
  threshold:{type:"number",minimum:-500,maximum:1000000},durationSeconds:{type:"integer",minimum:0,maximum:86400},
  cooldownSeconds:{type:"integer",minimum:30,maximum:86400},repeat:{type:"boolean"},
  comparison:{type:"string",enum:["above","below"]},mode:{type:"string",enum:["threshold","traveled","reference"]},
  latitude:{type:"number",minimum:-90,maximum:90},longitude:{type:"number",minimum:-180,maximum:180},
- atMillis:{type:"integer",minimum:0},includeFix:{type:"boolean"},edge:{type:"string",enum:["any","connected","disconnected","recovered","changed","headphones","car","speaker","other","still","moving"]}},additionalProperties:false};
+ hysteresis:{type:"number",minimum:1,maximum:20},atMillis:{type:"integer",minimum:0},includeFix:{type:"boolean"},edge:{type:"string",enum:["any","connected","disconnected","recovered","changed","headphones","car","speaker","other","still","moving","level","mute","unmute"]}},additionalProperties:false};
 const eventActionSchema={type:"object",properties:{speak:{type:"boolean"},text:{type:"string",maxLength:500},
  notify:{type:"boolean"},confirm:{type:"boolean"},ttlSeconds:{type:"integer",minimum:5,maximum:86400}},additionalProperties:false};
 const deviceIdSchema={type:"string",pattern:"^device_[a-f0-9-]{36}$"};
@@ -301,7 +301,7 @@ const poiSchema={type:"object",properties:{
  text:{type:"string",maxLength:500},notify:{type:"boolean"}},additionalProperties:false};
 const extraTools=[
  {name:"devicelink_pois",description:"Gestiona puntos locales con consentimiento remoto específico en Android. list admite offset/limit; save acepta cambios parciales; arm activa o desactiva. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,op:{type:"string",enum:["list","get","save","arm","delete"]},id:{type:"string",maxLength:36},point:poiSchema,armed:{type:"boolean"},confirm:{type:"boolean"},offset:{type:"integer",minimum:0,maximum:1000},limit:{type:"integer",minimum:1,maximum:50}},required:["deviceId","op"],additionalProperties:false}},
- {name:"devicelink_travel_events",description:"Lista y configura reglas o consulta el diagnóstico GPS con consentimiento remoto local. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics","actions_get","actions_set","actions_reset"]},kind:{type:"string",enum:travelKinds},enabled:{type:"boolean"},rule:travelRuleSchema,actions:eventActionSchema,ruleId:{type:"string",maxLength:200},source:{type:"string",enum:["location","timer"]},value:{type:"number",minimum:1,maximum:604800}},required:["deviceId","action"],additionalProperties:false}},
+ {name:"devicelink_travel_events",description:"Lista y configura reglas o consulta el diagnóstico GPS con consentimiento remoto local. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics","audio_status","actions_get","actions_set","actions_reset"]},kind:{type:"string",enum:travelKinds},enabled:{type:"boolean"},rule:travelRuleSchema,actions:eventActionSchema,ruleId:{type:"string",maxLength:200},source:{type:"string",enum:["location","timer"]},value:{type:"number",minimum:1,maximum:604800}},required:["deviceId","action"],additionalProperties:false}},
  {name:"devicelink_settings_schema",description:"Esquema v1 de ajustes de aplicación. Requiere consentimiento local para leer o modificar. Permisos Android, aplicaciones permitidas y armado automático son locales.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
  {name:"devicelink_app_version",description:"Lee la versión instalada en vivo desde Android. Devuelve commandId; consultá devicelink_get_command_result. Offline queda pendiente y APK antiguas pueden no soportarlo.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
  {name:"devicelink_get_settings",description:"Solicita los valores actuales al dispositivo indicado. Consultá el resultado del comando devuelto.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
@@ -434,7 +434,7 @@ async function extraCall(request,env,id,name,args) {
   type="travel_events";payload={action:"poi",poi:{op:args.op}};
   for(const k of ["id","point","armed","offset","limit","confirm"]) if(args[k]!==undefined) payload.poi[k]=args[k];
  } else if(name==="devicelink_travel_events") {
-  if(!["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics","actions_get","actions_set","actions_reset"].includes(args.action) ||
+  if(!["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics","audio_status","actions_get","actions_set","actions_reset"].includes(args.action) ||
      (args.action==="enable" && (!travelKinds.includes(args.kind) || typeof args.enabled!=="boolean")) ||
      (args.action==="save" && (!validValue(args.rule,travelRuleSchema) ||
        (args.rule?.id!==undefined && !uuid(args.rule.id)) || !travelKinds.includes(args.rule?.kind))) ||

@@ -44,7 +44,13 @@ object TravelEvents {
         Kind("audio_stopped","Pausa o fin de reproducción de audio"),
         Kind("steps","Cada X pasos","pasos",500.0,1.0,100000.0,false,android.hardware.Sensor.TYPE_STEP_COUNTER),
         Kind("activity_change","Cambio de movimiento o reposo",sensor=android.hardware.Sensor.TYPE_STATIONARY_DETECT),
-        Kind("screen_on","Pantalla encendida"), Kind("screen_off","Pantalla apagada")
+        Kind("screen_on","Pantalla encendida"), Kind("screen_off","Pantalla apagada"),
+        Kind("volume_media","Volumen multimedia"), Kind("volume_ring","Volumen timbre"),
+        Kind("volume_call","Volumen llamada"), Kind("volume_alarm","Volumen alarma"),
+        Kind("ambient_above","Ruido por encima","dBFS",-35.0,-90.0,0.0),
+        Kind("ambient_below","Ruido por debajo","dBFS",-45.0,-90.0,0.0),
+        Kind("voice_started","Inicio de actividad vocal estimada","dBFS",-40.0,-90.0,0.0),
+        Kind("voice_ended","Fin de actividad vocal estimada","dBFS",-40.0,-90.0,0.0)
     )
     private fun kind(key:String)=kinds.firstOrNull { it.key==key } ?: error("Evento desconocido")
     private fun prefs(c:Context)=c.getSharedPreferences("travel_events",Context.MODE_PRIVATE)
@@ -59,6 +65,7 @@ object TravelEvents {
             require(DeviceSignals.permitted(c,key)) { "Falta permiso local de Android" }
             if(rules(c).none { it.optString("kind")==key }) save(c,defaultRule(key))
         }
+        if(on && key in AudioEnvironment.keys && rules(c).none { it.optString("kind")==key }) save(c,defaultRule(key))
         if(on && key=="battery_alarm" && rules(c).none { it.optString("kind")==key }) save(c,defaultRule(key))
         if(key=="steps" && !on) c.getSharedPreferences("device_signals",Context.MODE_PRIVATE)
             .edit().remove("steps_active").commit()
@@ -87,7 +94,8 @@ object TravelEvents {
             .put("durationSeconds",0).put("cooldownSeconds",60).put("repeat",true)
             .put("comparison",if(key in setOf("battery_alarm","altitude_alarm","pressure","geofence_enter","geofence_exit")) "below" else "above")
             .put("mode",if(key=="distance_alarm") "traveled" else "threshold")
-            .apply { if(key in setOf("charger","connectivity") || DeviceSignals.keys.contains(key)) put("edge","any") }
+            .apply { if(key in setOf("charger","connectivity") || DeviceSignals.keys.contains(key) || key in AudioEnvironment.volumeKeys) put("edge","any") }
+            .apply { if(key in AudioEnvironment.acousticKeys) { put("hysteresis",3.0);put("durationSeconds",1) } }
             .apply { if(key=="time_alarm") put("atMillis",System.currentTimeMillis()+60000) }
     }
     fun validate(r:JSONObject) {
@@ -97,6 +105,11 @@ object TravelEvents {
         if(k.key in setOf("charger","connectivity")) require(r.optString("edge","any") in
             if(k.key=="charger") setOf("any","connected","disconnected") else setOf("any","recovered","changed"))
         if(DeviceSignals.keys.contains(k.key)) require(r.optString("edge","any") in DeviceSignals.filters(k.key)) { "Filtro inválido" }
+        if(k.key in AudioEnvironment.volumeKeys) require(r.optString("edge","any") in setOf("any","level","mute","unmute")) { "Filtro inválido" }
+        if(k.key in AudioEnvironment.acousticKeys) {
+            require(r.optDouble("hysteresis",3.0) in 1.0..20.0) { "Histéresis inválida" }
+            require(r.optLong("durationSeconds",1) in 1..86400) { "Duración inválida" }
+        }
         if(k.key=="steps") require(r.getDouble("threshold")==r.getLong("threshold").toDouble()) { "Pasos enteros" }
         require(r.getDouble("threshold").isFinite() && r.getDouble("threshold") in k.min..k.max) { "Umbral inválido" }
         if(k.key=="time_alarm") require(r.has("atMillis") && r.getLong("atMillis")>0 &&
@@ -113,7 +126,7 @@ object TravelEvents {
     }
     @Synchronized fun save(c:Context,r:JSONObject) {
         validate(r)
-        require(r.keys().asSequence().all { it in setOf("id","kind","threshold","durationSeconds","cooldownSeconds","repeat","comparison","mode","latitude","longitude","atMillis","edge","includeFix") }) { "Campo desconocido" }
+        require(r.keys().asSequence().all { it in setOf("id","kind","threshold","durationSeconds","cooldownSeconds","repeat","comparison","mode","latitude","longitude","atMillis","edge","includeFix","hysteresis") }) { "Campo desconocido" }
         require(rules(c).size<100 || rules(c).any { it.getString("id")==r.getString("id") })
         db(c).execSQL("INSERT OR REPLACE INTO rules(id,kind,data) VALUES(?,?,?)",arrayOf(r.getString("id"),r.getString("kind"),r.toString()))
         evidence.remove(r.getString("id"))
@@ -414,6 +427,7 @@ object TravelEvents {
                     kinds.forEach { put(it.key,enabled(c,it.key)) }
                 }).put("pending",pending(c)).put("legacyLocation",JSONArray(LocationFeatures.existingRules(c)))
                     .put("legacyTimers",JSONArray(RecurringTimers.existing(c)))
+                "audio_status" -> AudioEnvironment.status(c)
                 "gps_diagnostics" -> GpsHealth.summary(c)
                 "actions_get" -> EventActions.get(c,p.getString("kind"),p.optString("ruleId","*")).json()
                 "actions_set" -> {

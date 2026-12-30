@@ -30,6 +30,7 @@ object VoiceOutput : TextToSpeech.OnInitListener {
     private val focus=ConcurrentHashMap<String,AudioFocusRequest>()
     private val timeouts=ConcurrentHashMap<String,Runnable>()
     private val startedIds=ConcurrentHashMap.newKeySet<String>()
+    fun busy():Boolean = synchronized(lock) { pending.isNotEmpty() || active.isNotEmpty() }
     fun hasPendingLocal():Boolean = synchronized(lock) { pending.any { it.callback!=null } || active.values.any { it.callback!=null } }
     private fun stopActive(reason:String) {
         val requests=active.values.toList()

@@ -40,7 +40,10 @@ class SettingsPanels(private val a: SettingsActivity) {
         label(p,"Cada aviso requiere una suscripción de eventos en ChatGPT. El ACK de nube confirma almacenamiento, no un mensaje en el chat.")
         label(p,"Pendientes de envío · ${TravelEvents.pending(a)}")
         button(p,"Reglas existentes de ubicación y temporizadores") { legacyRules() }
+        var audioGroup=false;var acousticGroup=false
         for(k in TravelEvents.kinds) {
+            if(k.key in AudioEnvironment.volumeKeys && !audioGroup) { label(p,"Audio del teléfono",19f);audioGroup=true }
+            if(k.key in AudioEnvironment.acousticKeys && !acousticGroup) { label(p,"Ambiente y conversación",19f);label(p,"Requiere iniciar una sesión acústica local en Voz y conversación. La actividad vocal es estimada.");acousticGroup=true }
             val card=routeCard(p)
             val row=LinearLayout(a).apply { orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL }
             card.addView(row)
@@ -68,6 +71,7 @@ class SettingsPanels(private val a: SettingsActivity) {
                     "connection_lost","connection_restored" -> editLink(k)
                     "charger","connectivity" -> editEdge(k)
                     in DeviceSignals.keys -> editSignal(k)
+                    in AudioEnvironment.keys -> editAudio(k)
                     else -> {
                         val rules=TravelEvents.rules(a).filter { it.optString("kind")==k.key && !PoiStore.managed(a,it.optString("id")) }
                         val names=rules.map { r -> "${r.optString("comparison")} · ${r.optDouble("threshold")} ${k.unit}" }+"Agregar regla"
@@ -90,6 +94,43 @@ class SettingsPanels(private val a: SettingsActivity) {
             } else if(!TravelEvents.sensorAvailable(a,k)) label(card,"Sensor ambiental o de movimiento no disponible.")
             else if(k.gps && !LocationFeatures.permission(a)) label(card,"Requiere permiso de ubicación precisa en GPS y sensores.")
         }
+    }
+    private fun editAudio(k:TravelEvents.Kind) {
+        val old=TravelEvents.rules(a).filter { it.optString("kind")==k.key }
+        AlertDialog.Builder(a).setTitle(k.title).setItems((old.map { if(k.key in AudioEnvironment.volumeKeys) it.optString("edge","any") else "${it.optDouble("threshold")} dBFS" }+"Agregar regla").toTypedArray()) { _,i ->
+            val r=if(i<old.size) old[i] else TravelEvents.defaultRule(k.key)
+            val box=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),dp(8)) }
+            fun field(title:String,value:String):EditText {
+                label(box,title)
+                return EditText(a).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED;setText(value);box.addView(this) }
+            }
+            val acoustic=k.key in AudioEnvironment.acousticKeys
+            val threshold=if(acoustic) field("Umbral (dBFS)",r.optDouble("threshold").toString()) else null
+            val hysteresis=if(acoustic) field("Histéresis (dB)",r.optDouble("hysteresis",3.0).toString()) else null
+            val duration=if(acoustic) field("Duración sostenida (s)",r.optLong("durationSeconds",1).toString()) else null
+            val edges=listOf("any","level","mute","unmute")
+            val edge=if(!acoustic) Spinner(a).apply {
+                adapter=ArrayAdapter(a,android.R.layout.simple_spinner_item,listOf("Cualquier cambio","Nivel","Silencio","Quitar silencio"))
+                setSelection(edges.indexOf(r.optString("edge","any")).coerceAtLeast(0));box.addView(this)
+            } else null
+            val cooldown=field("Intervalo mínimo entre avisos (s)",r.optLong("cooldownSeconds",60).toString())
+            val repeat=SwitchCompat(a).apply { text="Repetir";isChecked=r.optBoolean("repeat",true);minHeight=dp(48);box.addView(this) }
+            val dialog=AlertDialog.Builder(a).setTitle(k.title).setView(ScrollView(a).apply { addView(box) }).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null)
+            if(i<old.size) {
+                button(box,"Acciones · voz y ChatGPT") { EventActionEditor.show(a,k.key,r.getString("id")) { travelRefresh() } }
+                dialog.setNeutralButton("Borrar") { _,_-> AlertDialog.Builder(a).setMessage("¿Borrar esta regla?").setNegativeButton("Cancelar",null)
+                    .setPositiveButton("Borrar") { _,_-> TravelEvents.delete(a,r.getString("id"));travelRefresh() }.show() }
+            }
+            val alert=dialog.create()
+            alert.setOnShowListener { alert.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                try {
+                    val next=org.json.JSONObject(r.toString()).put("cooldownSeconds",cooldown.text.toString().toLong()).put("repeat",repeat.isChecked)
+                    if(acoustic) next.put("threshold",threshold!!.text.toString().toDouble()).put("hysteresis",hysteresis!!.text.toString().toDouble()).put("durationSeconds",duration!!.text.toString().toLong())
+                    else next.put("edge",edges[edge!!.selectedItemPosition])
+                    TravelEvents.save(a,next);alert.dismiss();travelRefresh()
+                } catch(e:Exception) { cooldown.error=e.message ?: "Valor inválido" }
+            } };alert.show()
+        }.setNegativeButton("Cerrar",null).show()
     }
     private fun editSignal(k:TravelEvents.Kind) {
         val old=TravelEvents.rules(a).filter { it.optString("kind")==k.key && !PoiStore.managed(a,it.optString("id")) }

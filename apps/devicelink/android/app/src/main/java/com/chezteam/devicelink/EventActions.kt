@@ -57,6 +57,8 @@ object EventActions {
                 require(DeviceSignals.permitted(c,kind)) { "Falta permiso local de Android" }
                 if(TravelEvents.rules(c).none { it.optString("kind")==kind }) TravelEvents.save(c,TravelEvents.defaultRule(kind))
             }
+            if((o.speak || o.notify) && kind in AudioEnvironment.keys &&
+                TravelEvents.rules(c).none { it.optString("kind")==kind }) TravelEvents.save(c,TravelEvents.defaultRule(kind))
             if(o.speak && kind=="battery_alarm" && TravelEvents.rules(c).none { it.optString("kind")==kind })
                 TravelEvents.save(c,TravelEvents.defaultRule(kind))
             TravelEvents.setEnabled(c,kind,o.notify)

@@ -196,7 +196,7 @@ class SettingsActivity : AppCompatActivity() {
         Triple("about", R.id.nav_about, R.id.group_about)
     )
     private val categoryTitles = mapOf(
-        "connection" to "Conexión", "sensors" to "GPS y sensores", "voice" to "Voz",
+        "connection" to "Conexión", "sensors" to "GPS y sensores", "voice" to "Voz y conversación",
         "poi" to "Puntos de interés", "routes" to "Seguimiento de ruta", "control" to "Control de Android", "rules" to "Funciones y eventos",
         "diagnostics" to "Diagnóstico", "about" to "Acerca de"
     )
@@ -220,6 +220,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun showCategory(key: String?) {
         category = key
+        if(key!="voice") AcousticPanel.detach()
         findViewById<android.view.View>(R.id.category_menu).visibility =
             if (key == null) android.view.View.VISIBLE else android.view.View.GONE
         categories.forEach { (name, _, group) ->
@@ -229,6 +230,7 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<android.view.View>(R.id.settings_back).visibility =
             if (key == null) android.view.View.GONE else android.view.View.VISIBLE
         findViewById<TextView>(R.id.settings_title).text = categoryTitles[key] ?: "Configuración"
+        if (key == "voice") AcousticPanel.show(this,findViewById(R.id.acoustic_panel))
         if (key == "poi") poiPanel.show()
         if (key == "routes") panels.routes()
         if (key == "control") panels.control()
@@ -265,9 +267,11 @@ class SettingsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (::panels.isInitialized) { if(category=="control") panels.control(); if(category=="routes") panels.routes() }
+        if(category=="voice") AcousticPanel.show(this,findViewById(R.id.acoustic_panel))
         networkHandler.post(updateNetwork)
     }
     override fun onPause() {
+        AcousticPanel.detach()
         networkHandler.removeCallbacks(updateNetwork)
         super.onPause()
     }
@@ -323,6 +327,10 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 241) {
+            if(category=="voice") AcousticPanel.show(this,findViewById(R.id.acoustic_panel))
+            return
+        }
         if (requestCode == 203) {
             panels.travel()
             return

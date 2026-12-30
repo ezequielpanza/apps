@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.41
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-devicelink-0341.yml]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/a24bbadb69e99fc55c4a1f1c1daf956b0063a034" --jq .content | base64 -d > DeviceLink-v0.3.41.apk
+          gh api "repos/$GH_REPO/git/blobs/337a8b2b2705df4b7f0892a41a68f88a8e2b2fc8" --jq .content | base64 -d > DeviceLink-v0.3.41-source.zip
+          echo 'd05be7eb4c04bda7c3118e6acc14a25698d7f24ae422a4d72341c3545bde088a  DeviceLink-v0.3.41.apk' | sha256sum -c
+          echo 'a5f7f86afd9e534bbf2905d6c896da181aa48064f6747e5cf1e96486b38755df  DeviceLink-v0.3.41-source.zip' | sha256sum -c
+          gh release create devicelink-v0.3.41 --target "$GITHUB_SHA" --title "DeviceLink 0.3.41" --notes "Volumen y análisis acústico local opt-in. Voz y conversación incluye sesiones temporales; invocación y conversación STT no incluidas. Firma original." DeviceLink-v0.3.41.apk DeviceLink-v0.3.41-source.zip

@@ -17,8 +17,8 @@
                     <TextView android:text="Muestreo, permisos y datos compartibles" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/nav_voice" android:orientation="vertical" android:gravity="center_vertical" android:minHeight="64dp" android:padding="14dp" android:layout_marginBottom="8dp" android:background="@drawable/dl_row" android:clickable="true" android:focusable="true" android:importantForAccessibility="yes">
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Voz" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
-                    <TextView android:text="Idioma, voz y reproducción" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Voz y conversación" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
+                    <TextView android:text="Salida de voz y sesión acústica local" android:textSize="13sp" android:textColor="@color/dl_muted" android:layout_width="match_parent" android:layout_height="wrap_content" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/nav_control" android:orientation="vertical" android:gravity="center_vertical" android:minHeight="64dp" android:padding="14dp" android:layout_marginBottom="8dp" android:background="@drawable/dl_row" android:clickable="true" android:focusable="true" android:importantForAccessibility="yes">
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Control de Android" android:textSize="17sp" android:textColor="@color/dl_text" android:textStyle="bold" />
@@ -80,7 +80,7 @@
             </LinearLayout>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_voice" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/voice" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Leer frases recibidas" android:minHeight="48dp" android:textColor="@color/dl_text" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Permite que ChatGPT reproduzca una frase en este teléfono. No usa el micrófono ni requiere un permiso adicional." android:textSize="12sp" android:textColor="@color/dl_muted" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Permite que ChatGPT reproduzca una frase en este teléfono. La captura acústica se activa por separado." android:textSize="12sp" android:textColor="@color/dl_muted" />
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/voice_silent" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Silenciar voz" android:minHeight="48dp" android:textColor="@color/dl_text" />
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Recibe y confirma las frases, pero no reproduce audio." android:textSize="12sp" android:textColor="@color/dl_muted" />
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Idioma" android:textStyle="bold" android:textColor="@color/dl_text" />
@@ -91,6 +91,7 @@
                 <TextView android:id="@+id/voice_rate_value" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/dl_muted" />
                 <SeekBar android:id="@+id/voice_rate" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="Velocidad de voz" />
                 <Button android:id="@+id/voice_test" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Probar voz local" android:minHeight="48dp" />
+                <LinearLayout android:id="@+id/acoustic_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
             </LinearLayout>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/group_control" android:visibility="gone" android:padding="16dp" android:background="@drawable/dl_card" android:layout_marginTop="8dp">
                 <LinearLayout android:id="@+id/control_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />

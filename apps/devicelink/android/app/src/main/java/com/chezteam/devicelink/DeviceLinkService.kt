@@ -15,7 +15,10 @@ class DeviceLinkService : Service() {
         override fun run() {
             if (!running) return
             RemoteGpsConnection.check()
-            if(ticks % 5==0) LinkEvents.observe(this@DeviceLinkService)
+            if(ticks % 5==0) {
+                LinkEvents.observe(this@DeviceLinkService)
+                AudioEnvironment.observeVolumes(this@DeviceLinkService)
+            }
             EventSender.tickLocal(this@DeviceLinkService)
             RecurringTimers.tick(this@DeviceLinkService)
             TravelEvents.tick(this@DeviceLinkService)
