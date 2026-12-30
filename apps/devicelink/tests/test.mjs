@@ -12,7 +12,7 @@ const mf=new Miniflare({workers:[
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 try {
  const db=await mf.getD1Database("DB","backend");
- for(const f of ["0000_activador.sql","0001_devices.sql","0002_commands.sql","0003_event_filters.sql","0004_rule_events.sql","0005_route_points.sql"]) {
+ for(const f of ["0000_activador.sql","0001_devices.sql","0002_commands.sql","0003_event_filters.sql","0004_rule_events.sql","0005_route_points.sql","0006_route_names.sql"]) {
   const sql=await readFile(root+"/mcp/drizzle/"+f,"utf8");
   for(const s of sql.split(";").map(x=>x.trim()).filter(Boolean)) await db.prepare(s).run();
  }
@@ -89,6 +89,23 @@ try {
  assert.equal((await upload(again.webSocket,"route-conflict",conflict)).ok,false);
  const invalid=structuredClone(body);invalid.points[0].accuracyMeters=999;
  assert.equal((await upload(again.webSocket,"route-invalid",invalid)).ok,false);
+ const named={...body,routeName:{name:"Ruta café",revision:1}};
+ const namedAck=await upload(again.webSocket,"name-1",named);assert.equal(namedAck.data.nameRevision,1);
+ assert.equal((await upload(again.webSocket,"name-retry",named)).data.nameRevision,1);
+ const newer={...body,routeName:{name:"Ruta norte",revision:2}};
+ assert.equal((await upload(again.webSocket,"name-2",newer)).data.nameRevision,2);
+ assert.equal((await upload(again.webSocket,"name-stale",named)).ok,false);
+ assert.equal((await upload(again.webSocket,"name-invalid",{...body,routeName:{name:"bad\nname",revision:3}})).ok,false);
+ const namedRows=JSON.parse((await rpc("a@example.invalid","devicelink_route_data",{deviceId:a.id})).result.content[0].text).rows;
+ assert.equal(namedRows.find(x=>x.route_id===route).name,"Ruta norte");
+ assert.ok((await rpc("b@example.invalid","devicelink_route_data",{deviceId:a.id})).error);
+ assert.ok((await rpc("a@example.invalid","devicelink_route_command",{deviceId:a.id,action:"rename",routeId:route,name:"bad\nname",expectedRevision:2})).error);
+ const rename=await rpc("a@example.invalid","devicelink_route_command",{deviceId:a.id,action:"rename",routeId:route,name:"Nuevo",expectedRevision:2});
+ assert.ok(rename.result);
+ const renameId=JSON.parse(rename.result.content[0].text).commandId;
+ const renameCommand=JSON.parse(await wait(replay,x=>String(x).includes(renameId)));
+ assert.equal(renameCommand.command.type,"route_rename");
+ again.webSocket.send(JSON.stringify({kind:"ack",commandId:renameId}));
  const eventRoute=crypto.randomUUID(), eventPoint=crypto.randomUUID();
  const eventBatch={routeId:eventRoute,notify:true,points:[{...body.points[0],id:eventPoint,routeId:eventRoute}]};
  const eventReply=await upload(again.webSocket,"route-event",eventBatch);

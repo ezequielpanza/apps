@@ -17,20 +17,25 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Explicit local demand. Points and their ACK state are committed to SQLite before network use. */
 object RouteTracker {
-    private class Store(c: Context) : SQLiteOpenHelper(c.applicationContext, "route_tracking.db", null, 2) {
+    private class Store(c: Context) : SQLiteOpenHelper(c.applicationContext, "route_tracking.db", null, 3) {
         override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("CREATE TABLE routes(id TEXT PRIMARY KEY, state TEXT NOT NULL, started INTEGER NOT NULL, deadline INTEGER NOT NULL, mode TEXT NOT NULL, policy TEXT NOT NULL, seconds INTEGER NOT NULL, meters REAL NOT NULL, notify INTEGER NOT NULL, command_id TEXT, sync_requested INTEGER NOT NULL DEFAULT 0, sync_command_id TEXT, end_mode TEXT NOT NULL DEFAULT 'duration', stop_kmh REAL NOT NULL DEFAULT 1, stop_seconds INTEGER NOT NULL DEFAULT 600, auto_started INTEGER NOT NULL DEFAULT 0, ended_at INTEGER NOT NULL DEFAULT 0)")
+            db.execSQL("CREATE TABLE routes(id TEXT PRIMARY KEY, state TEXT NOT NULL, started INTEGER NOT NULL, deadline INTEGER NOT NULL, mode TEXT NOT NULL, policy TEXT NOT NULL, seconds INTEGER NOT NULL, meters REAL NOT NULL, notify INTEGER NOT NULL, command_id TEXT, sync_requested INTEGER NOT NULL DEFAULT 0, sync_command_id TEXT, end_mode TEXT NOT NULL DEFAULT 'duration', stop_kmh REAL NOT NULL DEFAULT 1, stop_seconds INTEGER NOT NULL DEFAULT 600, auto_started INTEGER NOT NULL DEFAULT 0, ended_at INTEGER NOT NULL DEFAULT 0, name TEXT, name_revision INTEGER NOT NULL DEFAULT 0, name_acked INTEGER NOT NULL DEFAULT 0)")
             db.execSQL("CREATE TABLE points(id TEXT PRIMARY KEY, route_id TEXT NOT NULL, seq INTEGER NOT NULL, measured INTEGER NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, accuracy REAL NOT NULL, speed REAL, ack INTEGER NOT NULL DEFAULT 0, UNIQUE(route_id,seq))")
             db.execSQL("CREATE INDEX pending_points ON points(ack,route_id,seq)")
 
         }
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            require(oldVersion==1 && newVersion==2)
-            db.execSQL("ALTER TABLE routes ADD COLUMN end_mode TEXT NOT NULL DEFAULT 'duration'")
-            db.execSQL("ALTER TABLE routes ADD COLUMN stop_kmh REAL NOT NULL DEFAULT 1")
-            db.execSQL("ALTER TABLE routes ADD COLUMN stop_seconds INTEGER NOT NULL DEFAULT 600")
-            db.execSQL("ALTER TABLE routes ADD COLUMN auto_started INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE routes ADD COLUMN ended_at INTEGER NOT NULL DEFAULT 0")
+            require(oldVersion in 1..2 && newVersion==3)
+            if(oldVersion<2) {
+                db.execSQL("ALTER TABLE routes ADD COLUMN end_mode TEXT NOT NULL DEFAULT 'duration'")
+                db.execSQL("ALTER TABLE routes ADD COLUMN stop_kmh REAL NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE routes ADD COLUMN stop_seconds INTEGER NOT NULL DEFAULT 600")
+                db.execSQL("ALTER TABLE routes ADD COLUMN auto_started INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE routes ADD COLUMN ended_at INTEGER NOT NULL DEFAULT 0")
+            }
+            db.execSQL("ALTER TABLE routes ADD COLUMN name TEXT")
+            db.execSQL("ALTER TABLE routes ADD COLUMN name_revision INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE routes ADD COLUMN name_acked INTEGER NOT NULL DEFAULT 0")
         }
     }
     private var store: Store? = null
@@ -45,7 +50,7 @@ object RouteTracker {
     }
     data class Route(val id: String, val state: String, val started: Long, val deadline: Long,
                      val options: Options, val commandId: String?, val syncRequested: Boolean,
-                     val endMode: String, val stopKmh: Double, val stopSeconds: Long, val autoStarted: Boolean, val endedAt: Long)
+                     val endMode: String, val stopKmh: Double, val stopSeconds: Long, val autoStarted: Boolean, val endedAt: Long, val name:String?, val nameRevision:Long, val nameAcked:Long)
     data class Point(val id: String, val route: String, val seq: Long, val measured: Long,
                      val lat: Double, val lon: Double, val accuracy: Double, val speed: Double?, val ack: Boolean) {
         fun json() = JSONObject().put("id",id).put("routeId",route).put("sequence",seq)
@@ -54,10 +59,38 @@ object RouteTracker {
     }
     private fun cursorRoute(r: Cursor) = Route(r.getString(0),r.getString(1),r.getLong(2),r.getLong(3),
         Options(r.getString(4),r.getLong(6),r.getDouble(7),r.getString(5),r.getInt(8)==1),
-        if (r.isNull(9)) null else r.getString(9),r.getInt(10)==1,r.getString(11),r.getDouble(12),r.getLong(13),r.getInt(14)==1,r.getLong(15))
-    fun routes(c: Context): List<Route> = db(c).rawQuery("SELECT id,state,started,deadline,mode,policy,seconds,meters,notify,command_id,sync_requested,end_mode,stop_kmh,stop_seconds,auto_started,ended_at FROM routes ORDER BY started DESC",null).use { r ->
+        if (r.isNull(9)) null else r.getString(9),r.getInt(10)==1,r.getString(11),r.getDouble(12),r.getLong(13),r.getInt(14)==1,r.getLong(15),if(r.isNull(16)) null else r.getString(16),r.getLong(17),r.getLong(18))
+    fun routes(c: Context): List<Route> = db(c).rawQuery("SELECT id,state,started,deadline,mode,policy,seconds,meters,notify,command_id,sync_requested,end_mode,stop_kmh,stop_seconds,auto_started,ended_at,name,name_revision,name_acked FROM routes ORDER BY started DESC",null).use { r ->
         buildList { while (r.moveToNext()) add(cursorRoute(r)) }
     }
+    /** Compare-and-set prevents a stale local dialog or remote command overwriting a newer edit. */
+    fun rename(c:Context,id:String,value:String?,expectedRevision:Long):Route {
+        val name=RouteNames.normalize(value)
+        val d=db(c)
+        lateinit var result:Route
+        d.beginTransaction()
+        try {
+            val current=routes(c).firstOrNull { it.id==id } ?: error("Ruta inexistente")
+            require(current.nameRevision==expectedRevision) { "El nombre cambió. Actualizá la ruta antes de editar." }
+            if(current.name!=name) {
+                val v=ContentValues().apply {
+                    if(name==null) putNull("name") else put("name",name)
+                    put("name_revision",current.nameRevision+1)
+                }
+                d.update("routes",v,"id=?",arrayOf(id))
+            }
+            result=routes(c).first { it.id==id }
+            d.setTransactionSuccessful()
+        } finally { d.endTransaction() }
+        if(result.options.policy=="auto" || result.syncRequested) RouteSync.kick(c)
+        return result
+    }
+    fun ackName(c:Context,id:String,revision:Long) {
+        db(c).execSQL("UPDATE routes SET name_acked=? WHERE id=? AND name_revision=? AND name_acked<?",
+            arrayOf(revision,id,revision,revision))
+    }
+    fun needsNameSync(r:Route)=r.nameRevision>r.nameAcked
+    fun nameMetadata(r:Route)=JSONObject().put("name",r.name ?: JSONObject.NULL).put("revision",r.nameRevision)
     fun active(c: Context) = routes(c).firstOrNull { it.state == "active" }
     private fun point(r: Cursor) = Point(r.getString(0),r.getString(1),r.getLong(2),r.getLong(3),r.getDouble(4),r.getDouble(5),r.getDouble(6),if(r.isNull(7)) null else r.getDouble(7),r.getInt(8)==1)
     fun points(c: Context, route: String): List<Point> = db(c).rawQuery("SELECT * FROM points WHERE route_id=? ORDER BY seq",arrayOf(route)).use { r ->
@@ -283,7 +316,7 @@ object RouteTracker {
         val stop=if(r.state!="ended" && r.endMode=="stop") TripAutomation.config(c) else null
         a.put(JSONObject().put("id",r.id).put("state",r.state).put("startedAt",Instant.ofEpochMilli(r.started).toString())
             .put("deadline",if(r.endMode=="duration") Instant.ofEpochMilli(r.deadline).toString() else JSONObject.NULL)
-            .put("endMode",r.endMode).put("automatic",r.autoStarted).put("stopKmh",stop?.stopKmh ?: r.stopKmh).put("stopSeconds",stop?.stopSeconds ?: r.stopSeconds).put("options",optionsJson(r.options))
+            .put("name",r.name ?: JSONObject.NULL).put("nameRevision",r.nameRevision).put("endMode",r.endMode).put("automatic",r.autoStarted).put("stopKmh",stop?.stopKmh ?: r.stopKmh).put("stopSeconds",stop?.stopSeconds ?: r.stopSeconds).put("options",optionsJson(r.options))
             .put("points",count).put("synced",acked).put("pending",count-acked)
             .put("lastPoint",last(c,r.id)?.let { JSONObject()
                 .put("sequence",it.seq).put("measuredAt",Instant.ofEpochMilli(it.measured).toString())
@@ -315,16 +348,25 @@ object RouteSync {
             if(!ConnectionState.enabled(c) || !RemoteGpsConnection.canSendLive()) return
             for(r in RouteTracker.eligible(c)) {
                 val points=RouteTracker.pending(c,r.id)
-                if(points.isEmpty()) {RouteTracker.finishSync(c,r.id);continue}
-                val body=JSONObject().put("routeId",r.id).put("notify",r.options.notify)
+                val namePending=RouteTracker.needsNameSync(r)
+                if(points.isEmpty() && !namePending) {RouteTracker.finishSync(c,r.id);continue}
+                // Replay one immutable point to carry metadata when all points were already acknowledged.
+                val batch=if(points.isEmpty()) listOfNotNull(RouteTracker.lastPoint(c,r.id)) else points
+                if(batch.isEmpty()) { RouteTracker.finishSync(c,r.id);continue }
+                val body=JSONObject().put("routeId",r.id).put("notify",r.options.notify && points.isNotEmpty())
                     .put("commandId",r.commandId ?: JSONObject.NULL)
-                    .put("points",JSONArray().also { a -> points.forEach { a.put(it.json()) } })
+                    .put("points",JSONArray().also { a -> batch.forEach { a.put(it.json()) } })
+                if(namePending) body.put("routeName",RouteTracker.nameMetadata(r))
                 val response=DeviceSocketTransport.request("route_points",body)
                 val ids=response.optJSONArray("acceptedIds") ?: error("Falta confirmación durable")
-                val expected=points.map { it.id }.toSet()
+                val expected=batch.map { it.id }.toSet()
                 val accepted=(0 until ids.length()).map { ids.getString(it) }.distinct()
                 require(accepted.isNotEmpty() && accepted.all { it in expected })
                 RouteTracker.ack(c,accepted)
+                if(namePending) {
+                    require(response.optLong("nameRevision",-1)==r.nameRevision) { "Falta confirmación del nombre" }
+                    RouteTracker.ackName(c,r.id,r.nameRevision)
+                }
                 RouteTracker.saveEventState(c,r.id,response.optString("eventState"))
                 failures=0
             }
@@ -334,7 +376,7 @@ object RouteSync {
             if(g==generation) {
             scheduled.set(false)
             if(ConnectionState.enabled(c) && RemoteGpsConnection.canSendLive() &&
-                RouteTracker.eligible(c).any { RouteTracker.pending(c,it.id).isNotEmpty() }) {
+                RouteTracker.eligible(c).any { (RouteTracker.pending(c,it.id).isNotEmpty() || (RouteTracker.needsNameSync(it) && RouteTracker.lastPoint(c,it.id)!=null)) }) {
                 val delay=if(retry) minOf(300L, 2L shl failures) else 1L
                 if(scheduled.compareAndSet(false,true)) executor.schedule({ run(c,g) },delay,TimeUnit.SECONDS)
             }

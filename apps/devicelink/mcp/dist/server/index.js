@@ -306,7 +306,7 @@ const extraTools=[
  {name:"devicelink_app_version",description:"Lee la versión instalada en vivo desde Android. Devuelve commandId; consultá devicelink_get_command_result. Offline queda pendiente y APK antiguas pueden no soportarlo.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
  {name:"devicelink_get_settings",description:"Solicita los valores actuales al dispositivo indicado. Consultá el resultado del comando devuelto.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema},required:["deviceId"],additionalProperties:false}},
  {name:"devicelink_set_settings",description:"Modifica ajustes autorizados localmente. Cloud y Solo Wi-Fi deben enviarse por separado. Pueden desconectar el canal. Verificá el resultado aplicado.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,schemaVersion:{type:"integer",enum:[1]},values:patchSchema},required:["deviceId","schemaVersion","values"],additionalProperties:false}},
- {name:"devicelink_route_command",description:"Inicia, pausa, reanuda, termina, consulta o sincroniza rutas locales con consentimiento remoto local. Las rutas solo locales nunca se suben.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["start","pause","resume","stop","status","sync"]},routeId:{type:"string"},options:routeOptionsSchema,durationSeconds:{type:"integer",minimum:60,maximum:604800},deadline:{type:"string"}},required:["deviceId","action"],additionalProperties:false}},
+ {name:"devicelink_route_command",description:"Inicia, pausa, reanuda, termina, consulta o sincroniza rutas locales con consentimiento remoto local. Las rutas solo locales nunca se suben.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["start","pause","resume","stop","status","sync","rename"]},routeId:{type:"string"},name:{type:["string","null"],maxLength:160},expectedRevision:{type:"integer",minimum:0},options:routeOptionsSchema,durationSeconds:{type:"integer",minimum:60,maximum:604800},deadline:{type:"string"}},required:["deviceId","action"],additionalProperties:false}},
  {name:"devicelink_route_data",description:"Consulta rutas o puntos confirmados de un dispositivo propio. Retención cloud de 30 días desde recepción, limpieza al acceder. Los datos locales requieren sincronización explícita.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,routeId:{type:"string"},from:{type:"string"},to:{type:"string"},afterSequence:{type:"integer",minimum:0}},required:["deviceId"],additionalProperties:false}},
  {name:"devicelink_delete_route_data",description:"Borra definitivamente una ruta cloud propia. Requiere confirm=true. No borra la copia local.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,routeId:{type:"string"},confirm:{type:"boolean"}},required:["deviceId","routeId","confirm"],additionalProperties:false}}
 ];
@@ -315,14 +315,29 @@ async function ownedDevice(env,principal,id) {
  return requireDb(env).prepare("SELECT id FROM devices WHERE id=? AND principal=? AND revoked_at IS NULL").bind(id,principal).first();
 }
 async function purgeRoutes(db) {
+ await ensureRouteNames(db);
  const cutoff=new Date(Date.now()-30*86400000).toISOString();
  await db.prepare("DELETE FROM route_points WHERE received_at < ?").bind(cutoff).run();
  await db.prepare("DELETE FROM route_delivery WHERE NOT EXISTS (SELECT 1 FROM route_points p WHERE p.device_id=route_delivery.device_id AND p.route_id=route_delivery.route_id)").run();
+ await db.prepare("DELETE FROM route_names WHERE NOT EXISTS (SELECT 1 FROM route_points p WHERE p.device_id=route_names.device_id AND p.route_id=route_names.route_id)").run();
+}
+// Names are optional metadata. Only the authenticated device writes them.
+// The idempotent migration is also shipped in drizzle/0006_route_names.sql.
+async function ensureRouteNames(db) {
+ await db.prepare("CREATE TABLE IF NOT EXISTS route_names (device_id TEXT NOT NULL, route_id TEXT NOT NULL, name TEXT, revision INTEGER NOT NULL, PRIMARY KEY(device_id,route_id))").run();
+}
+function validRouteName(value) {
+ return value===null || (typeof value==="string" && value.length<=320 &&
+  [...value].length<=80 && value.length>0 && value===value.trim().normalize("NFC") &&
+  !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(value));
 }
 async function storeRouteBatch(env,d,b,ctx) {
  const db=requireDb(env);
  if(!uuid(b?.routeId) || !Array.isArray(b.points) || b.points.length<1 || b.points.length>10 ||
     (b.notify!==undefined && typeof b.notify!=="boolean")) return json({error:"Invalid route batch"},400);
+ if(b.routeName!==undefined && (!b.routeName || typeof b.routeName!=="object" ||
+    !validRouteName(b.routeName.name) || !Number.isSafeInteger(b.routeName.revision) || b.routeName.revision<1))
+  return json({error:"Invalid route name"},400);
  const normalized=[];
  for(const p of b.points) {
   if(!p || !uuid(p.id) || p.routeId!==b.routeId || !Number.isSafeInteger(p.sequence) || p.sequence<1 ||
@@ -350,6 +365,16 @@ async function storeRouteBatch(env,d,b,ctx) {
    if(byId.get(p.id)!==data) return json({error:"Point identity conflict"},409);
    acceptedIds.push(p.id);
  }
+ let nameRevision;
+ if(b.routeName!==undefined) {
+  await ensureRouteNames(db);
+  const {name,revision}=b.routeName;
+  await db.prepare("INSERT INTO route_names(device_id,route_id,name,revision) VALUES (?,?,?,?) ON CONFLICT(device_id,route_id) DO UPDATE SET name=excluded.name,revision=excluded.revision WHERE excluded.revision>route_names.revision")
+   .bind(d.id,b.routeId,name,revision).run();
+  const saved=await db.prepare("SELECT name,revision FROM route_names WHERE device_id=? AND route_id=?").bind(d.id,b.routeId).first();
+  if(!saved || saved.revision!==revision || saved.name!==name) return json({error:"Route name revision conflict"},409);
+  nameRevision=revision;
+ }
  let eventState="disabled";
  if(b.notify===true) {
   await db.prepare("INSERT OR IGNORE INTO route_delivery (device_id,route_id,last_notify_at) VALUES (?,?,0)").bind(d.id,b.routeId).run();
@@ -362,7 +387,7 @@ async function storeRouteBatch(env,d,b,ctx) {
    eventState="scheduled";
   } else eventState="rate_limited";
  }
- return json({acceptedIds:[...new Set(acceptedIds)],eventState});
+ return json({acceptedIds:[...new Set(acceptedIds)],eventState,...(nameRevision===undefined?{}:{nameRevision})});
 }
 async function extraCall(request,env,id,name,args) {
  const principal=await callerPrincipal(request);
@@ -374,10 +399,12 @@ async function extraCall(request,env,id,name,args) {
  if(name==="devicelink_route_data" || name==="devicelink_delete_route_data") {
   if(args.routeId!==undefined && !uuid(args.routeId)) return rpcError(id,-32602,"Invalid routeId");
   await purgeRoutes(db);
+  await ensureRouteNames(db);
   if(name==="devicelink_delete_route_data") {
    if(!args.routeId || args.confirm!==true) return rpcError(id,-32602,"routeId and confirm=true required");
    await db.batch([db.prepare("DELETE FROM route_points WHERE device_id=? AND route_id=?").bind(d.id,args.routeId),
-    db.prepare("DELETE FROM route_delivery WHERE device_id=? AND route_id=?").bind(d.id,args.routeId)]);
+    db.prepare("DELETE FROM route_delivery WHERE device_id=? AND route_id=?").bind(d.id,args.routeId),
+    db.prepare("DELETE FROM route_names WHERE device_id=? AND route_id=?").bind(d.id,args.routeId)]);
    return rpc(id,{content:[{type:"text",text:JSON.stringify({deleted:true,localCopyUnchanged:true})}]});
   }
   if(args.from && !Number.isFinite(Date.parse(args.from)) || args.to && !Number.isFinite(Date.parse(args.to)) ||
@@ -388,8 +415,12 @@ async function extraCall(request,env,id,name,args) {
     .bind(d.id,args.from?new Date(args.from).toISOString():"",args.to?new Date(args.to).toISOString():"9999").all()).results;
   else rows=(await db.prepare("SELECT data FROM route_points WHERE device_id=? AND route_id=? AND sequence>? AND measured_at>=? AND measured_at<=? ORDER BY sequence LIMIT 500")
     .bind(d.id,args.routeId,args.afterSequence||0,args.from?new Date(args.from).toISOString():"",args.to?new Date(args.to).toISOString():"9999").all()).results.map(r=>JSON.parse(r.data));
+  const names=(await db.prepare("SELECT route_id,name,revision FROM route_names WHERE device_id=?").bind(d.id).all()).results;
+  const byRoute=new Map(names.map(n=>[n.route_id,n]));
+  if(!args.routeId) rows=rows.map(r=>({...r,name:byRoute.get(r.route_id)?.name ?? null,nameRevision:byRoute.get(r.route_id)?.revision ?? 0}));
+  const routeName=args.routeId ? (byRoute.get(args.routeId)?.name ?? null) : null;
   const events=args.routeId ? (await db.prepare("SELECT e.id,e.timestamp,COALESCE((SELECT MAX(d.accepted) FROM deliveries d WHERE d.event_id=e.id),0) AS webhook_accepted FROM rule_events e WHERE e.device_id=? AND e.command_id=? ORDER BY e.timestamp DESC LIMIT 20").bind(d.id,args.routeId).all()).results : [];
-  return rpc(id,{content:[{type:"text",text:JSON.stringify({retentionDays:30,rows,events,chatDelivery:"Webhook acceptance does not confirm a chat message"})}]});
+  return rpc(id,{content:[{type:"text",text:JSON.stringify({retentionDays:30,...(args.routeId?{routeName}:{}),rows,events,chatDelivery:"Webhook acceptance does not confirm a chat message"})}]});
  }
  let type,payload={};
  if(name==="devicelink_pois") {
@@ -431,14 +462,15 @@ async function extraCall(request,env,id,name,args) {
    return rpcError(id,-32602,"Invalid settings patch or schema version");
   type="set_settings";payload={schemaVersion:1,values:args.values};
  } else if(name==="devicelink_route_command") {
-  if(!["start","pause","resume","stop","status","sync"].includes(args.action) ||
-     (["pause","resume","stop","sync"].includes(args.action) && !uuid(args.routeId)) ||
+  if(!["start","pause","resume","stop","status","sync","rename"].includes(args.action) ||
+     (["pause","resume","stop","sync","rename"].includes(args.action) && !uuid(args.routeId)) ||
+     (args.action==="rename" && (!Object.hasOwn(args,"name") || !validRouteName(args.name) || !Number.isSafeInteger(args.expectedRevision) || args.expectedRevision<0)) ||
      (args.options && !validValue(args.options,routeOptionsSchema)) ||
      (args.durationSeconds!==undefined && (!Number.isSafeInteger(args.durationSeconds)||args.durationSeconds<60||args.durationSeconds>604800)) ||
      (args.deadline!==undefined && !Number.isFinite(Date.parse(args.deadline))))
    return rpcError(id,-32602,"Invalid route command");
   type="route_"+args.action;
-  for(const k of ["routeId","options","durationSeconds","deadline"]) if(args[k]!==undefined) payload[k]=args[k];
+  for(const k of ["routeId","options","durationSeconds","deadline","name","expectedRevision"]) if(args[k]!==undefined) payload[k]=args[k];
  } else return rpcError(id,-32601,"Unknown tool");
  const commandId="cmd_"+crypto.randomUUID();
  await db.prepare("INSERT INTO commands (id,device_id,type,payload,created_at,delivered_at) VALUES (?,?,?,?,?,NULL)")

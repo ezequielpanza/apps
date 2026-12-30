@@ -25,6 +25,16 @@ object RouteCommands {
                     RouteTracker.change(c,route,when(type) {"route_pause"->"paused";"route_resume"->"active";else->"ended"})
                     reply(JSONObject().put("phase","executed").put("routeId",route))
                 }
+                "route_rename" -> {
+                    val route=p.getString("routeId")
+                    require(p.has("name") && (p.isNull("name") || p.opt("name") is String)) { "Nombre inválido" }
+                    require(p.opt("expectedRevision") is Number && p.getDouble("expectedRevision")==p.getLong("expectedRevision").toDouble() &&
+                        p.getLong("expectedRevision")>=0) { "Revisión inválida" }
+                    val updated=RouteTracker.rename(c,route,if(p.isNull("name")) null else p.getString("name"),p.getLong("expectedRevision"))
+                    reply(JSONObject().put("phase","executed").put("routeId",route)
+                        .put("name",updated.name ?: JSONObject.NULL).put("nameRevision",updated.nameRevision)
+                        .put("cloudConfirmed",updated.nameRevision==updated.nameAcked))
+                }
                 "route_status" -> {
                     val cfg=TripAutomation.config(c)
                     reply(JSONObject().put("routes",RouteTracker.status(c)).put("automation",JSONObject()

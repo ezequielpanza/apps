@@ -374,11 +374,11 @@ class SettingsPanels(private val a: SettingsActivity) {
         val duration=when { mins<0 -> "s/d";mins==0L -> "<1m";mins<60 -> "${mins}m";else -> "${mins/60}h${if(mins%60==0L) "" else (mins%60).toString().padStart(2,'0')}" }
         val km=distance(r,count).replace("dist. no disponible","s/d").replace(" ","")
         val sync=when { r.options.policy=="local" -> "local";ack==count && count>0 -> "✓";else -> "↑${count-ack}" }
-        return "$date · $duration · $km · ${count}p · $sync"
+        return "${r.name ?: date} · $duration · $km · ${count}p · $sync"
     }
     fun refreshRoutes() {
         val items=RouteTracker.routes(a)
-        val state=items.joinToString { it.id+it.state }
+        val state=items.joinToString { it.id+it.state+it.nameRevision }
         if(state!=routeStates) { routes();return }
         for(r in items) routeLabels[r.id]?.let { view ->
             val value=if(r.state=="ended") historySummary(r) else routeSummary(r)
@@ -420,21 +420,25 @@ class SettingsPanels(private val a: SettingsActivity) {
         parent.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
         return card
     }
+    private fun renameRoute(r:RouteTracker.Route) {
+        RouteNameDialog.show(a,r) { routes() }
+    }
     private fun actions(parent:LinearLayout,r:RouteTracker.Route,history:Boolean) {
         val row=LinearLayout(a).apply { orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL }
         parent.addView(row)
+        icon(row,R.drawable.trip_edit,"Editar nombre del viaje") { renameRoute(r) }
         if(!history) {
             if(r.state=="active") icon(row,R.drawable.trip_pause,"Pausar viaje") { safe { RouteTracker.change(a,r.id,"paused") } }
             if(r.state=="paused") icon(row,R.drawable.trip_play,"Reanudar viaje") { safe { RouteTracker.change(a,r.id,"active") } }
             icon(row,R.drawable.trip_stop,"Finalizar viaje") { safe { RouteTracker.change(a,r.id,"ended") } }
         }
         if(r.options.policy!="local") icon(row,R.drawable.trip_sync,"Sincronizar puntos") { safe { RouteTracker.requestSync(a,r.id) } }
-        icon(row,R.drawable.trip_export,"Exportar CSV") { a.exportRoute(r.id) }
+        icon(row,R.drawable.trip_export,"Exportar CSV, GPX o GeoJSON") { a.exportRoute(r.id) }
         if(history) icon(row,R.drawable.trip_delete,"Borrar copia local") { deleteRoute(r) }
     }
     fun routes() {
         routeLabels.clear()
-        routeStates=RouteTracker.routes(a).joinToString { it.id+it.state }
+        routeStates=RouteTracker.routes(a).joinToString { it.id+it.state+it.nameRevision }
         val p=a.findViewById<LinearLayout>(R.id.route_panel);p.removeAllViews()
         val o=RouteTracker.options(a)
         val endMode=TripAutomation.endMode(a)
@@ -445,7 +449,7 @@ class SettingsPanels(private val a: SettingsActivity) {
         if(live.isEmpty()) label(p,if(TripAutomation.armed(a)) "Sin viaje · automático armado" else "Sin viaje activo")
         for(r in live) {
             val card=routeCard(p)
-            label(card,if(r.state=="active") "En curso" else "En pausa",18f)
+            label(card,(r.name ?: localDate(r.started))+" · "+(if(r.state=="active") "En curso" else "En pausa"),18f)
             val summary=TextView(a).apply { text=routeSummary(r);textSize=16f;setTextColor(a.getColor(R.color.dl_text)) }
             card.addView(summary);routeLabels[r.id]=summary
             RouteTracker.lastPoint(a,r.id)?.let { label(card,"Último punto · ${localDate(it.measured)} · ±${it.accuracy.toInt()} m") }
@@ -522,6 +526,7 @@ class SettingsPanels(private val a: SettingsActivity) {
                 setOnClickListener { if(!expandedRoutes.add(r.id)) expandedRoutes.remove(r.id);routes() }
             }
             row.addView(summary,LinearLayout.LayoutParams(0,-2,1f));routeLabels[r.id]=summary
+            icon(row,R.drawable.trip_edit,"Editar nombre del viaje") { renameRoute(r) }
             icon(row,R.drawable.trip_detail,if(r.id in expandedRoutes) "Ocultar detalle" else "Ver detalle") {
                 if(!expandedRoutes.add(r.id)) expandedRoutes.remove(r.id);routes()
             }

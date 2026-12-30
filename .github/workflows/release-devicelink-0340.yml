@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.40
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-devicelink-0340.yml]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/31f2d04e4c20e058c926b17589c7cc6f80116f95" --jq .content | base64 -d > DeviceLink-v0.3.40.apk
+          gh api "repos/$GH_REPO/git/blobs/6226bd4b3b5cbf4497541875f6651e7bd50103c1" --jq .content | base64 -d > DeviceLink-v0.3.40-source.zip
+          echo 'a02e51965d226083d3c17fd96c3a924ae62fca3c31f016b8d646166d361143ab  DeviceLink-v0.3.40.apk' | sha256sum -c
+          echo '968f8020b55b12b8ee74733be6b06b492c834198f7433850b66704bee59578e0  DeviceLink-v0.3.40-source.zip' | sha256sum -c
+          gh release create devicelink-v0.3.40 --target "$GITHUB_SHA" --title "DeviceLink 0.3.40" --notes "Nombres editables de viajes, revisiones y sincronización autorizada. Exportación GPX y GeoJSON." DeviceLink-v0.3.40.apk DeviceLink-v0.3.40-source.zip

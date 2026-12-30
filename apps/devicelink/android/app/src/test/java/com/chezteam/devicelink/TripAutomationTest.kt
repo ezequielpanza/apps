@@ -153,9 +153,9 @@ class TripAutomationTest {
             if(v is android.view.ViewGroup) for(i in 0 until v.childCount) find(v.getChildAt(i),desc)?.let { return it }
             return null
         }
-        assertNull(find(panel,"Exportar CSV"))
+        assertNull(find(panel,"Exportar CSV, GPX o GeoJSON"))
         find(panel,"Ver detalle")!!.performClick()
-        assertNotNull(find(panel,"Exportar CSV"))
+        assertNotNull(find(panel,"Exportar CSV, GPX o GeoJSON"))
         assertNotNull(find(panel,"Borrar copia local"))
         assertNull(find(panel,"Sincronizar puntos"))
         assertEquals(0L,TripAutomation.interval(app))

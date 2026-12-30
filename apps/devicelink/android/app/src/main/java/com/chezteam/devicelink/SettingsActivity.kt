@@ -17,6 +17,8 @@ class SettingsActivity : AppCompatActivity() {
     private var restoringVoice = false
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        exportId=savedInstanceState?.getString("exportId")
+        exportFormat=savedInstanceState?.getString("exportFormat") ?: "csv"
         setContentView(R.layout.activity_settings)
         applySafePadding()
         panels=SettingsPanels(this)
@@ -155,10 +157,15 @@ class SettingsActivity : AppCompatActivity() {
     }
     private lateinit var panels: SettingsPanels
     private var exportId: String? = null
+    private var exportFormat="csv"
     fun exportRoute(id:String) {
-        exportId=id
-        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("text/csv").putExtra(Intent.EXTRA_TITLE,"DeviceLink-$id.csv"), 733)
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Exportar viaje")
+            .setItems(arrayOf("CSV","GPX","GeoJSON")) { _,which ->
+                exportId=id;exportFormat=listOf("csv","gpx","geojson")[which]
+                val mime=when(exportFormat) { "gpx" -> "application/gpx+xml"; "geojson" -> "application/geo+json"; else -> "text/csv" }
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(mime).putExtra(Intent.EXTRA_TITLE,"DeviceLink-$id.$exportFormat"),733)
+            }.show()
     }
     @Deprecated("Document picker result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
@@ -170,11 +177,9 @@ class SettingsActivity : AppCompatActivity() {
         val id=exportId
         if(requestCode!=733 || resultCode!=RESULT_OK || id==null || data?.data==null) return
         runCatching {
+            val route=RouteTracker.routes(this).firstOrNull { it.id==id } ?: error("Ruta inexistente")
             contentResolver.openOutputStream(data.data!!)?.bufferedWriter()?.use { w ->
-                w.write("id,routeId,sequence,measuredAt,latitude,longitude,accuracyMeters,speedKmh\n")
-                RouteTracker.points(this,id).forEach { p ->
-                    w.write("${p.id},${p.route},${p.seq},${java.time.Instant.ofEpochMilli(p.measured)},${p.lat},${p.lon},${p.accuracy},${p.speed ?: ""}\n")
-                }
+                RouteExport.write(w,exportFormat,route,RouteTracker.points(this,id))
             } ?: error("No se pudo abrir el archivo")
         }.onFailure { android.widget.Toast.makeText(this,"No se pudo exportar",android.widget.Toast.LENGTH_LONG).show() }
         exportId=null
@@ -239,6 +244,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("category", category)
+        outState.putString("exportId",exportId);outState.putString("exportFormat",exportFormat)
     }
 
     private fun showPingEstimate() {

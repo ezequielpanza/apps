@@ -21,12 +21,13 @@ class MainActivity : AppCompatActivity() {
         val r=all.firstOrNull { it.state=="active" } ?: all.firstOrNull { it.state=="paused" }
         val title=findViewById<TextView>(R.id.current_trip_status)
         val metrics=findViewById<TextView>(R.id.current_trip_metrics)
+        findViewById<android.view.View>(R.id.edit_current_trip).visibility=if(r==null) android.view.View.GONE else android.view.View.VISIBLE
         if(r==null) {
             title.text=if(TripAutomation.armed(this)) "Automático armado · esperando" else "Sin viaje activo"
             metrics.text=if(TripAutomation.armed(this)) "Iniciará al detectar movimiento válido." else "Seguimiento inactivo."
             distanceKey=null;return
         }
-        title.text=(if(r.state=="active") "En curso" else "En pausa") +
+        title.text=(r.name?.let { "$it · " } ?: (DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(r.started))+" · ")) + (if(r.state=="active") "En curso" else "En pausa") +
             (if(r.autoStarted) " · automático" else " · manual") + (if(TripAutomation.armed(this)) " · auto armado" else "")
         val (count,ack)=RouteTracker.stats(this,r.id)
         val key=r.id to count
@@ -61,6 +62,10 @@ class MainActivity : AppCompatActivity() {
         usageRefresh = refresh
         findViewById<android.view.View>(R.id.current_trip_card).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java).putExtra("category","routes"))
+        }
+        findViewById<android.widget.ImageButton>(R.id.edit_current_trip).setOnClickListener {
+            val r=RouteTracker.active(this) ?: RouteTracker.routes(this).firstOrNull { it.state=="paused" }
+            if(r!=null) RouteNameDialog.show(this,r) { showTrip() }
         }
         pendingPanel=PendingEventsPanel(this)
         dashboard = SensorDashboard(this)

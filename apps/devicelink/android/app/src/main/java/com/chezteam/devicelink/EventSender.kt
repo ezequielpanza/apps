@@ -215,7 +215,7 @@ object EventSender {
             if(type=="travel_events") {
                 LocationFeatures.handler.post { TravelEvents.command(context,commandId,payload) };continue
             }
-            if (type in setOf("get_settings","set_settings","route_start","route_pause","route_resume","route_stop","route_status","route_sync")) {
+            if (type in setOf("get_settings","set_settings","route_start","route_pause","route_resume","route_stop","route_status","route_sync","route_rename")) {
                 LocationFeatures.handler.post { RouteCommands.execute(context,commandId,type,payload) }
                 continue
             }

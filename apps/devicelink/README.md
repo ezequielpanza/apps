@@ -1,3 +1,26 @@
+# DeviceLink 0.3.40 — nombres de viajes
+
+En Configuración > Seguimiento de ruta, el lápiz permite asignar o quitar un nombre
+al viaje abierto o histórico. Sin nombre se muestra la fecha local y el estado.
+Los nombres son opcionales, admiten hasta 80 caracteres Unicode y se normalizan a NFC.
+La migración SQLite conserva IDs, puntos, fechas y confirmaciones.
+
+Para consultar por MCP, usá `devicelink_route_command` con `action=status`
+y consultá el resultado con `devicelink_get_command_result`. Cada ruta incluye
+`name` y `nameRevision`. Para renombrar, usá `action=rename`, `routeId`,
+`name` (null para quitarlo) y `expectedRevision` con la revisión leída.
+Una revisión desactualizada se rechaza. El control remoto local debe estar habilitado.
+Los clientes anteriores pueden no reconocer el comando. La consulta cloud
+`devicelink_route_data` incluye nombres únicamente de rutas sincronizadas.
+
+Las rutas solo locales no se suben. En modo automático el nombre acompaña la
+sincronización de puntos. En modo consulta, después de editar una ruta ya
+sincronizada, pedí sincronizarla nuevamente para actualizar su nombre cloud.
+Se conserva la revisión pendiente hasta recibir confirmación durable. Si no hay
+puntos todavía, el nombre se sincroniza junto con el primer punto autorizado.
+La exportación local permite CSV, GPX y GeoJSON. No se infieren destinos ni se
+consulta un geocodificador.
+
 # DeviceLink 0.3.39
 
 Android, Cloudflare transport, MCP and pairing source live in this project.
