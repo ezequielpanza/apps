@@ -29,7 +29,7 @@ class Acoustic41Test {
     @Test fun frameAndMissingSignal() {
         val wave=ShortArray(320) { (8000*sin(2*PI*440*it/16000)).toInt().toShort() }
         val f=AcousticAnalysis.frame(wave,wave.size)
-        assertTrue(f.valid);assertTrue(f.voiceLike);assertTrue(f.dbfs in -17.0..-14.0)
+        assertTrue(f.valid);assertFalse(f.voiceLike);assertTrue(f.dbfs in -17.0..-14.0)
         assertFalse(AcousticAnalysis.frame(ShortArray(320),320).valid)
         assertFalse(AcousticAnalysis.frame(wave,321).valid)
     }
@@ -41,13 +41,6 @@ class Acoustic41Test {
         assertFalse(f(-39.0,1900));assertFalse(f(-34.0,2000))
         assertFalse(f(-34.0,5000));assertFalse(f(-34.0,5500))
         assertFalse(g.update("ambient_above",AcousticAnalysis.Frame(-20.0,true,false),5600,-35.0,3.0,1000))
-    }
-    @Test fun estimatedVoiceEndRequiresPriorSustainedSignal() {
-        val g=AcousticAnalysis.Gate()
-        fun f(v:Boolean,t:Long)=g.update("voice_ended",AcousticAnalysis.Frame(if(v) -25.0 else -55.0,v,true),t,-40.0,3.0,500)
-        assertFalse(f(false,100));assertFalse(f(true,200));assertFalse(f(true,600))
-        assertFalse(f(false,700));assertFalse(f(true,800));assertFalse(f(true,1200))
-        assertFalse(f(false,1300));assertTrue(f(false,1800));assertFalse(f(false,2300))
     }
     @Test fun permissionAndLocalSessionNeverStartByEnablingRules() {
         assertFalse(AcousticSessionService.allowed(app))

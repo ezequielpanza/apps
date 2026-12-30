@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.42
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-devicelink-0342.yml]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/616cdabb1e6ad3e22561735e478414f84b060c30" --jq .content | base64 -d > DeviceLink-v0.3.42.apk
+          gh api "repos/$GH_REPO/git/blobs/425afb8ad815079fd708ba53e019d6043a20ea9f" --jq .content | base64 -d > DeviceLink-v0.3.42-source.zip
+          echo '4707f6b75e309967c5418b73fd6958a84e60c0524f0098b80cb888a8dffbfe5c  DeviceLink-v0.3.42.apk' | sha256sum -c
+          echo '32e65535b9aa10fdd8a8702c600f4318950ec797ac1549d1890dc3b94b330933  DeviceLink-v0.3.42-source.zip' | sha256sum -c
+          gh release create devicelink-v0.3.42 --target "$GITHUB_SHA" --title "DeviceLink 0.3.42" --notes "Actividad vocal compartida y selección de entrada de micrófono con confirmación de ruta. Sin STT ni KWS." DeviceLink-v0.3.42.apk DeviceLink-v0.3.42-source.zip

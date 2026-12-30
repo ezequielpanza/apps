@@ -107,7 +107,7 @@ class SettingsPanels(private val a: SettingsActivity) {
             val acoustic=k.key in AudioEnvironment.acousticKeys
             val threshold=if(acoustic) field("Umbral (dBFS)",r.optDouble("threshold").toString()) else null
             val hysteresis=if(acoustic) field("Histéresis (dB)",r.optDouble("hysteresis",3.0).toString()) else null
-            val duration=if(acoustic) field("Duración sostenida (s)",r.optLong("durationSeconds",1).toString()) else null
+            val duration=if(acoustic) field(if(k.key.startsWith("voice_")) "Duración mínima adicional (s; 1 usa el ajuste vocal)" else "Duración sostenida (s)",r.optLong("durationSeconds",1).toString()) else null
             val edges=listOf("any","level","mute","unmute")
             val edge=if(!acoustic) Spinner(a).apply {
                 adapter=ArrayAdapter(a,android.R.layout.simple_spinner_item,listOf("Cualquier cambio","Nivel","Silencio","Quitar silencio"))

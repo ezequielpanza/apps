@@ -50,65 +50,133 @@ class AcousticSessionService:Service() {
         return START_NOT_STICKY
     }
     private fun capture() {
+        val detectors=mutableMapOf<String,VoiceActivity.Detector>()
         val gates=mutableMapOf<String,AcousticAnalysis.Gate>()
         val audio=getSystemService(AudioManager::class.java)
         val buf=ShortArray(320)
         var ttsUntil=0L
         var nextRules=0L
         var rules=emptyList<JSONObject>()
-        var nextFrame=0L
+        var config=""
+        var lease:AcousticInput.Lease?=null
+        var forcePhone=false
+        var failedRoute=false
         try {
-            if(audio.mode!=AudioManager.MODE_NORMAL || audio.activeRecordingConfigurations.isNotEmpty()) {
-                state="Otra aplicación usa el micrófono";return
-            }
-            val min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
-            require(min>0)
-            val rec=AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,maxOf(min,4096))
-            recorder=rec
-            check(rec.state==AudioRecord.STATE_INITIALIZED)
-            rec.startRecording()
             while(running.get() && SystemClock.elapsedRealtime()<deadline && allowed(this)) {
-                val checkAt=SystemClock.elapsedRealtime()
-                if(checkAt>=nextRules) {
-                    rules=TravelEvents.rules(this).filter { it.optString("kind") in AudioEnvironment.acousticKeys && TravelEvents.activeRule(this,it) }
-                    nextRules=checkAt+500
-                    if(rules.isEmpty()) break
-                    gates.keys.retainAll(rules.map { it.getString("id") }.toSet())
+                val choice=AcousticInput.choose(AcousticInput.inputs(this),
+                    if(forcePhone) "phone" else AcousticInput.selection(this),AcousticInput.fallback(this))
+                val device=choice.device
+                if(device==null) { state="Entrada seleccionada no disponible";break }
+                if(audio.mode!=AudioManager.MODE_NORMAL || audio.activeRecordingConfigurations.isNotEmpty()) {
+                    state="Otra aplicación usa el audio";break
                 }
-                if(audio.mode!=AudioManager.MODE_NORMAL ||
-                    audio.activeRecordingConfigurations.any { it.clientAudioSessionId!=rec.audioSessionId }) {
-                    state="Detenido por llamada u otro audio";break
-                }
-                val n=rec.read(buf,0,buf.size,AudioRecord.READ_BLOCKING)
-                val now=SystemClock.elapsedRealtime()
-                if(n<0) { state="Captura no disponible";break }
-                val silenced=Build.VERSION.SDK_INT>=29 && rec.activeRecordingConfiguration?.isClientSilenced==true
-                if(VoiceOutput.busy()) ttsUntil=now+700
-                if(silenced || now<ttsUntil || n<2) {
-                    state=if(silenced) "Entrada silenciada por Android" else "En pausa durante TTS"
-                    gates.values.forEach { it.reset() };buf.fill(0);continue
-                }
-                if(now<nextFrame) { buf.fill(0);continue }
-                nextFrame=now+100
-                val frame=AcousticAnalysis.frame(buf,n);buf.fill(0)
-                state=if(frame.valid) "Analizando localmente" else "Sin señal válida"
-                if(!frame.valid) { gates.values.forEach { it.reset() };continue }
-                for(r in rules) {
-                    val id=r.getString("id");val kind=r.getString("kind")
-                    val gate=gates.getOrPut(id) { AcousticAnalysis.Gate() }
-                    if(gate.update(kind,frame,now,r.getDouble("threshold"),r.optDouble("hysteresis",3.0),
-                            r.optLong("durationSeconds",1)*1000)) {
-                        DeviceSignals.recordTransition(this,kind,"any",System.currentTimeMillis(),
-                            JSONObject().put("dbfs",frame.dbfs).put("estimated",kind.startsWith("voice_")))
+                val currentLease=AcousticInput.Lease(this);lease=currentLease
+                val source=try {
+                    currentLease.watch()
+                    currentLease.prepare(device)
+                } catch(e:Exception) {
+                    currentLease.close();lease=null
+                    if(AcousticInput.canFallback(AcousticInput.selection(this),AcousticInput.fallback(this),forcePhone,device.type)) {
+                        forcePhone=true;continue
                     }
+                    throw e
                 }
+                val min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
+                require(min>0)
+                val rec=AudioRecord(source,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,maxOf(min,4096))
+                recorder=rec
+                check(rec.state==AudioRecord.STATE_INITIALIZED)
+                if(!rec.setPreferredDevice(device)) {
+                    rec.release();recorder=null;currentLease.close();lease=null
+                    if(AcousticInput.canFallback(AcousticInput.selection(this),AcousticInput.fallback(this),forcePhone,device.type)) {
+                        forcePhone=true;continue
+                    }
+                    error("Android rechazó la entrada")
+                }
+                val routeChanged=java.util.concurrent.atomic.AtomicBoolean(false)
+                val listener=android.media.AudioRouting.OnRoutingChangedListener { routeChanged.set(true) }
+                rec.addOnRoutingChangedListener(listener,android.os.Handler(mainLooper))
+                rec.startRecording()
+                val routeDeadline=SystemClock.elapsedRealtime()+10000
+                var confirmed=false
+                failedRoute=false
+                detectors.clear();gates.clear();config="";nextRules=0
+                try {
+                    while(running.get() && SystemClock.elapsedRealtime()<deadline && allowed(this)) {
+                        val now=SystemClock.elapsedRealtime()
+                        if(!currentLease.available() || audio.activeRecordingConfigurations.any { it.clientAudioSessionId!=rec.audioSessionId }) {
+                            state="Detenido por llamada u otro audio";break
+                        }
+                        if(currentLease.changed && AcousticInput.inputs(this).none { it.id==device.id }) {
+                            state="Entrada desconectada";failedRoute=true;break
+                        }
+                        val actual=rec.routedDevice
+                        if(actual?.id==device.id) {
+                            confirmed=true;AcousticInput.route(actual);routeChanged.set(false)
+                        } else if(confirmed || now>=routeDeadline) {
+                            state="Entrada desconectada o ruta rechazada";failedRoute=true;break
+                        } else state="Esperando confirmación de entrada"
+                        if(now>=nextRules) {
+                            rules=TravelEvents.rules(this).filter { it.optString("kind") in AudioEnvironment.acousticKeys && TravelEvents.activeRule(this,it) }
+                            nextRules=now+500
+                            if(rules.isEmpty()) break
+                            val signature=rules.sortedBy { it.getString("id") }.joinToString { it.toString() }+VoiceActivity.timing(this)
+                            if(signature!=config) { detectors.clear();gates.clear();config=signature }
+                        }
+                        val n=rec.read(buf,0,buf.size,AudioRecord.READ_BLOCKING)
+                        val measured=SystemClock.elapsedRealtime()
+                        if(n<0) { state="Captura no disponible";break }
+                        val silenced=Build.VERSION.SDK_INT>=29 && rec.activeRecordingConfiguration?.isClientSilenced==true
+                        if(VoiceOutput.busy()) ttsUntil=measured+700
+                        if(!confirmed || silenced || measured<ttsUntil || n<160) {
+                            state=if(silenced) "Entrada silenciada por Android" else if(measured<ttsUntil) "En pausa durante TTS" else "Esperando entrada"
+                            detectors.values.forEach { it.reset() };gates.values.forEach { it.reset() }
+                            AcousticInput.dbfs=null;AcousticInput.voiceState="Sin señal";buf.fill(0);continue
+                        }
+                        val frame=AcousticAnalysis.frame(buf,n);buf.fill(0)
+                        AcousticInput.dbfs=if(frame.valid) frame.dbfs else null
+                        state=if(!frame.valid) "Sin señal válida" else if(choice.fallback || forcePhone) "Analizando · respaldo del teléfono" else "Analizando localmente"
+                        if(!frame.valid) { AcousticInput.voiceState="Sin señal";detectors.values.forEach { it.reset() };gates.values.forEach { it.reset() };continue }
+                        val vocal=rules.filter { it.optString("kind").startsWith("voice_") }
+                        // One state machine per threshold/hysteresis pair, shared by start and end.
+                        for((key,group) in vocal.groupBy { "${it.optDouble("threshold")}:${it.optDouble("hysteresis",3.0)}" }) {
+                            val r=group.first()
+                            val base=VoiceActivity.timing(this)
+                            val on=maxOf(base.onsetMs,group.filter { it.optString("kind")=="voice_started" }.maxOfOrNull { it.optLong("durationSeconds",1).takeIf { v->v>1 }?.times(1000) ?: 0 } ?: 0)
+                            val off=maxOf(base.offsetMs,group.filter { it.optString("kind")=="voice_ended" }.maxOfOrNull { it.optLong("durationSeconds",1).takeIf { v->v>1 }?.times(1000) ?: 0 } ?: 0)
+                            val detector=detectors.getOrPut(key) { VoiceActivity.Detector(base.copy(onsetMs=on,offsetMs=off)) }
+                            val edge=detector.update(frame,measured,r.getDouble("threshold"),r.optDouble("hysteresis",3.0))
+                            if(edge!=null) {
+                                VoiceActivity.measured(this,edge,System.currentTimeMillis(),frame.dbfs)
+                                val kind=if(edge==VoiceActivity.Edge.START) "voice_started" else "voice_ended"
+                                for(rule in group.filter { it.optString("kind")==kind })
+                                    DeviceSignals.recordTransition(this,kind,"any",System.currentTimeMillis(),
+                                        JSONObject().put("dbfs",frame.dbfs).put("estimated",true),onlyRule=rule.getString("id"))
+                            }
+                        }
+                        AcousticInput.voiceState=if(vocal.isEmpty()) "Sin regla vocal" else if(detectors.values.any { it.speaking }) "Actividad vocal estimada" else "Sin actividad vocal estimada"
+                        for(r in rules.filter { it.optString("kind").startsWith("ambient_") }) {
+                            val id=r.getString("id");val kind=r.getString("kind")
+                            if(gates.getOrPut(id) { AcousticAnalysis.Gate() }.update(kind,frame,measured,r.getDouble("threshold"),
+                                r.optDouble("hysteresis",3.0),r.optLong("durationSeconds",1)*1000))
+                                DeviceSignals.recordTransition(this,kind,"any",System.currentTimeMillis(),
+                                    JSONObject().put("dbfs",frame.dbfs).put("estimated",false),onlyRule=id)
+                        }
+                    }
+                } finally {
+                    runCatching { rec.removeOnRoutingChangedListener(listener) }
+                    runCatching { rec.stop() };runCatching { rec.release() };recorder=null
+                    currentLease.close();lease=null;AcousticInput.dbfs=null
+                }
+                if(failedRoute && AcousticInput.canFallback(AcousticInput.selection(this),AcousticInput.fallback(this),forcePhone,device.type)) {
+                    forcePhone=true;continue
+                }
+                break
             }
-        } catch (_:Exception) { state="Captura no disponible" }
+        } catch (e:Exception) { state=e.message?.take(100) ?: "Captura no disponible" }
         finally {
-            buf.fill(0)
-            runCatching { recorder?.stop() };runCatching { recorder?.release() };recorder=null
-            running.set(false)
+            buf.fill(0);runCatching { recorder?.stop() };runCatching { recorder?.release() };recorder=null
+            lease?.close();AcousticInput.route(null);AcousticInput.dbfs=null;AcousticInput.voiceState="Sin señal";running.set(false)
             if(state=="Analizando localmente" || state=="Iniciando" || state=="En pausa durante TTS" || state=="Sin señal válida") state="Sin sesión"
             android.os.Handler(mainLooper).post { stopSelf() }
         }

@@ -31,6 +31,7 @@ object AudioEnvironment {
         }
     }
     fun status(c:Context)=JSONObject().put("streams",levels(c)).put("capture",AcousticSessionService.state)
+        .put("microphone",AcousticInput.status(c)).put("voiceDiagnostics",VoiceActivity.diagnostic(c))
         .put("phraseRecognitionSupported",false).put("conversationSupported",false)
     fun observeVolumes(c:Context) {
         val active=volumeKeys.filter { TravelEvents.enabled(c,it) }

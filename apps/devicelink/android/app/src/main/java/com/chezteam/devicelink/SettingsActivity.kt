@@ -331,6 +331,7 @@ class SettingsActivity : AppCompatActivity() {
             if(category=="voice") AcousticPanel.show(this,findViewById(R.id.acoustic_panel))
             return
         }
+        if(requestCode==242) { if(category=="voice") AcousticPanel.show(this,findViewById(R.id.acoustic_panel));return }
         if (requestCode == 203) {
             panels.travel()
             return

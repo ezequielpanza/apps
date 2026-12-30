@@ -1,10 +1,9 @@
-# Verificación de DeviceLink 0.3.41
+# DeviceLink 0.3.42
 
-- Release Android: compilación correcta, paquete com.chezteam.devicelink, versionCode 41.
-- apksigner: firma v2 válida, un firmante, SHA-256 del certificado 59afcabbe6e40ed860e59aa7f0d5358c7dce2dce371e1e7d3f6e77188f47c9bd.
-- Gradle testDebugUnitTest: 94 pruebas, 0 fallos, 0 errores, 1 omitida.
-- Pruebas aisladas del transporte y MCP: tests/test.mjs y mcp/tests/events.mjs correctos. Incluyen aislamiento, validación de reglas, consulta de estado de audio y rechazo de activación remota de captura.
-- Robolectric: navegación de ajustes, permisos simulados, valores RMS sintéticos, ausencia de señal, histéresis, filtros de volumen y reglas desactivadas por defecto.
-- MCP Sites: versión 36, commit 68f589986d8e4a6a541b1195f8b4cf767c522d26, despliegue appgdep_6b35465e6dd881919a6a301959b03396 exitoso.
-- No se probó captura acústica real, precisión del estimador vocal, interrupciones de micrófono, restricciones FGS/Doze ni instalación sobre el S24. No se contactó ni modificó el teléfono.
-- No se incluye reconocimiento de frase ni conversación STT. No se verificó la licencia completa de un modelo y diccionario redistribuibles. Véase VOICE-41.md.
+- Release firmada, paquete com.chezteam.devicelink, versionCode 42.
+- apksigner verifica firma v2, un firmante, certificado SHA-256 59afcabbe6e40ed860e59aa7f0d5358c7dce2dce371e1e7d3f6e77188f47c9bd.
+- Gradle testDebugUnitTest: 102 pruebas, 0 fallos, 0 errores, 1 omitida.
+- Pruebas sintéticas: inicio/fin compartidos, pausas, señal inválida, histéresis, tonos, ruido, fallback autorizado, permisos simulados, TTS, reglas antiguas, ACK/deduplicación y navegación de ajustes.
+- suites tests/test.mjs y mcp/tests/events.mjs correctas. Se reutiliza audio_status autenticado y el transporte WSS existente. No se modificó el servidor.
+- No se probó el micrófono físico, el perfil Bluetooth, cable/USB, llamadas, Doze ni actualización instalada en un S24. No se contactó el teléfono de Eze.
+- La detección es estimada. No se incorporaron STT, KWS, servicios ni permisos nuevos. Véase VOICE-42.md para la prueba física.

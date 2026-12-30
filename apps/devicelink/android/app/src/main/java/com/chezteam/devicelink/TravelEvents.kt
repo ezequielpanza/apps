@@ -386,6 +386,7 @@ object TravelEvents {
                     .put("occurrenceId",id).put("prompt",body))
                 check(response.optString("eventId").isNotBlank()) { "Sin ACK durable" }
                 d.delete("outbox","id=?",arrayOf(id))
+                VoiceActivity.ack(c,key,System.currentTimeMillis())
             } catch (_:Exception) {
                 val n=(attempt.toInt()+1).coerceAtMost(6)
                 d.execSQL("UPDATE outbox SET attempts=?,next_at=? WHERE id=?",
