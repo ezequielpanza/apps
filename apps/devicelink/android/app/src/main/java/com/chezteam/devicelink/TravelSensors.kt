@@ -27,8 +27,9 @@ object TravelSensors : SensorEventListener {
     private fun wants(c:Context,key:String)=TravelEvents.rules(c).any { it.optString("kind")==key && TravelEvents.activeRule(c,it) }
     fun reconcile(c:Context) {
         app=c.applicationContext
+        DeviceSignals.reconcile(c)
         val manager=c.getSystemService(SensorManager::class.java)
-        val desired=TravelEvents.kinds.filter { it.sensor!=0 && wants(c,it.key) }.map { it.sensor }.toSet()
+        val desired=TravelEvents.kinds.filter { it.sensor!=0 && it.key !in DeviceSignals.keys && wants(c,it.key) }.map { it.sensor }.toSet()
         registered.clear()
         registered.addAll(SensorHub.update(c,this,desired,SensorManager.SENSOR_DELAY_NORMAL))
         val needBattery=wants(c,"battery_alarm") || TravelEvents.enabled(c,"charger")
@@ -90,6 +91,7 @@ object TravelSensors : SensorEventListener {
         SensorHub.update(c,this,emptySet(),SensorManager.SENSOR_DELAY_NORMAL);registered.clear();last.clear()
         battery?.let { runCatching { c.unregisterReceiver(it) } };battery=null
         network?.let { runCatching { c.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } };network=null
+        DeviceSignals.stop(c)
         app=null;TravelEvents.stopped()
     }
 }

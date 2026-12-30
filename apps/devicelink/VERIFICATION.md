@@ -31,3 +31,24 @@ caducidad, consentimiento y tarjeta de inicio. Pruebas MCP con SQLite temporal
 para validación y aislamiento. Se conserva la suite anterior. La reproducción
 real, voces offline instaladas, foco de audio y ejecución bajo Doze requieren
 un dispositivo de prueba. No se accedió al S24 ni a su ruta.
+
+## 0.3.38
+- Eventos nuevos opt-in: Bluetooth ACL, salidas disponibles, reproducción agregada,
+  pasos, reposo/movimiento y pantalla. Red, cargador y batería conservan reglas existentes.
+- La salida efectiva por aplicación y la clasificación caminar/correr/vehículo
+  no están disponibles de forma universal mediante estas APIs públicas.
+- Las pruebas físicas de Bluetooth, sensores, pantalla bloqueada y Doze siguen
+  pendientes. Las pruebas de JVM y del MCP usan identidades sintéticas.
+
+Resultado de compilación final: testDebugUnitTest y assembleRelease correctos.
+77 pruebas Android JVM/Robolectric, 0 fallos, 0 errores y 1 omitida.
+La navegación de Configuración se ejercitó mediante SettingsActivity.
+La suite MCP ejecutó el manejador real sobre SQLite temporal con identidades
+sintéticas, incluyendo nuevos tipos, filtros inválidos y aislamiento.
+Site DeviceLink: versión 32, deployment appgdep_6b3529f18bb081918e9c4fe05d84ff67
+publicado con MCP habilitado. No se modificó el Worker.
+APK: paquete com.chezteam.devicelink, versionCode 38, certificado SHA-256
+59afcabbe6e40ed860e59aa7f0d5358c7dce2dce371e1e7d3f6e77188f47c9bd.
+No se probó hardware Bluetooth, rutas de audio reales, contador o actividad
+en un Android físico. Tampoco se verificó entrega efectiva al chat o consumo
+de batería bajo Doze. No se accedió al S24 de Eze.

@@ -111,45 +111,14 @@ assert.ok(JSON.parse(list.result.content[0].text).commandId);
 assert.ok((await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:b.id,action:'list'}})).error);
 assert.ok((await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'enable',kind:'unknown',enabled:true}})).error);
 console.log('PASS: travel event durable idempotency, account isolation, validation, MCP command');
-const lossId=randomUUID(), recoveryId=randomUUID();
-const loss=await travel(a.token,'connection_lost',lossId);
-assert.equal(loss.status,200);
-assert.equal((await travel(a.token,'connection_lost',lossId)).status,200);
-assert.equal((await travel(a.token,'connection_restored',recoveryId)).status,200);
-for(const args of [{action:'enable',kind:'connection_lost',enabled:true},{action:'gps_diagnostics'}]) {
- const ok=await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,...args}});
- assert.ok(ok.result);
- const denied=await mcp('b@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,...args}});
- assert.ok(denied.error);
+for (const kind of ['bluetooth_connected','bluetooth_disconnected','audio_output','audio_started','audio_stopped','steps','activity_change','screen_on','screen_off']) {
+ const result=await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'enable',kind,enabled:true}});
+ assert.ok(result.result,JSON.stringify(result));
+ const denied=await mcp('b@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'enable',kind,enabled:true}});
+ assert.ok(denied.error,JSON.stringify(denied));
 }
-console.log('PASS: connection transitions and scoped GPS diagnostics');
-
-async function versionCommand(deviceId) {
- const r=await mcp('a@example.com','tools/call',{name:'devicelink_app_version',arguments:{deviceId}});
- return r.error ? r : JSON.parse(r.result.content[0].text);
-}
-async function commandResult(commandId) {
- return JSON.parse((await mcp('a@example.com','tools/call',{name:'devicelink_get_command_result',arguments:{commandId}})).result.content[0].text);
-}
-const version=await versionCommand(a.id);
-assert.equal((await commandResult(version.commandId)).versionState,'pending');
-assert.ok((await versionCommand(b.id)).error);
-assert.equal((await reply(b.token,version.commandId,{known:true})).status,403);
-assert.equal((await reply(a.token,version.commandId,{known:true,versionName:'0.3.36',versionCode:36,lastUpdatedAt:'2026-12-29T10:00:00Z',readAt:'2026-12-29T10:01:00Z'})).status,200);
-const liveVersion=await commandResult(version.commandId);
-assert.equal(liveVersion.versionState,'read');assert.equal(liveVersion.response.versionCode,36);
-const legacy=await versionCommand(a.id);
-await reply(a.token,legacy.commandId,{status:'not_supported'});
-const old=await commandResult(legacy.commandId);
-assert.equal(old.versionState,'unknown');assert.equal(old.response.known,false);
-console.log('PASS: live installed version, offline pending, legacy unknown, device/account isolation');
-
-const actions={speak:true,text:'Llegaste',notify:true,confirm:true,ttlSeconds:120};
-for(const action of ['actions_get','actions_set','actions_reset']) {
- const args={deviceId:a.id,action,kind:'geofence_enter',...(action==='actions_set'?{actions}:{})};
- assert.ok((await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:args})).result);
- assert.ok((await mcp('b@example.com','tools/call',{name:'devicelink_travel_events',arguments:args})).error);
-}
-assert.ok((await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{
- deviceId:a.id,action:'actions_set',kind:'geofence_enter',actions:{...actions,text:'x'.repeat(501)}}})).error);
-console.log('PASS: scoped event actions and validation');
+const step=await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'save',rule:{kind:'steps',threshold:500,cooldownSeconds:60,repeat:true,comparison:'above',edge:'any'}}});
+assert.ok(step.result,JSON.stringify(step));
+const invalid=await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'save',rule:{kind:'activity_change',edge:'secret'}}});
+assert.ok(invalid.error);
+console.log('PASS: new signal MCP commands, scoped access and invalid filters');

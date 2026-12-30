@@ -304,6 +304,10 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 203) {
+            panels.travel()
+            return
+        }
         if (requestCode == 202) {
             DeviceLinkService.start(this)
             if (!LocationFeatures.permission(this)) android.widget.Toast.makeText(this, "GPS requiere ubicación precisa; revisá permisos de Android", android.widget.Toast.LENGTH_LONG).show()

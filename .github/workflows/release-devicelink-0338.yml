@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.38
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-devicelink-0338.yml]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/58b023c32a3b62b90ab85cdd1f7a902165a68462" --jq .content | base64 -d > DeviceLink-v0.3.38.apk
+          gh api "repos/$GH_REPO/git/blobs/4a5529522b4d565992412b93814a4d4d32bab204" --jq .content | base64 -d > DeviceLink-v0.3.38-source.zip
+          echo 'b71f5beb7fa1c460343d0c78a483d64f006ebe28ac859b64d0129bbb422a1f34  DeviceLink-v0.3.38.apk' | sha256sum -c
+          echo 'f266e53edd4333a1e26116290db489e1ff19e0b7546f47fa499c25f094344fe7  DeviceLink-v0.3.38-source.zip' | sha256sum -c
+          gh release create devicelink-v0.3.38 --target "$GITHUB_SHA" --title "DeviceLink 0.3.38" --notes "Eventos Android opt-in de Bluetooth, audio agregado, pasos, movimiento/reposo y pantalla. Permisos locales mínimos. Verificación JVM y MCP sintética." DeviceLink-v0.3.38.apk DeviceLink-v0.3.38-source.zip

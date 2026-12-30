@@ -47,8 +47,20 @@ object EventActions {
         parse(o.json())
         val k=TravelEvents.kinds.first { it.key==kind }
         require(!(o.speak || o.notify) || TravelEvents.sensorAvailable(c,k)) { "Sensor no disponible" }
+        if((o.speak || o.notify) && kind in DeviceSignals.keys) {
+            require(DeviceSignals.available(c,kind)) { "Hardware no disponible" }
+            require(DeviceSignals.permitted(c,kind)) { "Falta permiso local de Android" }
+        }
         require(!(o.speak || o.notify) || !k.gps || LocationFeatures.permission(c)) { "Falta permiso de ubicación" }
-        if(id=="*") TravelEvents.setEnabled(c,kind,o.notify)
+        if(id=="*") {
+            if((o.speak || o.notify) && DeviceSignals.keys.contains(kind)) {
+                require(DeviceSignals.permitted(c,kind)) { "Falta permiso local de Android" }
+                if(TravelEvents.rules(c).none { it.optString("kind")==kind }) TravelEvents.save(c,TravelEvents.defaultRule(kind))
+            }
+            if(o.speak && kind=="battery_alarm" && TravelEvents.rules(c).none { it.optString("kind")==kind })
+                TravelEvents.save(c,TravelEvents.defaultRule(kind))
+            TravelEvents.setEnabled(c,kind,o.notify)
+        }
         else require(TravelEvents.rules(c).any { it.optString("id")==id && it.optString("kind")==kind } ||
             LocationFeatures.existingRules(c).any {
                 val k=if(it.optString("kind")!="geofences") "speed_alarm"

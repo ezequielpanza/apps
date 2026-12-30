@@ -44,7 +44,9 @@ class SettingsPanels(private val a: SettingsActivity) {
             val card=routeCard(p)
             val row=LinearLayout(a).apply { orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL }
             card.addView(row)
-            val available=TravelEvents.sensorAvailable(a,k) && (!k.gps || LocationFeatures.permission(a))
+            val available=TravelEvents.sensorAvailable(a,k) &&
+                (!DeviceSignals.keys.contains(k.key) || DeviceSignals.available(a,k.key) && DeviceSignals.permitted(a,k.key)) &&
+                (!k.gps || LocationFeatures.permission(a))
             val sw=SwitchCompat(a).apply {
                 text=k.title;minHeight=dp(48);isChecked=TravelEvents.cloudEnabled(a,k.key)
                 isEnabled=available || isChecked
@@ -65,6 +67,7 @@ class SettingsPanels(private val a: SettingsActivity) {
                         .setPositiveButton("Abrir seguimiento") { _,_-> a.openRoutes() }.setNegativeButton("Cerrar",null).show()
                     "connection_lost","connection_restored" -> editLink(k)
                     "charger","connectivity" -> editEdge(k)
+                    in DeviceSignals.keys -> editSignal(k)
                     else -> {
                         val rules=TravelEvents.rules(a).filter { it.optString("kind")==k.key }
                         val names=rules.map { r -> "${r.optString("comparison")} · ${r.optDouble("threshold")} ${k.unit}" }+"Agregar regla"
@@ -75,9 +78,56 @@ class SettingsPanels(private val a: SettingsActivity) {
                 }
             }
             button(card,"Acciones · voz y ChatGPT") { EventActionEditor.show(a,k.key) { travelRefresh() } }
-            if(!TravelEvents.sensorAvailable(a,k)) label(card,"Sensor ambiental o de movimiento no disponible.")
+            if(k.key in DeviceSignals.keys) {
+                val perm=DeviceSignals.permissionFor(k.key)
+                if(!DeviceSignals.available(a,k.key)) label(card,"Hardware compatible no disponible.")
+                else if(perm!=null && !DeviceSignals.permitted(a,k.key)) {
+                    label(card,"Requiere permiso de Android.")
+                    button(card,"Conceder permiso localmente") { a.requestPermissions(arrayOf(perm),203) }
+                }
+                if(k.key=="audio_output") label(card,"Detecta salidas disponibles. Android no siempre revela la salida activa.")
+                if(k.key=="activity_change") label(card,"Detecta reposo o movimiento si hay sensores compatibles. No identifica vehículo, carrera o caminata.")
+            } else if(!TravelEvents.sensorAvailable(a,k)) label(card,"Sensor ambiental o de movimiento no disponible.")
             else if(k.gps && !LocationFeatures.permission(a)) label(card,"Requiere permiso de ubicación precisa en GPS y sensores.")
         }
+    }
+    private fun editSignal(k:TravelEvents.Kind) {
+        val old=TravelEvents.rules(a).filter { it.optString("kind")==k.key }
+        val names=old.map { if(k.key=="steps") "${it.optLong("threshold")} pasos" else it.optString("edge","any") }+"Agregar regla"
+        AlertDialog.Builder(a).setTitle(k.title).setItems(names.toTypedArray()) { _,i ->
+            val r=if(i<old.size) old[i] else TravelEvents.defaultRule(k.key)
+            val box=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(12),dp(20),dp(12)) }
+            fun number(title:String,value:Long):EditText {
+                label(box,title)
+                return EditText(a).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER;setText(value.toString());box.addView(this) }
+            }
+            val steps=if(k.key=="steps") number("Pasos por aviso",r.optLong("threshold",500)) else null
+            val filters=DeviceSignals.filters(k.key).toList()
+            val filter=Spinner(a).apply {
+                adapter=ArrayAdapter(a,android.R.layout.simple_spinner_item,filters.map { when(it) {
+                    "any" -> "Todos";"headphones" -> "Auriculares";"car" -> "Coche";"speaker" -> "Altavoz"
+                    "other" -> "Otro";"still" -> "Reposo";else -> "Movimiento"
+                } })
+                setSelection(filters.indexOf(r.optString("edge","any")).coerceAtLeast(0));box.addView(this)
+            }
+            if(filters.size==1) filter.visibility=View.GONE
+            val cooldown=number("Intervalo mínimo entre avisos (s)",r.optLong("cooldownSeconds",60))
+            val repeat=SwitchCompat(a).apply { text="Repetir";isChecked=r.optBoolean("repeat",true);minHeight=dp(48);box.addView(this) }
+            val exists=i<old.size
+            if(exists) button(box,"Acciones · voz y ChatGPT") { EventActionEditor.show(a,k.key,r.getString("id")) { travelRefresh() } }
+            val builder=AlertDialog.Builder(a).setTitle(k.title).setView(box).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null)
+            if(exists) builder.setNeutralButton("Borrar") { _,_-> AlertDialog.Builder(a).setMessage("¿Borrar esta regla?")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Borrar") { _,_-> TravelEvents.delete(a,r.getString("id"));travelRefresh() }.show() }
+            val alert=builder.create()
+            alert.setOnShowListener { alert.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                try {
+                    val next=org.json.JSONObject(r.toString()).put("edge",filters[filter.selectedItemPosition])
+                        .put("cooldownSeconds",cooldown.text.toString().toLong()).put("repeat",repeat.isChecked)
+                    if(steps!=null) next.put("threshold",steps.text.toString().toLong())
+                    TravelEvents.save(a,next);alert.dismiss();travelRefresh()
+                } catch(e:Exception) { cooldown.error=e.message ?: "Valor inválido" }
+            } };alert.show()
+        }.setNegativeButton("Cerrar",null).show()
     }
     private fun editLink(k:TravelEvents.Kind) {
         val old=TravelEvents.rules(a).firstOrNull { it.optString("kind")==k.key }

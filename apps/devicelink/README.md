@@ -1,8 +1,8 @@
-# DeviceLink 0.3.32
+# DeviceLink 0.3.38
 
 Android, Cloudflare transport, MCP and pairing source live in this project.
 
-- `android/` contains the Android application. Package `com.chezteam.devicelink`, versionCode 32. Build a release using the original private JKS and local `signing.properties`; neither is stored in this repository.
+- `android/` contains the Android application. Package `com.chezteam.devicelink`, versionCode 38. Build a release using the original private JKS and local `signing.properties`; neither is stored in this repository.
 - `cloudflare/` contains the canonical `devicelink` Worker. HTTP requests use a fixed allowlist and the existing pairing Site. WSS uses the existing SQLite Durable Object namespace owned by `devicelink-channel`. The old Worker stays online for older clients. Do not deploy the legacy configuration as part of the canonical workflow or create another namespace.
 - `mcp/` and `pairing/` mirror the existing Sites deployments. The Sites remain the authenticated ChatGPT MCP and pairing façades. Their existing D1 database, identity, secrets and deployment settings remain in place. Deploy changes to Sites through its authorized publishing workflow. These mirrors contain no credentials or database contents.
 - `tests/` runs an isolated workerd/SQLite integration test with synthetic identities. Install dependencies with `npm ci` and run `npm test` in that directory. Android tests and checks are in `android/tests/`.
@@ -121,3 +121,29 @@ un evento separado con el resultado de voz cuando también se habilitó la
 notificación. El ACK del servidor confirma aceptación durable, no recepción en
 un chat ni reproducción física. Consultá devicelink_get_command_result para
 verificar el cambio.
+
+## 0.3.38 · Eventos de Android
+
+En Configuración → Funciones y eventos, los nuevos eventos están apagados por defecto.
+Bluetooth usa los broadcasts públicos de conexión ACL y el permiso Dispositivos
+cercanos en Android 12 o posterior. El nombre se incluye solo si Android lo
+proporciona con permiso. No se almacenan ni transmiten direcciones Bluetooth.
+Los cambios de salida reflejan dispositivos disponibles, no garantizan identificar
+la ruta efectiva de cada reproducción. La reproducción se observa como estado
+agregado de música mediante AudioManager, sin identificar aplicaciones, pistas
+ni grabar audio.
+
+Pasos usa el contador de hardware y una referencia local por regla. Un reinicio
+del contador establece una referencia nueva. Se agrupan saltos grandes para evitar
+ráfagas. Reposo/movimiento requiere sensores públicos compatibles; Android no
+ofrece una clasificación universal de caminar, correr o vehículo sin servicios
+adicionales, por lo que esos estados no se infieren. Pasos y actividad requieren
+consentimiento local de actividad física desde Android 10. La pantalla usa
+broadcasts dinámicos mientras la demanda esté activa. Batería, cargador y red
+reutilizan las reglas existentes.
+
+Las acciones de voz y ChatGPT son independientes. Los eventos para nube se
+guardan en la cola durable existente hasta recibir ACK; la aceptación no confirma
+la entrega a un chat. Android puede suspender listeners o limitar su frecuencia
+en segundo plano. No se solicitan permisos de uso de aplicaciones, accesibilidad,
+notificaciones ajenas ni grabación de audio.

@@ -36,7 +36,15 @@ object TravelEvents {
         Kind("tilt","Inclinación","°",30.0,1.0,180.0,false,android.hardware.Sensor.TYPE_ROTATION_VECTOR),
         Kind("rotation","Rotación","°/s",60.0,1.0,1000.0,false,android.hardware.Sensor.TYPE_GYROSCOPE),
         Kind("pressure","Presión atmosférica","hPa",980.0,250.0,1100.0,false,android.hardware.Sensor.TYPE_PRESSURE),
-        Kind("temperature","Temperatura ambiente","°C",30.0,-50.0,100.0,false,android.hardware.Sensor.TYPE_AMBIENT_TEMPERATURE)
+        Kind("temperature","Temperatura ambiente","°C",30.0,-50.0,100.0,false,android.hardware.Sensor.TYPE_AMBIENT_TEMPERATURE),
+        Kind("bluetooth_connected","Bluetooth conectado"),
+        Kind("bluetooth_disconnected","Bluetooth desconectado"),
+        Kind("audio_output","Cambio de salidas de audio disponibles"),
+        Kind("audio_started","Inicio de reproducción de audio"),
+        Kind("audio_stopped","Pausa o fin de reproducción de audio"),
+        Kind("steps","Cada X pasos","pasos",500.0,1.0,100000.0,false,android.hardware.Sensor.TYPE_STEP_COUNTER),
+        Kind("activity_change","Cambio de movimiento o reposo",sensor=android.hardware.Sensor.TYPE_STATIONARY_DETECT),
+        Kind("screen_on","Pantalla encendida"), Kind("screen_off","Pantalla apagada")
     )
     private fun kind(key:String)=kinds.firstOrNull { it.key==key } ?: error("Evento desconocido")
     private fun prefs(c:Context)=c.getSharedPreferences("travel_events",Context.MODE_PRIVATE)
@@ -46,6 +54,14 @@ object TravelEvents {
         val k=kind(key)
         require(!on || sensorAvailable(c,k)) { "Sensor no disponible" }
         require(!on || !k.gps || LocationFeatures.permission(c)) { "Falta permiso de ubicación precisa" }
+        if(on && DeviceSignals.keys.contains(key)) {
+            require(DeviceSignals.available(c,key)) { "Dispositivo o sensor no disponible" }
+            require(DeviceSignals.permitted(c,key)) { "Falta permiso local de Android" }
+            if(rules(c).none { it.optString("kind")==key }) save(c,defaultRule(key))
+        }
+        if(on && key=="battery_alarm" && rules(c).none { it.optString("kind")==key }) save(c,defaultRule(key))
+        if(key=="steps" && !on) c.getSharedPreferences("device_signals",Context.MODE_PRIVATE)
+            .edit().remove("steps_active").commit()
         prefs(c).edit().putBoolean("enabled_$key",on).commit()
         EventActions.updateKindNotify(c,key,on)
     }
@@ -71,7 +87,7 @@ object TravelEvents {
             .put("durationSeconds",0).put("cooldownSeconds",60).put("repeat",true)
             .put("comparison",if(key in setOf("battery_alarm","altitude_alarm","pressure","geofence_enter","geofence_exit")) "below" else "above")
             .put("mode",if(key=="distance_alarm") "traveled" else "threshold")
-            .apply { if(key in setOf("charger","connectivity")) put("edge","any") }
+            .apply { if(key in setOf("charger","connectivity") || DeviceSignals.keys.contains(key)) put("edge","any") }
             .apply { if(key=="time_alarm") put("atMillis",System.currentTimeMillis()+60000) }
     }
     fun validate(r:JSONObject) {
@@ -80,6 +96,8 @@ object TravelEvents {
         require(k.key !in setOf("trip_started","trip_ended")) { "Este evento no requiere reglas" }
         if(k.key in setOf("charger","connectivity")) require(r.optString("edge","any") in
             if(k.key=="charger") setOf("any","connected","disconnected") else setOf("any","recovered","changed"))
+        if(DeviceSignals.keys.contains(k.key)) require(r.optString("edge","any") in DeviceSignals.filters(k.key)) { "Filtro inválido" }
+        if(k.key=="steps") require(r.getDouble("threshold")==r.getLong("threshold").toDouble()) { "Pasos enteros" }
         require(r.getDouble("threshold").isFinite() && r.getDouble("threshold") in k.min..k.max) { "Umbral inválido" }
         if(k.key=="time_alarm") require(r.has("atMillis") && r.getLong("atMillis")>0 &&
             r.getDouble("threshold")==r.getLong("threshold").toDouble())

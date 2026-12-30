@@ -281,14 +281,14 @@ function validValue(v,s) {
  return (s.minimum===undefined || v>=s.minimum) && (s.maximum===undefined || v<=s.maximum) &&
    (!s.enum || s.enum.includes(v)) && (!s.multipleOf || Math.abs(v/s.multipleOf-Math.round(v/s.multipleOf))<1e-7);
 }
-const travelKinds=["trip_started","trip_ended","geofence_enter","geofence_exit","speed_alarm","distance_alarm","altitude_alarm","time_alarm","battery_alarm","charger","connectivity","connection_lost","connection_restored","heading_change","acceleration","braking","tilt","rotation","pressure","temperature"];
+const travelKinds=["trip_started","trip_ended","geofence_enter","geofence_exit","speed_alarm","distance_alarm","altitude_alarm","time_alarm","battery_alarm","charger","connectivity","connection_lost","connection_restored","heading_change","acceleration","braking","tilt","rotation","pressure","temperature","bluetooth_connected","bluetooth_disconnected","audio_output","audio_started","audio_stopped","steps","activity_change","screen_on","screen_off"];
 const travelRuleSchema={type:"object",properties:{
  id:{type:"string",maxLength:36},kind:{type:"string",enum:travelKinds},
  threshold:{type:"number",minimum:-500,maximum:1000000},durationSeconds:{type:"integer",minimum:0,maximum:86400},
  cooldownSeconds:{type:"integer",minimum:30,maximum:86400},repeat:{type:"boolean"},
  comparison:{type:"string",enum:["above","below"]},mode:{type:"string",enum:["threshold","traveled","reference"]},
  latitude:{type:"number",minimum:-90,maximum:90},longitude:{type:"number",minimum:-180,maximum:180},
- atMillis:{type:"integer",minimum:0},includeFix:{type:"boolean"},edge:{type:"string",enum:["any","connected","disconnected","recovered","changed"]}},additionalProperties:false};
+ atMillis:{type:"integer",minimum:0},includeFix:{type:"boolean"},edge:{type:"string",enum:["any","connected","disconnected","recovered","changed","headphones","car","speaker","other","still","moving"]}},additionalProperties:false};
 const eventActionSchema={type:"object",properties:{speak:{type:"boolean"},text:{type:"string",maxLength:500},
  notify:{type:"boolean"},confirm:{type:"boolean"},ttlSeconds:{type:"integer",minimum:5,maximum:86400}},additionalProperties:false};
 const deviceIdSchema={type:"string",pattern:"^device_[a-f0-9-]{36}$"};
