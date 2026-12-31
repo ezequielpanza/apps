@@ -10,7 +10,7 @@ function getStoredFilters(){
     return{stage:new Set(Array.isArray(saved.stage)?saved.stage:[]),priority:new Set(Array.isArray(saved.priority)?saved.priority:[])};
   }catch{return{stage:new Set(),priority:new Set()}}
 }
-const state={rows:[],headers:[],user:null,token:null,fileId:'',fileName:'',tabName:'',filterOff:getStoredFilters(),viewMode:localStorage.getItem('wiseStepsViewMode')||'comfortable',sortMode:localStorage.getItem('wiseStepsSortMode')||'manual'};
+const state={status:'loading',online:false,rows:[],headers:[],user:null,token:null,fileId:'',fileName:'',tabName:'',filterOff:getStoredFilters(),viewMode:localStorage.getItem('wiseStepsViewMode')||'comfortable',sortMode:localStorage.getItem('wiseStepsSortMode')||'manual'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function storedStageOf(t){if(STAGES.includes(t.Etapa))return t.Etapa;const s=String(t.Estado||'').toLowerCase();if(/listo|completad/.test(s))return'Hecho';if(/curso/.test(s))return'En Progreso';if(/pendiente/.test(s))return'Por Hacer';return'Esperando'}
@@ -232,22 +232,31 @@ function render(){
 }
 function toast(msg){const x=$('#toast');x.textContent=msg;x.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>x.classList.remove('show'),3400)}
 async function api(path,options={}){
-  const response=await fetch('/api/'+path,{credentials:'same-origin',cache:'no-store',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}});
+  let response;
+  try{response=await fetch('/api/'+path,{credentials:'same-origin',cache:'no-store',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}})}
+  catch{throw Object.assign(Error('Sin conexión con D1'),{network:true})}
   const data=await response.json().catch(()=>({}));
-  if(response.status===401&&path!=='auth/login'){state.user=null;updateSettings();$('#connection').textContent='Sesión cerrada'}
-  if(!response.ok)throw Error(data.error||'Error del servidor');
+  if(!response.ok)throw Object.assign(Error(data.error||'Error del servidor'),{status:response.status});
   return data;
 }
 function post(path,data){return api(path,{method:'POST',body:JSON.stringify(data)})}
 function updateSettings(){
   $('#selectedSheet').textContent=state.user?'Sesión de Wise Steps activa':'Iniciá sesión para acceder a tus proyectos.';
   $('#googleDisconnect').hidden=!state.user;
-  $('#googleConnect').hidden=!!state.user;
+  $('#loginMethods').hidden=!!state.user;
+  $('#passkeyControls').hidden=!state.user;
   $('#tokenControls').hidden=!state.user;
   $('#exportData').hidden=state.user?.role!=='owner';
 }
 async function showLogin(){
   if(state.user)return;
+  if(!window.google?.accounts?.id){
+    await new Promise((resolve,reject)=>{
+      let script=document.querySelector('script[data-wise-google]');
+      if(!script){script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.dataset.wiseGoogle='1';document.head.append(script)}
+      let n=0;const poll=()=>window.google?.accounts?.id?resolve():++n>150?reject(Error('Google no está disponible')):setTimeout(poll,100);poll();
+    });
+  }
   const challenge=await api('auth/challenge');
   const start=()=>new Promise((resolve,reject)=>{let n=0;const poll=()=>window.google?.accounts?.id?resolve():++n>150?reject(Error('Google no está disponible')):setTimeout(poll,100);poll()});
   await start();
@@ -257,13 +266,35 @@ async function showLogin(){
   }});
   $('#googleConnect').innerHTML='';google.accounts.id.renderButton($('#googleConnect'),{theme:'outline',size:'large',text:'signin_with'});
 }
+function startup(status){
+  state.status=status;
+  const panel=$('#startup'),login=$('#startupLogin'),retry=$('#startupRetry');
+  const messages={
+    loading:['Cargando Wise Steps','Consultando la base de datos.'],
+    signedout:['Iniciá sesión','Tus proyectos están protegidos. Entrá con una passkey o con Google.'],
+    offline:['Sin conexión','No se pudieron recuperar los datos de D1. Reconectá para volver a intentar.'],
+    error:['No se pudo conectar con D1','Tus datos siguen guardados. Podés reintentar.']
+  };
+  $('.board-wrap').hidden=status!=='ready';
+  $('#addTask').disabled=status!=='ready'||state.user?.role==='reader';
+  panel.hidden=status==='ready';login.hidden=status!=='signedout';retry.hidden=!['offline','error'].includes(status);
+  if(messages[status]){[$('#startupTitle').textContent,$('#startupMessage').textContent]=messages[status]}
+  $('#connection').textContent=({loading:'Conectando',signedout:'Sesión cerrada',offline:'Sin conexión',error:'Error de conexión',ready:'D1 conectado'})[status];
+}
+function clearSession(){state.user=null;state.rows=[];state.headers=[];state.online=false;updateSettings();render()}
 async function load(){
-  if(!state.user){state.rows=[];$('#connection').textContent='Sesión cerrada';render();updateSettings();return}
-  try{const result=await api('tasks');state.headers=result.headers;state.rows=result.rows;state.user.role=result.role;$('#connection').textContent='D1 conectado';render()}
-  catch(e){$('#connection').textContent=navigator.onLine?'Error de conexión':'Sin conexión';toast(e.message)}
+  if(!state.user){startup('signedout');render();updateSettings();return}
+  try{
+    const result=await api('tasks');state.headers=result.headers;state.rows=result.rows;state.user.role=result.role;
+    state.online=true;startup('ready');render();updateSettings();
+  }catch(e){
+    state.online=false;
+    if(e.status===401){clearSession();startup('signedout')}
+    else startup(e.network||!navigator.onLine?'offline':'error');
+  }
 }
 async function writeMany(tasks){
-  if(!state.user){toast('Iniciá sesión para guardar');return false}
+  if(!state.user||!state.online){toast('Conectate para guardar');return false}
   try{
     let next=Math.max(1,...state.rows.map(t=>Number(t._rowNumber)||1));
     const items=tasks.map(t=>({...t,ID:t.ID||crypto.randomUUID(),Prioridad:t.Prioridad||'Media',_rowNumber:t._rowNumber??++next,_version:t._version||0}));
@@ -366,11 +397,11 @@ $('#filterToggle').onclick=()=>{const panel=$('#filterPanel'),button=$('#filterT
 document.addEventListener('pointerdown',event=>{const control=document.querySelector('.filter-control');if(control&&!control.contains(event.target))closeFilterPanel()},true);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('#filterPanel').hidden){closeFilterPanel();$('#filterToggle').focus()}});
 document.querySelectorAll('.filter-chip').forEach(button=>button.onclick=()=>{const group=button.dataset.filterGroup,value=button.dataset.filterValue,off=state.filterOff[group],turnOff=button.getAttribute('aria-pressed')==='true';if(turnOff){off.add(value);button.setAttribute('aria-pressed','false');button.classList.add('off')}else{off.delete(value);button.setAttribute('aria-pressed','true');button.classList.remove('off')}localStorage.setItem('wiseStepsFilters',JSON.stringify({stage:[...state.filterOff.stage],priority:[...state.filterOff.priority]}));updateFilterToggle();render()});
-$('#settings').onclick=()=>{$('#settingsShade').classList.add('open');updateSettings();if(!state.user)showLogin().catch(e=>toast(e.message));else loadTokens()};
+$('#settings').onclick=()=>{$('#settingsShade').classList.add('open');updateSettings();if(state.user){loadTokens();loadPasskeys()}};
 function closeSettings(){$('#newToken').textContent='';$('#newToken').hidden=true;$('#settingsShade').classList.remove('open')}
 $('#settingsCancel').onclick=closeSettings;
 $('#settingsShade').onclick=e=>{if(e.target.id==='settingsShade')closeSettings()};
-$('#googleDisconnect').onclick=async()=>{try{await post('auth/logout',{});state.user=null;state.rows=[];closeSettings();await load()}catch(e){toast(e.message)}};
+$('#googleDisconnect').onclick=async()=>{try{await post('auth/logout',{});clearSession();closeSettings();await load()}catch(e){toast(e.message)}};
 async function loadTokens(){
   try{const data=await api('tokens');$('#tokenList').replaceChildren();
     for(const t of data.tokens){const line=document.createElement('p'),button=document.createElement('button');line.textContent=t.label+' ';button.textContent='Revocar';button.onclick=async()=>{await post('tokens/revoke',{hash:t.hash});await loadTokens()};line.append(button);$('#tokenList').append(line)}
@@ -431,12 +462,91 @@ function enableBoardDrag(){
   },true);
 }
 enableBoardDrag();
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-async function restoreSession(){
-  updateSettings();
-  try{state.user=await api('session');await load()}
-  catch{state.user=null;await load();if(!navigator.onLine)$('#connection').textContent='Sin conexión'}
+// D1 is restored using the Wise Steps session. Google is loaded only on request.
+let hadController=!!navigator.serviceWorker?.controller,refreshingWorker=false;
+if('serviceWorker'in navigator){
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(hadController&&!refreshingWorker){
+      refreshingWorker=true;
+      // Do not discard an open task draft when an update arrives.
+      if(!$('#shade').classList.contains('open'))location.reload();
+      else {refreshingWorker=false;toast('Actualización lista. Recargá al terminar de editar.')}
+    }
+    hadController=true;
+  });
+  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+    reg.update().catch(()=>{});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})});
+  }).catch(()=>{}));
 }
+let restoring=null;
+async function restoreSession(){
+  if(restoring)return restoring;
+  restoring=(async()=>{
+    if(!navigator.onLine){state.online=false;startup('offline');return}
+    startup('loading');
+    try{state.user=await api('session');await load()}
+    catch(e){
+      state.online=false;
+      if(e.status===401){clearSession();startup('signedout')}
+      else startup(e.network||!navigator.onLine?'offline':'error');
+    }
+    updateSettings();
+  })().finally(()=>{restoring=null});
+  return restoring;
+}
+function b64decode(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))}
+function b64encode(buf){return btoa(Array.from(new Uint8Array(buf),b=>String.fromCharCode(b)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+async function usePasskey(purpose){
+  if(!window.PublicKeyCredential||!navigator.credentials)throw Error('Este navegador no admite passkeys.');
+  const options=await post('auth/passkey/options',{purpose});
+  const publicKey={...options,challenge:b64decode(options.challenge)};
+  let credential;
+  if(purpose==='register'){
+    publicKey.user={...options.user,id:b64decode(options.user.id)};
+    publicKey.excludeCredentials=(options.excludeCredentials||[]).map(c=>({...c,id:b64decode(c.id)}));
+    credential=await navigator.credentials.create({publicKey});
+  }else{
+    if(options.allowCredentials)publicKey.allowCredentials=options.allowCredentials.map(c=>({...c,id:b64decode(c.id)}));
+    credential=await navigator.credentials.get({publicKey});
+  }
+  if(!credential)throw Error('Operación cancelada');
+  const r=credential.response,response={clientDataJSON:b64encode(r.clientDataJSON)};
+  if(purpose==='register'){
+    response.attestationObject=b64encode(r.attestationObject);
+    response.transports=r.getTransports?.()||[];
+  }else{
+    response.authenticatorData=b64encode(r.authenticatorData);response.signature=b64encode(r.signature);
+    if(r.userHandle)response.userHandle=b64encode(r.userHandle);
+  }
+  const result=await post('auth/passkey/'+(purpose==='register'?'register':'login'),{
+    id:credential.id,rawId:b64encode(credential.rawId),type:credential.type,response,
+    clientExtensionResults:credential.getClientExtensionResults(),authenticatorAttachment:credential.authenticatorAttachment
+  });
+  if(purpose==='login'){state.user=result;closeSettings();await load()}
+  else {toast('Passkey registrada');await loadPasskeys()}
+  updateSettings();
+}
+async function loadPasskeys(){
+  if(!state.user)return;
+  try{
+    const data=await api('auth/passkey/list');const list=$('#passkeyList');list.replaceChildren();
+    for(const p of data.passkeys){
+      const line=document.createElement('p'),button=document.createElement('button');
+      line.textContent='Passkey · '+new Date(p.created*1000).toLocaleDateString('es-PR')+' ';
+      button.textContent='Quitar';button.onclick=async()=>{if(!confirm('¿Quitar esta passkey?'))return;try{await post('auth/passkey/remove',{id:p.id});await loadPasskeys()}catch(e){toast(e.message)}};
+      line.append(button);list.append(line);
+    }
+  }catch(e){toast(e.message)}
+}
+$('#passkeyLogin').onclick=()=>usePasskey('login').catch(e=>toast(e.name==='NotAllowedError'?'Operación cancelada':e.message));
+$('#addPasskey').onclick=()=>usePasskey('register').catch(e=>toast(e.name==='NotAllowedError'?'Operación cancelada':e.message));
+$('#googleLogin').onclick=()=>showLogin().catch(e=>toast(e.message));
+$('#startupLogin').onclick=()=>$('#settings').click();
+$('#startupRetry').onclick=restoreSession;
 window.addEventListener('online',restoreSession);
-window.addEventListener('offline',()=>{$('#connection').textContent='Sin conexión'});
-updateSettings();restoreFilterButtons();restoreSession();
+setInterval(()=>{if(navigator.onLine&&document.visibilityState==='visible'&&['offline','error'].includes(state.status))restoreSession()},15000);
+window.addEventListener('offline',()=>{state.online=false;startup('offline')});
+window.addEventListener('pageshow',e=>{if(e.persisted)restoreSession()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&navigator.onLine)restoreSession()});
+updateSettings();restoreFilterButtons();startup('loading');restoreSession();
