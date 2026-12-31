@@ -1,0 +1,23 @@
+name: Audit Wise Steps D1 counts
+on:
+  push:
+    branches: [wise-steps-session-fix]
+    paths: [".github/workflows/audit-wise-steps-d1.yml"]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Read production counts only
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 d1 execute wise-steps-prod --remote --command "SELECT COUNT(*) AS total, SUM(CASE WHEN parent_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks p WHERE p.id=tasks.parent_id) THEN 1 ELSE 0 END) AS orphan_count FROM tasks" --json
