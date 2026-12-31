@@ -1,3 +1,4 @@
+import {passkeyRoute} from './passkeys.js';
 const CLIENT_ID='200469392420-a3882fdi4jg1u9iommp5o9e5vv0ts5u2.apps.googleusercontent.com';
 const SESSION='__Host-wise_session', CHALLENGE='__Host-wise_challenge';
 const SESSION_AGE=90*86400, encoder=new TextEncoder();
@@ -107,10 +108,16 @@ async function mcp(req,db){
   }
   return json({jsonrpc:'2.0',id,error:{code:-32601,message:'Método desconocido'}});
 }
+async function issueSession(db,email,role){
+  const token=random(),now=Math.floor(Date.now()/1000);
+  await db.batch([db.prepare('DELETE FROM sessions WHERE expires<=?').bind(now),db.prepare('INSERT INTO sessions(hash,email,expires,touched) VALUES(?,?,?,?)').bind(await digest(token),email,now+SESSION_AGE,now)]);
+  return json({email,role},200,{'Set-Cookie':cookieHeader(SESSION,token,SESSION_AGE)});
+}
 export async function handle(req,env){
   const db=env.WISE_DB;if(!db)return json({error:'Servicio no configurado'},503);
   const path=new URL(req.url).pathname,method=req.method;
   try{
+    if(path.startsWith('/api/auth/passkey/'))return await passkeyRoute(req,db,{json,fail,cookie,cookieHeader,random,digest,identity,issueSession,body,sameOrigin});
     if(path==='/api/mcp'&&method==='POST')return await mcp(req,db);
     if(path==='/api/auth/challenge'&&method==='GET'){
       const nonce=random();return json({nonce},200,{'Set-Cookie':cookieHeader(CHALLENGE,nonce,300)});
@@ -119,16 +126,14 @@ export async function handle(req,env){
       sameOrigin(req);const input=await body(req,16000),email=await verifyGoogle(input.credential,cookie(req,CHALLENGE));
       const user=await db.prepare('SELECT email,role FROM users WHERE email=? AND enabled=1').bind(email).first();
       if(!user)fail(403,'Esta cuenta no tiene acceso a Wise Steps');
-      const token=random(),now=Math.floor(Date.now()/1000);
-      await db.batch([db.prepare('DELETE FROM sessions WHERE expires<=?').bind(now),db.prepare('INSERT INTO sessions(hash,email,expires,touched) VALUES(?,?,?,?)').bind(await digest(token),email,now+SESSION_AGE,now)]);
-      const res=json({email:user.email,role:user.role});res.headers.append('Set-Cookie',cookieHeader(SESSION,token,SESSION_AGE));res.headers.append('Set-Cookie',cookieHeader(CHALLENGE,'',0));return res;
+      const res=await issueSession(db,email,user.role);res.headers.append('Set-Cookie',cookieHeader(CHALLENGE,'',0));return res;
     }
     if(method!=='GET')sameOrigin(req);
     const user=await identity(req,db);
     if(path==='/api/session'&&method==='GET'){
       const res=json({email:user.email,role:user.role});
       const now=Math.floor(Date.now()/1000);
-      if(now-user.touched>86400)res.headers.append('Set-Cookie',cookieHeader(SESSION,cookie(req,SESSION),SESSION_AGE));
+      res.headers.append('Set-Cookie',cookieHeader(SESSION,cookie(req,SESSION),SESSION_AGE));
       return res;
     }
     if(path==='/api/auth/logout'&&method==='POST'){

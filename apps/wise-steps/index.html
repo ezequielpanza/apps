@@ -51,6 +51,11 @@
     </div></div>
   </section>
 </div>
+  <section id="startup" class="startup" role="status" hidden>
+    <h2 id="startupTitle"></h2><p id="startupMessage"></p>
+    <button type="button" class="save" id="startupLogin" hidden>Iniciar sesión</button>
+    <button type="button" class="secondary-action" id="startupRetry" hidden>Reintentar</button>
+  </section>
   <section class="board-wrap" aria-label="Tareas por proyecto"><div class="board" id="tasks"></div></section>
 </main>
 <div class="shade" id="shade">
@@ -82,13 +87,21 @@
     <div class="dialog-head"><h2>Cuenta de Wise Steps</h2><button type="button" class="icon-button close" id="settingsCancel" aria-label="Cerrar">×</button></div>
     <p>Iniciá sesión con una cuenta autorizada para acceder a Wise Steps.</p>
     <p class="sheet-state" id="selectedSheet">No hay planilla seleccionada</p>
-    <div class="google-actions"><div id="googleConnect"></div></div>
+    <div id="loginMethods">
+      <button type="button" class="secondary-action" id="passkeyLogin">Entrar con passkey</button>
+      <button type="button" class="secondary-action" id="googleLogin">Entrar con Google</button>
+      <div class="google-actions"><div id="googleConnect"></div></div>
+    </div>
+    <div id="passkeyControls" hidden>
+      <button type="button" class="secondary-action" id="addPasskey">Registrar passkey</button>
+      <div id="passkeyList"></div>
+    </div>
     <div id="tokenControls" hidden><button type="button" class="secondary-action" id="createToken">Crear acceso privado para Chezy</button><pre id="newToken" hidden></pre><div id="tokenList"></div><a id="exportData" href="/api/export" download="wise-steps-export.json" hidden>Exportar copia privada</a></div>
     <button type="button" class="disconnect-action" id="googleDisconnect" hidden>Cerrar sesión</button>
   </section>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<script src="https://accounts.google.com/gsi/client" async></script>
+
 
 <script src="app.js" defer></script>
 </body>

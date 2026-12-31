@@ -20,6 +20,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Install dependencies
+        working-directory: apps/wise-steps
+        run: npm ci --no-audit --no-fund
       - name: Verify source
         working-directory: apps/wise-steps
         run: |
@@ -36,11 +39,15 @@ jobs:
           name = "wise-steps"
           pages_build_output_dir = "./dist"
           compatibility_date = "2026-12-01"
+          compatibility_flags = ["nodejs_compat"]
           [[d1_databases]]
           binding = "WISE_DB"
           database_name = "wise-steps-prod"
           database_id = "$DB_ID"
           EOF
+      - name: Add authentication tables
+        working-directory: apps/wise-steps
+        run: npx --yes wrangler@4 d1 execute wise-steps-prod --remote --file auth-schema.sql --config wrangler.toml
       - name: Record recovery bookmark
         working-directory: apps/wise-steps
         run: |
@@ -51,6 +58,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/icons
-          cp index.html app.js styles.css sw.js manifest.webmanifest dist/
+          cp index.html app.js styles.css sw.js manifest.webmanifest _headers dist/
           cp icons/wise-steps.svg dist/icons/
           npx --yes wrangler@4 pages deploy dist --project-name=wise-steps --branch=main

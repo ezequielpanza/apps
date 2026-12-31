@@ -194,3 +194,10 @@ html,body{background:#171717;color:#e5e5e5}
 .task-log-field textarea{min-height:64px}
 .log-add{align-self:flex-end}
 @media(max-width:650px){.task-log{max-height:190px}.log-entry{padding:8px}.log-entry div{font-size:12px}}
+
+
+.startup { max-width: 520px; margin: 3rem auto; padding: 1.5rem; border: 1px solid var(--border, #555); border-radius: 14px; }
+.startup h2 { margin: 0 0 .5rem; }
+.startup button, #loginMethods button, #passkeyControls button { margin: .35rem .35rem .35rem 0; }
+[hidden] { display: none !important; }
+

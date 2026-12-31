@@ -12,7 +12,7 @@ class Statement{
   async run(){const r=this.db.raw.prepare(this.sql).run(...this.args);return {meta:{changes:r.changes}}}
 }
 class DB{
-  constructor(){this.raw=new DatabaseSync(':memory:');this.raw.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8'))}
+  constructor(){this.raw=new DatabaseSync(':memory:');this.raw.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8'));this.raw.exec(readFileSync(new URL('../auth-schema.sql',import.meta.url),'utf8'))}
   prepare(sql){return new Statement(this,sql)}
   async batch(statements){this.raw.exec('BEGIN');try{for(const s of statements)await s.run();this.raw.exec('COMMIT')}catch(e){this.raw.exec('ROLLBACK');throw e}}
 }
@@ -32,6 +32,13 @@ test('sesión, permisos, notas, concurrencia y cierre',async()=>{
   };
   try{
     assert.equal((await call('tasks')).status,401);
+    assert.equal((await call('auth/passkey/options','POST',{purpose:'register'})).status,401);
+    const pk=await call('auth/passkey/options','POST',{purpose:'login'});
+    assert.equal(pk.status,200);
+    const pkCookie=pk.headers.get('set-cookie').split(';')[0];
+    assert.equal((await call('auth/passkey/login','POST',{id:'unknown'},pkCookie)).status,401);
+    assert.equal((await call('auth/passkey/login','POST',{id:'unknown'},pkCookie)).status,401);
+    assert.equal((await call('auth/passkey/options','POST',{purpose:'login'},'',{Origin:'https://evil.test'})).status,403);
     assert.equal((await login('stranger@example.test')).status,403);
     const owner=await login('owner@example.test'),reader=await login('reader@example.test');
     assert.equal(owner.status,200);assert.equal(reader.status,200);
