@@ -1,23 +1,23 @@
 # Wise Steps
 
-PWA de seguimiento de tareas para móvil, con tarjetas agrupadas por proyecto, búsqueda, filtros por etapa, edición rápida y resumen compacto. Incluye logotipo, instalación y caché local de la interfaz. Los datos de la planilla se consultan en línea y no se guardan en la caché del navegador.
+PWA de proyectos y tareas. La API de Pages Functions utiliza Cloudflare D1 como única fuente de datos. El HTML, CSS y JavaScript públicos contienen únicamente la interfaz.
 
-## Conexión con Google Drive
+## Acceso
 
-Desde el engranaje, iniciá sesión con Google y seleccioná la planilla desde Google Picker. Wise Steps usa OAuth con el permiso `drive.file`, limitado a los archivos que se seleccionan para la app. La pestaña `Pendientes` se usa si existe; si no, se usa la primera pestaña. Si faltan columnas del esquema, la app las añade al encabezado; asigna ID a filas sin uno y aplica Media como prioridad predeterminada.
+La sesión se inicia con Google Identity Services. El servidor verifica la firma, el destinatario, la vigencia y el nonce de la credencial. Solo las cuentas autorizadas en D1 pueden acceder. La sesión utiliza una cookie segura, HttpOnly y con renovación por actividad. Los permisos de lectura y escritura se comprueban en el servidor.
 
-La app consulta y actualiza la planilla directamente con Google Sheets API. No necesita URL de Apps Script. Guarda el token de acceso temporal en el dispositivo y lo reutiliza mientras está vigente; si vence, hay que tocar `Conectar Google`. Las credenciales web de Google son identificadores públicos restringidos al dominio Wise Steps y a las APIs utilizadas; no se incluye un secreto OAuth en el cliente.
+En Configuración se puede crear o revocar un acceso para el MCP privado. El endpoint es `/api/mcp` y acepta un token Bearer. El token se muestra una vez y su hash se guarda en D1. Las herramientas disponibles son `list_tasks`, `create_task` y `update_task`. Las actualizaciones requieren la versión actual.
 
-## Datos y jerarquía
+## Publicación
 
-El título visible de cada tarea o proyecto se llama `Nombre`. Se mantienen compatibles planillas existentes que todavía tienen la columna `Tarea o pendiente`. Las filas raíz de proyecto funcionan como encabezados de las columnas del tablero: no se muestran como tarjetas ni se cuentan como tareas. Tocá el nombre del proyecto para editarlo.
+El workflow `deploy-wise-steps.yml` publica en el proyecto Pages existente mediante Wrangler. Requiere los secretos de GitHub Actions de Cloudflare ya configurados, con permisos para Pages y D1. El workflow vincula la base existente por su nombre. Las funciones están en `functions` y la interfaz se publica desde una carpeta que contiene solo los recursos públicos.
 
-El selector `Proyecto` muestra los proyectos disponibles. Al guardar una tarea, Wise Steps guarda el ID del proyecto seleccionado en `Padre`; no necesita una columna `Proyecto`. Los nombres de tareas y proyectos se guardan en `Nombre`. El editor de proyectos usa el mismo modal que el de tareas y permite modificar `Nombre` y `Notas`. El ID de la tarea es interno y no aparece en la interfaz.
+## Respaldo y recuperación
 
-Columnas: `Nombre` (o `Tarea o pendiente` en planillas antiguas), `Estado`, `Notas` (compatible con `Próximo paso`), `Próximo control / fecha`, `Actualizado`, `Referencia`, `ID`, `Padre`, `Etapa` y `Prioridad`.
+El propietario puede descargar una exportación JSON privada desde Configuración. Incluye los campos originales, la jerarquía y el orden. Guardá la exportación en una ubicación privada. D1 ofrece Time Travel con retención de siete días en el plan gratuito. Antes de restaurar, exportá el estado actual y verificá el marcador y la fecha de destino. La restauración de D1 afecta a toda la base y requiere una decisión explícita del operador.
 
-Etapas: `Por Hacer`, `Esperando`, `En Progreso`, `Hecho`. Prioridades: `Wish`, `Baja`, `Media`, `Alta`, `ASAP`; `Media` es el valor predeterminado y no se admiten tareas sin prioridad. Los nueve filtros de etapa y prioridad comienzan activos; al destildar uno, queda gris y oculta esa categoría. El selector de vista permite elegir Cómoda, Compacta (una línea) o Extendida (texto completo).
+Para recuperar desde una exportación, prepará una base aislada con `schema.sql`, importá los elementos respetando sus IDs y padres y compará el contenido antes de vincularla. Conservá la base actual hasta verificar la recuperación. La planilla original quedó como respaldo del momento de la migración y ya no recibe cambios de la PWA.
 
-## Despliegue
+## Verificación local
 
-Sitio estático en `apps/wise-steps`; no necesita compilación.
+Con Node 24, ejecutá `node --test tests/core.test.mjs` y `node --check app.js`. Las pruebas usan una base SQLite en memoria y datos ficticios.

@@ -4,19 +4,13 @@ const REQUIRED_HEADERS=['Nombre','Estado','Notas','Próximo control / fecha','Ac
 const LEGACY_TITLE_HEADER='Tarea o pendiente';
 const TASK_LOG_MARKER='WISE_STEPS_LOG_V1:';
 const GOOGLE_CLIENT_ID='200469392420-a3882fdi4jg1u9iommp5o9e5vv0ts5u2.apps.googleusercontent.com';
-const PICKER_KEY='AIzaSyBscT_6Xrjjn0SOUvc1NLmXOKFbPL09YSs';
-const GOOGLE_PROJECT_NUMBER='200469392420';
-const GOOGLE_SCOPE='https://www.googleapis.com/auth/drive.file';
-function getStoredToken(){try{const saved=JSON.parse(localStorage.getItem('wiseStepsAccessToken')||'null');if(saved?.accessToken&&Number(saved.expiresAt)>Date.now()+90000)return saved.accessToken}catch{}localStorage.removeItem('wiseStepsAccessToken');return null}
-function storeAccessToken(response){state.token=response.access_token;const seconds=Number(response.expires_in)||3600;localStorage.setItem('wiseStepsAccessToken',JSON.stringify({accessToken:state.token,expiresAt:Date.now()+seconds*1000}))}
-function clearStoredToken(){localStorage.removeItem('wiseStepsAccessToken')}
 function getStoredFilters(){
   try{
     const saved=JSON.parse(localStorage.getItem('wiseStepsFilters')||'{}');
     return{stage:new Set(Array.isArray(saved.stage)?saved.stage:[]),priority:new Set(Array.isArray(saved.priority)?saved.priority:[])};
   }catch{return{stage:new Set(),priority:new Set()}}
 }
-const state={rows:[],headers:[],token:getStoredToken(),fileId:localStorage.getItem('wiseStepsSheetId')||'',fileName:localStorage.getItem('wiseStepsSheetName')||'',tabName:'',pickerReady:false,filterOff:getStoredFilters(),viewMode:localStorage.getItem('wiseStepsViewMode')||'comfortable',sortMode:localStorage.getItem('wiseStepsSortMode')||'manual'};
+const state={rows:[],headers:[],user:null,token:null,fileId:'',fileName:'',tabName:'',filterOff:getStoredFilters(),viewMode:localStorage.getItem('wiseStepsViewMode')||'comfortable',sortMode:localStorage.getItem('wiseStepsSortMode')||'manual'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function storedStageOf(t){if(STAGES.includes(t.Etapa))return t.Etapa;const s=String(t.Estado||'').toLowerCase();if(/listo|completad/.test(s))return'Hecho';if(/curso/.test(s))return'En Progreso';if(/pendiente/.test(s))return'Por Hacer';return'Esperando'}
@@ -237,182 +231,58 @@ function render(){
   document.querySelectorAll('.inline-select').forEach(el=>el.onclick=event=>{event.stopPropagation();openInlineMenu(el)});
 }
 function toast(msg){const x=$('#toast');x.textContent=msg;x.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>x.classList.remove('show'),3400)}
-function updateSettings(){
-  const picked=state.fileId?('Planilla: '+(state.fileName||'seleccionada')):'No hay planilla seleccionada';
-  $('#selectedSheet').textContent=picked;
-  $('#googleConnect').textContent=state.token?'Google conectado':'Conectar Google';
-  $('#chooseSheet').disabled=!state.token;
-  $('#googleDisconnect').hidden=!state.fileId&&!state.token;
-}
-function waitFor(test,label){return new Promise((resolve,reject)=>{const start=Date.now();const poll=()=>{if(test())return resolve();if(Date.now()-start>15000)return reject(Error('No se pudo cargar '+label+'. Revisá la conexión e intentá otra vez.'));setTimeout(poll,100)};poll()})}
-async function ensurePicker(){
-  await waitFor(()=>window.gapi,'Google API');
-  if(!state.pickerReady){await new Promise((resolve,reject)=>gapi.load('picker',{callback:resolve,onerror:()=>reject(Error('No se pudo cargar Google Picker')),timeout:15000,ontimeout:()=>reject(Error('Se agotó el tiempo para cargar Google Picker'))}));state.pickerReady=true}
-}
-function authorize(promptValue){
-  if(!window.google||!google.accounts||!google.accounts.oauth2)return Promise.reject(Error('No se cargó el acceso de Google. Recargá la página e intentá otra vez.'));
-  return new Promise((resolve,reject)=>{
-    const client=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:GOOGLE_SCOPE,include_granted_scopes:true,callback:response=>{
-      if(response.error){reject(Error(response.error_description||response.error));return}
-      storeAccessToken(response);resolve(state.token)
-    }});
-    client.requestAccessToken({prompt:promptValue===undefined?(state.token?'':'select_account'):promptValue});
-  });
-}
-async function googleFetch(url,options={},retryAuth=true){
-  if(!state.token)throw Error('Conectá tu cuenta de Google primero.');
-  const response=await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:'Bearer '+state.token,...(options.body?{'Content-Type':'application/json'}:{})}});
+async function api(path,options={}){
+  const response=await fetch('/api/'+path,{credentials:'same-origin',cache:'no-store',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok&&response.status===401&&retryAuth){
-    state.token=null;clearStoredToken();updateSettings();
-    try{await authorize('none');return await googleFetch(url,options,false)}
-    catch{state.token=null;clearStoredToken();updateSettings();throw Error('Google necesita que vuelvas a conectar la cuenta. Tocá Conectar Google y no hace falta volver a elegir la planilla.')}
-  }
-  if(!response.ok)throw Error(data.error?.message||('Error de Google ('+response.status+')'));
+  if(response.status===401&&path!=='auth/login'){state.user=null;updateSettings();$('#connection').textContent='Sesión cerrada'}
+  if(!response.ok)throw Error(data.error||'Error del servidor');
   return data;
 }
-function quoteTab(name){return "'"+String(name).replace(/'/g,"''")+"'"}
-function colName(n){let s='';while(n){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=Math.floor((n-1)/26)}return s}
-function valuesUrl(fileId,range){return 'https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(fileId)+'/values/'+encodeURIComponent(range)}
-async function getSheetData(){
-  const meta=await googleFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(state.fileId)+'?fields=properties.title,sheets.properties.title');
-  const sheets=meta.sheets||[];
-  if(!sheets.length)throw Error('La planilla no tiene pestañas.');
-  state.tabName=(sheets.find(s=>s.properties?.title==='Pendientes')||sheets[0]).properties.title;
-  const range=quoteTab(state.tabName)+'!A:ZZ';
-  let result=await googleFetch(valuesUrl(state.fileId,range));
-  let values=result.values||[];
-  let headers=(values[0]||[]).map(v=>String(v||'').trim());
-  if(!headers.length||!headers.some(Boolean)){
-    headers=[...REQUIRED_HEADERS];
-    await googleFetch(valuesUrl(state.fileId,quoteTab(state.tabName)+'!A1:'+colName(headers.length)+'1')+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({majorDimension:'ROWS',values:[headers]})});
-    result=await googleFetch(valuesUrl(state.fileId,range));values=result.values||[];headers=(values[0]||[]).map(v=>String(v||'').trim());
-  }else{
-    if(!headers.includes('Nombre')&&!headers.includes(LEGACY_TITLE_HEADER))throw Error('No encuentro la columna "Nombre" en la primera fila de la pestaña '+state.tabName+'.');
-    const additions=REQUIRED_HEADERS.filter(h=>h!=='Nombre'&&!headers.includes(h));
-    if(additions.length){
-      headers=headers.concat(additions);
-      await googleFetch(valuesUrl(state.fileId,quoteTab(state.tabName)+'!A1:'+colName(headers.length)+'1')+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({majorDimension:'ROWS',values:[headers]})});
-      result=await googleFetch(valuesUrl(state.fileId,range));values=result.values||[];headers=(values[0]||[]).map(v=>String(v||'').trim());
-      toast('Se agregaron las columnas que faltaban a la planilla.');
-    }
-  }
-  const idCol=headers.indexOf('ID')+1,priorityCol=headers.indexOf('Prioridad')+1,updates=[];let assignedIds=0,assignedPriorities=0;
-  for(let i=1;i<values.length;i++){
-    const row=values[i]||[];
-    if(row.some(v=>String(v??'')!=='')){
-      if(!row[idCol-1]){updates.push({range:quoteTab(state.tabName)+'!'+colName(idCol)+(i+1),values:[[crypto.randomUUID()]]});assignedIds++}
-      if(!row[priorityCol-1]){updates.push({range:quoteTab(state.tabName)+'!'+colName(priorityCol)+(i+1),values:[['Media']]});assignedPriorities++}
-    }
-  }
-  if(updates.length){
-    await googleFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(state.fileId)+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data:updates})});
-    result=await googleFetch(valuesUrl(state.fileId,range));values=result.values||[];headers=(values[0]||[]).map(v=>String(v||'').trim());
-    const messages=[];if(assignedIds)messages.push('Se asignaron ID a tareas que no tenían uno.');if(assignedPriorities)messages.push('Las tareas sin prioridad quedaron en Media.');toast(messages.join(' '));
-  }
-  state.headers=headers;
-  state.rows=values.slice(1).map((row,index)=>{
-    if(!row||!row.some(v=>String(v??'')!==''))return null;
-    const item={};headers.forEach((h,i)=>{if(h)item[h]=row[i]??''});item._rowNumber=index+2;return item;
-  }).filter(Boolean);
-  state.fileName=meta.properties?.title||state.fileName;
-  localStorage.setItem('wiseStepsSheetName',state.fileName);
-  updateSettings();
+function post(path,data){return api(path,{method:'POST',body:JSON.stringify(data)})}
+function updateSettings(){
+  $('#selectedSheet').textContent=state.user?'Sesión de Wise Steps activa':'Iniciá sesión para acceder a tus proyectos.';
+  $('#googleDisconnect').hidden=!state.user;
+  $('#googleConnect').hidden=!!state.user;
+  $('#tokenControls').hidden=!state.user;
+  $('#exportData').hidden=state.user?.role!=='owner';
 }
-async function syncAggregateStages(){
- const stageCol=state.headers.indexOf('Etapa')+1;if(!stageCol)return;
- const updates=[];
- state.rows.filter(row=>!isProject(row)&&hasTaskChildren(row)).forEach(row=>{
-   const stage=stageOf(row);
-   if(String(row.Etapa||'')!==stage)updates.push({range:quoteTab(state.tabName)+'!'+colName(stageCol)+row._rowNumber,values:[[stage]],rowNumber:row._rowNumber});
- });
- if(!updates.length)return;
- try{
-   await googleFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(state.fileId)+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data:updates.map(({range,values})=>({range,values}))})});
-   updates.forEach(update=>{const row=state.rows.find(item=>item._rowNumber===update.rowNumber);if(row)row.Etapa=update.values[0][0]});
- }catch(error){toast('No se pudieron guardar algunas etapas automáticas: '+error.message)}
+async function showLogin(){
+  if(state.user)return;
+  const challenge=await api('auth/challenge');
+  const start=()=>new Promise((resolve,reject)=>{let n=0;const poll=()=>window.google?.accounts?.id?resolve():++n>150?reject(Error('Google no está disponible')):setTimeout(poll,100);poll()});
+  await start();
+  google.accounts.id.initialize({client_id:GOOGLE_CLIENT_ID,nonce:challenge.nonce,callback:async result=>{
+    try{state.user=await post('auth/login',{credential:result.credential});updateSettings();$('#settingsShade').classList.remove('open');await load()}
+    catch(e){toast(e.message)}
+  }});
+  $('#googleConnect').innerHTML='';google.accounts.id.renderButton($('#googleConnect'),{theme:'outline',size:'large',text:'signin_with'});
 }
 async function load(){
-  if(!state.token){state.rows=[];$('#connection').textContent=state.fileId?'Google requiere conexión':'Planilla sin conectar';render();updateSettings();return}
-  if(!state.fileId){state.rows=[];$('#connection').textContent='Elegí una planilla';render();return}
-  try{await getSheetData();await syncAggregateStages();$('#connection').textContent='Drive conectado';render()}
-  catch(e){state.rows=[];$('#connection').textContent='Error de conexión';render();toast(e.message)}
+  if(!state.user){state.rows=[];$('#connection').textContent='Sesión cerrada';render();updateSettings();return}
+  try{const result=await api('tasks');state.headers=result.headers;state.rows=result.rows;state.user.role=result.role;$('#connection').textContent='D1 conectado';render()}
+  catch(e){$('#connection').textContent=navigator.onLine?'Error de conexión':'Sin conexión';toast(e.message)}
 }
-async function openPicker(){
-  await ensurePicker();
-  const view=new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setSelectFolderEnabled(false);
-  const picker=new google.picker.PickerBuilder().addView(view).setOAuthToken(state.token).setDeveloperKey(PICKER_KEY).setAppId(GOOGLE_PROJECT_NUMBER).setTitle('Elegí la planilla de Wise Steps').setCallback(async data=>{
-    if(data.action!==google.picker.Action.PICKED)return;
-    const file=data.docs&&data.docs[0];if(!file)return;
-    state.fileId=file.id;state.fileName=file.name||'Planilla seleccionada';
-    localStorage.setItem('wiseStepsSheetId',state.fileId);localStorage.setItem('wiseStepsSheetName',state.fileName);
-    updateSettings();$('#settingsShade').classList.remove('open');await load();
-  }).build();
-  picker.setVisible(true);
-}
-async function connectGoogle(){
-  try{await authorize();updateSettings();if(state.fileId)await load();else await openPicker()}
-  catch(e){toast('No se pudo conectar Google: '+e.message)}
-}
-function sheetRow(task){return state.headers.map(h=>(h==='Nombre'||h===LEGACY_TITLE_HEADER)?taskName(task):(task[h]??''))}
-async function write(task){
-  if(!state.token||!state.fileId){toast('Conectá Google y elegí una planilla para guardar cambios');return false}
+async function writeMany(tasks){
+  if(!state.user){toast('Iniciá sesión para guardar');return false}
   try{
-    task.ID=task.ID||crypto.randomUUID();task.Prioridad=task.Prioridad||'Media';
-    const old=state.rows.find(x=>String(x.ID)===String(task.ID));
-    const row=sheetRow(task);
-    const end=colName(state.headers.length);
-    if(old&&old._rowNumber){
-      const range=quoteTab(state.tabName)+'!A'+old._rowNumber+':'+end+old._rowNumber;
-      await googleFetch(valuesUrl(state.fileId,range)+'?valueInputOption=USER_ENTERED',{method:'PUT',body:JSON.stringify({majorDimension:'ROWS',values:[row]})});
-    }else{
-      const range=quoteTab(state.tabName)+'!A:'+end;
-      await googleFetch(valuesUrl(state.fileId,range)+':append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS',{method:'POST',body:JSON.stringify({majorDimension:'ROWS',values:[row]})});
-    }
-    await load();return true;
-  }catch(e){toast('No se pudo guardar: '+e.message);return false}
+    let next=Math.max(1,...state.rows.map(t=>Number(t._rowNumber)||1));
+    const items=tasks.map(t=>({...t,ID:t.ID||crypto.randomUUID(),Prioridad:t.Prioridad||'Media',_rowNumber:t._rowNumber??++next,_version:t._version||0}));
+    await post('tasks/batch',{tasks:items});await load();return true;
+  }catch(e){toast('No se pudo guardar: '+e.message);await load();return false}
 }
-async function persistManualMove(task,targetProject,targetId='',after=false,newParentId=''){
-  if(!state.token||!state.fileId){toast('Conectá Google para guardar el orden');return false}
-  try{
-    const projects=projectRecords(),currentProject=projectFor(task,projects),sameProject=currentProject&&String(currentProject.ID)===String(targetProject.ID);
-    const moved={...task,Padre:newParentId||(sameProject?task.Padre:targetProject.ID),Proyecto:targetProject._projectName,Actualizado:new Intl.DateTimeFormat('es-PR').format(new Date())};
-    const items=state.rows.filter(row=>String(row.ID)===String(task.ID)||(!isProject(row)&&taskName(row)&&String(projectFor(row,projects)?.ID)===String(targetProject.ID))).map(row=>String(row.ID)===String(task.ID)?moved:row).sort((a,b)=>Number(a._rowNumber)-Number(b._rowNumber));
-    const oldIndex=items.findIndex(row=>String(row.ID)===String(task.ID));
-    if(oldIndex<0)return false;
-    const [moving]=items.splice(oldIndex,1);
-    let insertAt=items.length;
-    if(targetId&&String(targetId)!==String(task.ID)){
-      const index=items.findIndex(row=>String(row.ID)===String(targetId));
-      if(index>=0)insertAt=index+(after?1:0);
-    }
-    items.splice(insertAt,0,moving);
-    const slots=items.map(row=>Number(row._rowNumber)).sort((a,b)=>a-b),end=colName(state.headers.length);
-    const data=items.map((row,index)=>({range:quoteTab(state.tabName)+'!A'+slots[index]+':'+end+slots[index],majorDimension:'ROWS',values:[sheetRow(row)]}));
-    await googleFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(state.fileId)+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data})});
-    await load();return true;
-  }catch(e){toast('No se pudo mover la tarea: '+e.message);return false}
+async function write(task){return writeMany([task])}
+async function persistManualMove(task,project,targetId='',after=false,newParentId=''){
+  const current=projectFor(task,projectRecords()),same=current&&String(current.ID)===String(project.ID);
+  const parent=newParentId||(same?task.Padre:project.ID);
+  const siblings=state.rows.filter(t=>t.ID!==task.ID&&String(t.Padre||'')===String(parent)).sort((a,b)=>a._rowNumber-b._rowNumber);
+  let index=targetId?siblings.findIndex(t=>String(t.ID)===String(targetId)):-1;
+  index=index<0?siblings.length:index+(after?1:0);
+  const previous=siblings[index-1]?._rowNumber??0,next=siblings[index]?._rowNumber??(previous+2);
+  const position=(Number(previous)+Number(next))/2;
+  return write({...task,Padre:parent,Proyecto:project._projectName,_rowNumber:position,Actualizado:new Intl.DateTimeFormat('es-PR').format(new Date())});
 }
-async function persistProjectAsSubtask(sourceProject,parentTask,targetProject){
-  if(!state.token||!state.fileId){toast('Conectá Google para mover el proyecto');return false}
-  try{
-    const projects=projectRecords(),stage=projectStageOf(sourceProject),priority=PRIORITIES.includes(sourceProject.Prioridad)?sourceProject.Prioridad:'Media';
-    const converted={...sourceProject,Padre:parentTask.ID,Proyecto:targetProject._projectName,Etapa:stage,Prioridad:priority,Estado:legacyState(stage),Actualizado:new Intl.DateTimeFormat('es-PR').format(new Date())};
-    const subtree=[converted],visited=new Set([String(sourceProject.ID)]);
-    const collectChildren=parentId=>{
-      const children=state.rows.filter(row=>String(row.Padre||'')===String(parentId)&&!isProject(row)&&!visited.has(String(row.ID))).sort((a,b)=>Number(a._rowNumber)-Number(b._rowNumber));
-      children.forEach(child=>{visited.add(String(child.ID));subtree.push({...child,Proyecto:targetProject._projectName});collectChildren(child.ID)});
-    };
-    collectChildren(sourceProject.ID);
-    const subtreeIds=new Set(subtree.map(row=>String(row.ID)));
-    const ordered=state.rows.filter(row=>!isProject(row)&&taskName(row)&&String(projectFor(row,projects)?.ID)===String(targetProject.ID)&&!subtreeIds.has(String(row.ID))).sort((a,b)=>Number(a._rowNumber)-Number(b._rowNumber));
-    const parentIndex=ordered.findIndex(row=>String(row.ID)===String(parentTask.ID));
-    ordered.splice(parentIndex>=0?parentIndex+1:ordered.length,0,...subtree);
-    const slots=ordered.map(row=>Number(row._rowNumber)).sort((a,b)=>a-b),end=colName(state.headers.length);
-    const data=ordered.map((row,index)=>({range:quoteTab(state.tabName)+'!A'+slots[index]+':'+end+slots[index],majorDimension:'ROWS',values:[sheetRow(row)]}));
-    await googleFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(state.fileId)+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data})});
-    await load();return true;
-  }catch(e){toast('No se pudo convertir el proyecto: '+e.message);return false}
+async function persistProjectAsSubtask(project,parent,targetProject){
+  return write({...project,Padre:parent.ID,Proyecto:targetProject._projectName,Actualizado:new Intl.DateTimeFormat('es-PR').format(new Date())});
 }
 function fillProjectOptions(selectedId=''){
   const select=$('#projectSelect'),allProjects=projectRecords(),projects=activeProjectRecords();
@@ -443,6 +313,7 @@ function updateConversionMode(){
   if(state.formMode==='task')$('#formTitle').textContent=converting?'Convertir en proyecto':($('#taskForm').elements.ID.value?'Editar tarea':'Nueva tarea');
 }
 function openForm(task,projectId=''){
+  $('#deleteTask').hidden=!task||state.user?.role==='reader';
   const form=$('#taskForm');form.reset();state.formMode='task';const f=form.elements,projects=projectRecords();
   f.ID.value=task?.ID||'';f.Nombre.value=task?taskName(task):'';
   const selected=task?projectFor(task,projects):(projects.find(p=>String(p.ID)===String(projectId))||null);fillProjectOptions(selected?.ID||'');
@@ -452,6 +323,7 @@ function openForm(task,projectId=''){
   showTaskFields(true);$('#formTitle').textContent=task?'Editar tarea':'Nueva tarea';updateConversionMode();$('#shade').classList.add('open');
 }
 function openProjectForm(project=null){
+  $('#deleteTask').hidden=!project||state.user?.role==='reader';
   const form=$('#taskForm');form.reset();state.formMode='project';const f=form.elements;
   f.Etapa.disabled=false;$('#autoStageNote').hidden=true;f.ID.value=project?.ID||'';f.Nombre.value=project?project._projectName:'';f.Notas.value=project?.Notas||project?.['Próximo paso']||'';f.Padre.value='';
   f.Etapa.value=project?projectStageOf(project):'Por Hacer';f.Prioridad.value=PRIORITIES.includes(project?.Prioridad)?project.Prioridad:'Media';$('#projectNotes').value=f.Notas.value;renderTaskLog('');
@@ -463,22 +335,26 @@ async function complete(id){const t=state.rows.find(x=>String(x.ID)===String(id)
 $('#addTask').onclick=()=>openProjectForm();
 $('#projectSelect').addEventListener('change',updateConversionMode);
 $('#addLogEntry').onclick=async()=>{
- const text=$('#taskLogDraft').value;
- if(!text.trim()){toast('Escribí una nota antes de agregarla');return}
- const id=$('#taskForm').elements.ID.value,task=state.rows.find(row=>String(row.ID)===String(id));
- if(!task){toast('Guardá la tarea antes de agregar notas');return}
- const raw=task.Notas||task['Próximo paso']||'',entries=readTaskLog(raw);entries.push({at:new Date().toISOString(),text});
- const notesCol=state.headers.indexOf('Notas')+1;
- if(!notesCol||!task._rowNumber){toast('No encuentro la celda Notas de esta tarea');return}
- $('#addLogEntry').disabled=true;
- try{
-  const range=quoteTab(state.tabName)+'!'+colName(notesCol)+task._rowNumber;
-  await googleFetch(valuesUrl(state.fileId,range)+'?valueInputOption=RAW',{method:'PUT',body:JSON.stringify({majorDimension:'ROWS',values:[[encodeTaskLog(entries)]]})});
-  await load();const refreshed=state.rows.find(row=>String(row.ID)===String(id)),saved=refreshed?.Notas||'';
-  $('#taskForm').elements.Notas.value=saved;renderTaskLog(saved);$('#taskLogDraft').value='';toast('Nota agregada a la bitácora');
- }catch(error){toast('No se pudo guardar la nota: '+error.message)}finally{$('#addLogEntry').disabled=false}
+  const text=$('#taskLogDraft').value;
+  if(!text.trim()){toast('Escribí una nota antes de agregarla');return}
+  const id=$('#taskForm').elements.ID.value,task=state.rows.find(row=>String(row.ID)===String(id));
+  if(!task){toast('Guardá la tarea antes de agregar notas');return}
+  const entries=readTaskLog(task.Notas||task['Próximo paso']||'');entries.push({at:new Date().toISOString(),text});
+  $('#addLogEntry').disabled=true;
+  try{if(await write({...task,Notas:encodeTaskLog(entries)})){
+    const saved=state.rows.find(row=>String(row.ID)===String(id))?.Notas||'';
+    $('#taskForm').elements.Notas.value=saved;renderTaskLog(saved);$('#taskLogDraft').value='';toast('Nota agregada a la bitácora');
+  }}finally{$('#addLogEntry').disabled=false}
 };
 $('#cancel').onclick=()=>$('#shade').classList.remove('open');
+$('#deleteTask').onclick=async()=>{
+  const task=state.rows.find(t=>String(t.ID)===$('#taskForm').elements.ID.value);
+  if(!task)return;
+  if(state.rows.some(t=>String(t.Padre||'')===String(task.ID))){toast('Mové o eliminá primero las subtareas');return}
+  if(!confirm('¿Eliminar este elemento?'))return;
+  try{await post('tasks/delete',{id:task.ID,version:task._version});$('#shade').classList.remove('open');await load()}
+  catch(e){toast(e.message);await load()}
+};
 $('#shade').onclick=e=>{if(e.target.id==='shade')$('#shade').classList.remove('open')};
 $('#search').oninput=render;
 $('#viewMode').value=state.viewMode;$('#viewMode').onchange=e=>{state.viewMode=e.target.value;localStorage.setItem('wiseStepsViewMode',state.viewMode);render()};
@@ -490,12 +366,17 @@ $('#filterToggle').onclick=()=>{const panel=$('#filterPanel'),button=$('#filterT
 document.addEventListener('pointerdown',event=>{const control=document.querySelector('.filter-control');if(control&&!control.contains(event.target))closeFilterPanel()},true);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('#filterPanel').hidden){closeFilterPanel();$('#filterToggle').focus()}});
 document.querySelectorAll('.filter-chip').forEach(button=>button.onclick=()=>{const group=button.dataset.filterGroup,value=button.dataset.filterValue,off=state.filterOff[group],turnOff=button.getAttribute('aria-pressed')==='true';if(turnOff){off.add(value);button.setAttribute('aria-pressed','false');button.classList.add('off')}else{off.delete(value);button.setAttribute('aria-pressed','true');button.classList.remove('off')}localStorage.setItem('wiseStepsFilters',JSON.stringify({stage:[...state.filterOff.stage],priority:[...state.filterOff.priority]}));updateFilterToggle();render()});
-$('#settings').onclick=()=>{$('#settingsShade').classList.add('open');updateSettings()};
-$('#settingsCancel').onclick=()=>$('#settingsShade').classList.remove('open');
-$('#settingsShade').onclick=e=>{if(e.target.id==='settingsShade')$('#settingsShade').classList.remove('open')};
-$('#googleConnect').onclick=connectGoogle;
-$('#chooseSheet').onclick=async()=>{try{if(!state.token)await authorize();await openPicker()}catch(e){toast('No se pudo abrir Google Drive: '+e.message)}};
-$('#googleDisconnect').onclick=()=>{state.token=null;clearStoredToken();state.fileId='';state.fileName='';state.rows=[];localStorage.removeItem('wiseStepsSheetId');localStorage.removeItem('wiseStepsSheetName');$('#settingsShade').classList.remove('open');$('#connection').textContent='Planilla sin conectar';render();updateSettings()};
+$('#settings').onclick=()=>{$('#settingsShade').classList.add('open');updateSettings();if(!state.user)showLogin().catch(e=>toast(e.message));else loadTokens()};
+function closeSettings(){$('#newToken').textContent='';$('#newToken').hidden=true;$('#settingsShade').classList.remove('open')}
+$('#settingsCancel').onclick=closeSettings;
+$('#settingsShade').onclick=e=>{if(e.target.id==='settingsShade')closeSettings()};
+$('#googleDisconnect').onclick=async()=>{try{await post('auth/logout',{});state.user=null;state.rows=[];closeSettings();await load()}catch(e){toast(e.message)}};
+async function loadTokens(){
+  try{const data=await api('tokens');$('#tokenList').replaceChildren();
+    for(const t of data.tokens){const line=document.createElement('p'),button=document.createElement('button');line.textContent=t.label+' ';button.textContent='Revocar';button.onclick=async()=>{await post('tokens/revoke',{hash:t.hash});await loadTokens()};line.append(button);$('#tokenList').append(line)}
+  }catch(e){toast(e.message)}
+}
+$('#createToken').onclick=async()=>{try{const data=await post('tokens',{label:'Chezy'});$('#newToken').textContent=data.token;$('#newToken').hidden=false;await loadTokens()}catch(e){toast(e.message)}};
 $('#taskForm').onsubmit=async e=>{
   e.preventDefault();const values=Object.fromEntries(new FormData(e.currentTarget).entries());
   const old=state.rows.find(t=>String(t.ID)===String(values.ID));
@@ -551,12 +432,11 @@ function enableBoardDrag(){
 }
 enableBoardDrag();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-async function restoreGoogleSession(){
+async function restoreSession(){
   updateSettings();
-  if(state.fileId&&!state.token){
-    $('#connection').textContent='Reconectando con Google…';
-    try{await authorize('none')}catch{}
-  }
-  await load();
+  try{state.user=await api('session');await load()}
+  catch{state.user=null;await load();if(!navigator.onLine)$('#connection').textContent='Sin conexión'}
 }
-updateSettings();restoreFilterButtons();restoreGoogleSession();
+window.addEventListener('online',restoreSession);
+window.addEventListener('offline',()=>{$('#connection').textContent='Sin conexión'});
+updateSettings();restoreFilterButtons();restoreSession();

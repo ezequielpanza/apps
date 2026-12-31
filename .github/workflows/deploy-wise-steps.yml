@@ -11,25 +11,46 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CI: "true"
     steps:
       - uses: actions/checkout@v4
-      - name: Verify static source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify source
+        working-directory: apps/wise-steps
         run: |
-          test -f apps/wise-steps/index.html
-          test -f apps/wise-steps/styles.css
-          test -f apps/wise-steps/app.js
-          test -f apps/wise-steps/manifest.webmanifest
-          test -f apps/wise-steps/sw.js
-          test -f apps/wise-steps/icons/wise-steps.svg
-      - name: Create Cloudflare Pages project
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          set -euo pipefail
+          node --test tests/core.test.mjs
+          node --check app.js
+      - name: Bind existing production database
+        working-directory: apps/wise-steps
         run: |
-          npx --yes wrangler@latest pages project create wise-steps --production-branch=main || true
-      - name: Deploy Wise Steps to Cloudflare Pages
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          set -euo pipefail
+          npx --yes wrangler@4 d1 list --json > "$RUNNER_TEMP/d1-list.json"
+          DB_ID=$(node -e 'const a=require(process.env.RUNNER_TEMP+"/d1-list.json");const d=a.find(x=>x.name==="wise-steps-prod");if(!d)process.exit(1);process.stdout.write(d.uuid)')
+          cat > wrangler.toml <<EOF
+          name = "wise-steps"
+          pages_build_output_dir = "./dist"
+          compatibility_date = "2026-12-01"
+          [[d1_databases]]
+          binding = "WISE_DB"
+          database_name = "wise-steps-prod"
+          database_id = "$DB_ID"
+          EOF
+      - name: Record recovery bookmark
+        working-directory: apps/wise-steps
         run: |
-          npx --yes wrangler@latest pages deploy apps/wise-steps --project-name=wise-steps --branch=main
+          set -euo pipefail
+          npx --yes wrangler@4 d1 time-travel info wise-steps-prod --json --config wrangler.toml
+      - name: Deploy to existing Pages project
+        working-directory: apps/wise-steps
+        run: |
+          set -euo pipefail
+          mkdir -p dist/icons
+          cp index.html app.js styles.css sw.js manifest.webmanifest dist/
+          cp icons/wise-steps.svg dist/icons/
+          npx --yes wrangler@4 pages deploy dist --project-name=wise-steps --branch=main
