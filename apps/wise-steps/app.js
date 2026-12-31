@@ -243,7 +243,6 @@ function updateSettings(){
   $('#selectedSheet').textContent=state.user?'Sesión de Wise Steps activa':'Iniciá sesión para acceder a tus proyectos.';
   $('#googleDisconnect').hidden=!state.user;
   $('#googleConnect').hidden=!!state.user;
-  $('#chooseSheet').hidden=true;
   $('#tokenControls').hidden=!state.user;
 }
 async function showLogin(){
