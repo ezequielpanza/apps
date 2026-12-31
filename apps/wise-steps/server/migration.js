@@ -24,6 +24,12 @@ export async function migrate(req,env){
       await db.prepare('INSERT INTO sessions(hash,email,expires,touched) VALUES(?,?,?,?)').bind(await digest(token),email,now+86400,now).run();
       return json({ok:true},200,{'Set-Cookie':'__Host-wise_session='+token+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=86400'});
     }
+    if(input.action==='audit'){
+      const rows=(await db.prepare('SELECT id,parent_id,position,data FROM tasks ORDER BY position,id').all()).results;
+      const canonical=JSON.stringify(rows.map(r=>[r.position,HEADERS.map(h=>String(JSON.parse(r.data)[h]??''))]));
+      const orphan=await db.prepare('SELECT COUNT(*) AS n FROM tasks a LEFT JOIN tasks b ON a.parent_id=b.id WHERE a.parent_id IS NOT NULL AND b.id IS NULL').first();
+      return json({count:rows.length,digest:await digest(canonical),orphans:orphan.n,probePresent:rows.some(r=>r.id===input.probeId)});
+    }
     const done=await db.prepare("SELECT value FROM settings WHERE key='migration_complete'").first();
     if(done)return json({error:'Migración cerrada'},409);
     if(input.action==='begin'){

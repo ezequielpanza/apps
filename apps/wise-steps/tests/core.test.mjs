@@ -9,7 +9,7 @@ class Statement{
   bind(...args){return new Statement(this.db,this.sql,args)}
   async first(){return this.db.raw.prepare(this.sql).get(...this.args)||null}
   async all(){return {results:this.db.raw.prepare(this.sql).all(...this.args)}}
-  async run(){return this.db.raw.prepare(this.sql).run(...this.args)}
+  async run(){const r=this.db.raw.prepare(this.sql).run(...this.args);return {meta:{changes:r.changes}}}
 }
 class DB{
   constructor(){this.raw=new DatabaseSync(':memory:');this.raw.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8'))}
@@ -46,6 +46,8 @@ test('sesión, permisos, notas, concurrencia y cierre',async()=>{
     assert.equal((await call('tasks/batch','POST',{tasks:[{...task,_version:1}]},owner.cookie)).status,409);
     const rows=(await (await call('tasks','GET',null,owner.cookie)).json()).rows;
     assert.equal(rows[0].Notas,'primera\nsegunda\ntercera');assert.equal(rows[1].Padre,'p');
+    assert.equal((await call('tasks/delete','POST',{id:'p',version:2},owner.cookie)).status,409);
+    assert.equal((await call('tasks/delete','POST',{id:'c',version:1},owner.cookie)).status,200);
     assert.equal((await call('session','GET',null,owner.cookie)).status,200);
     assert.equal((await call('auth/logout','POST',{},owner.cookie)).status,200);
     assert.equal((await call('tasks','GET',null,owner.cookie)).status,401);

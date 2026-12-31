@@ -76,6 +76,7 @@ const tools=[
 ];
 async function mcp(req,db){
   if(req.headers.has('Origin'))sameOrigin(req);
+  if(!req.headers.get('Authorization')?.startsWith('Bearer '))fail(401,'Acceso requerido');
   const user=await identity(req,db,true),message=await body(req),id=message.id??null;
   if(message.jsonrpc!=='2.0')fail(400,'JSON-RPC inválido');
   const reply=result=>json({jsonrpc:'2.0',id,result});
@@ -135,6 +136,15 @@ export async function handle(req,env){
     }
     if(path==='/api/tasks/batch'&&method==='POST'){
       writable(user);const input=await body(req);await saveTasks(db,input.tasks);return json({ok:true});
+    }
+    if(path==='/api/tasks/delete'&&method==='POST'){
+      writable(user);const input=await body(req,2000);
+      if(typeof input.id!=='string'||!Number.isInteger(input.version))fail(400,'Solicitud inválida');
+      try{
+        const result=await db.prepare('DELETE FROM tasks WHERE id=? AND version=?').bind(input.id,input.version).run();
+        if(result.meta.changes!==1)fail(409,'La tarea cambió o ya no existe');
+      }catch(e){if(e.status)throw e;fail(409,'No se puede eliminar una tarea con subtareas')}
+      return json({ok:true});
     }
     if(path==='/api/tokens'&&method==='GET'){
       return json({tokens:(await db.prepare('SELECT hash,label,created FROM api_tokens WHERE email=?').bind(user.email).all()).results});

@@ -312,6 +312,7 @@ function updateConversionMode(){
   if(state.formMode==='task')$('#formTitle').textContent=converting?'Convertir en proyecto':($('#taskForm').elements.ID.value?'Editar tarea':'Nueva tarea');
 }
 function openForm(task,projectId=''){
+  $('#deleteTask').hidden=!task||state.user?.role==='reader';
   const form=$('#taskForm');form.reset();state.formMode='task';const f=form.elements,projects=projectRecords();
   f.ID.value=task?.ID||'';f.Nombre.value=task?taskName(task):'';
   const selected=task?projectFor(task,projects):(projects.find(p=>String(p.ID)===String(projectId))||null);fillProjectOptions(selected?.ID||'');
@@ -321,6 +322,7 @@ function openForm(task,projectId=''){
   showTaskFields(true);$('#formTitle').textContent=task?'Editar tarea':'Nueva tarea';updateConversionMode();$('#shade').classList.add('open');
 }
 function openProjectForm(project=null){
+  $('#deleteTask').hidden=!project||state.user?.role==='reader';
   const form=$('#taskForm');form.reset();state.formMode='project';const f=form.elements;
   f.Etapa.disabled=false;$('#autoStageNote').hidden=true;f.ID.value=project?.ID||'';f.Nombre.value=project?project._projectName:'';f.Notas.value=project?.Notas||project?.['Próximo paso']||'';f.Padre.value='';
   f.Etapa.value=project?projectStageOf(project):'Por Hacer';f.Prioridad.value=PRIORITIES.includes(project?.Prioridad)?project.Prioridad:'Media';$('#projectNotes').value=f.Notas.value;renderTaskLog('');
@@ -344,6 +346,14 @@ $('#addLogEntry').onclick=async()=>{
   }}finally{$('#addLogEntry').disabled=false}
 };
 $('#cancel').onclick=()=>$('#shade').classList.remove('open');
+$('#deleteTask').onclick=async()=>{
+  const task=state.rows.find(t=>String(t.ID)===$('#taskForm').elements.ID.value);
+  if(!task)return;
+  if(state.rows.some(t=>String(t.Padre||'')===String(task.ID))){toast('Mové o eliminá primero las subtareas');return}
+  if(!confirm('¿Eliminar este elemento?'))return;
+  try{await post('tasks/delete',{id:task.ID,version:task._version});$('#shade').classList.remove('open');await load()}
+  catch(e){toast(e.message);await load()}
+};
 $('#shade').onclick=e=>{if(e.target.id==='shade')$('#shade').classList.remove('open')};
 $('#search').oninput=render;
 $('#viewMode').value=state.viewMode;$('#viewMode').onchange=e=>{state.viewMode=e.target.value;localStorage.setItem('wiseStepsViewMode',state.viewMode);render()};
@@ -423,6 +433,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
 async function restoreSession(){
   updateSettings();
   try{state.user=await api('session');await load()}
-  catch{state.user=null;await load()}
+  catch{state.user=null;await load();if(!navigator.onLine)$('#connection').textContent='Sin conexión'}
 }
+window.addEventListener('online',restoreSession);
+window.addEventListener('offline',()=>{$('#connection').textContent='Sin conexión'});
 updateSettings();restoreFilterButtons();restoreSession();
