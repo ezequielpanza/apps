@@ -134,6 +134,11 @@ export async function handle(req,env){
     if(path==='/api/tasks'&&method==='GET'){
       const rows=await db.prepare('SELECT * FROM tasks ORDER BY position,id').all();return json({headers:HEADERS,rows:rows.results.map(taskRow),role:user.role});
     }
+    if(path==='/api/export'&&method==='GET'){
+      if(user.role!=='owner')fail(403,'Acceso de propietario requerido');
+      const rows=await db.prepare('SELECT * FROM tasks ORDER BY position,id').all();
+      return json({format:'wise-steps-v1',exportedAt:new Date().toISOString(),headers:HEADERS,rows:rows.results.map(taskRow)},200,{'Content-Disposition':'attachment; filename="wise-steps-export.json"'});
+    }
     if(path==='/api/tasks/batch'&&method==='POST'){
       writable(user);const input=await body(req);await saveTasks(db,input.tasks);return json({ok:true});
     }

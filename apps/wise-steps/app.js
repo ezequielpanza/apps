@@ -244,6 +244,7 @@ function updateSettings(){
   $('#googleDisconnect').hidden=!state.user;
   $('#googleConnect').hidden=!!state.user;
   $('#tokenControls').hidden=!state.user;
+  $('#exportData').hidden=state.user?.role!=='owner';
 }
 async function showLogin(){
   if(state.user)return;
