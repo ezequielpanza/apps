@@ -14,7 +14,7 @@
 <main class="shell">
   <header class="topbar">
     <div class="brand"><img src="icons/wise-steps.svg" alt=""><span>Wise Steps</span></div>
-    <div class="connection"><i class="dot"></i><span id="connection">Google desconectado</span><button class="icon-button" id="settings" aria-label="Conexión">⚙</button></div>
+    <div class="connection"><i class="dot"></i><span id="connection">Sesión cerrada</span><button class="icon-button" id="settings" aria-label="Conexión">⚙</button></div>
   </header>
   <section class="toolbar" aria-label="Controles de tareas">
     <label class="search"><span aria-hidden="true">⌕</span><input id="search" placeholder="Buscar tareas" aria-label="Buscar tareas"></label>
@@ -79,19 +79,17 @@
 </div>
 <div class="shade" id="settingsShade">
   <section class="dialog settings-dialog">
-    <div class="dialog-head"><h2>Conectar planilla</h2><button type="button" class="icon-button close" id="settingsCancel" aria-label="Cerrar">×</button></div>
-    <p>Iniciá sesión con Google y elegí la planilla que querés usar.</p>
+    <div class="dialog-head"><h2>Cuenta de Wise Steps</h2><button type="button" class="icon-button close" id="settingsCancel" aria-label="Cerrar">×</button></div>
+    <p>Iniciá sesión con una cuenta autorizada para acceder a Wise Steps.</p>
     <p class="sheet-state" id="selectedSheet">No hay planilla seleccionada</p>
-    <div class="google-actions">
-      <button type="button" class="save" id="googleConnect">Conectar Google</button>
-      <button type="button" class="secondary-action" id="chooseSheet" disabled>Elegir planilla</button>
-    </div>
-    <button type="button" class="disconnect-action" id="googleDisconnect" hidden>Desconectar</button>
+    <div class="google-actions"><div id="googleConnect"></div></div>
+    <div id="tokenControls" hidden><button type="button" class="secondary-action" id="createToken">Crear acceso privado para Chezy</button><pre id="newToken" hidden></pre><div id="tokenList"></div></div>
+    <button type="button" class="disconnect-action" id="googleDisconnect" hidden>Cerrar sesión</button>
   </section>
 </div>
 <div class="toast" id="toast" role="status"></div>
 <script src="https://accounts.google.com/gsi/client" defer></script>
-<script src="https://apis.google.com/js/api.js" defer></script>
+
 <script src="app.js" defer></script>
 </body>
 </html>

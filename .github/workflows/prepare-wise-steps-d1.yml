@@ -3,11 +3,12 @@ on:
   push:
     branches: [wise-steps-d1-migration]
     paths:
+      - "apps/wise-steps/**"
       - ".github/workflows/prepare-wise-steps-d1.yml"
 permissions:
   contents: read
 jobs:
-  prepare:
+  preview:
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -18,12 +19,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Ensure isolated test database
+      - name: Prepare test binding and schema
+        working-directory: apps/wise-steps
         run: |
           set -euo pipefail
           npx --yes wrangler@4 d1 list --json > "$RUNNER_TEMP/d1-list.json"
-          if ! node -e 'const a=require(process.env.RUNNER_TEMP+"/d1-list.json");process.exit(a.some(x=>x.name==="wise-steps-test")?0:1)'; then
-            npx --yes wrangler@4 d1 create wise-steps-test
-          fi
-          npx --yes wrangler@4 d1 list --json > "$RUNNER_TEMP/d1-list.json"
-          node -e 'const a=require(process.env.RUNNER_TEMP+"/d1-list.json");const d=a.find(x=>x.name==="wise-steps-test");if(!d)process.exit(1);console.log("Test database:",d.uuid)'
+          DB_ID=$(node -e 'const a=require(process.env.RUNNER_TEMP+"/d1-list.json");const d=a.find(x=>x.name==="wise-steps-test");if(!d)process.exit(1);process.stdout.write(d.uuid)')
+          cat > wrangler.toml <<EOF
+          name = "wise-steps"
+          pages_build_output_dir = "./dist"
+          compatibility_date = "2026-12-01"
+          [vars]
+          TEST_MODE = "true"
+          [[d1_databases]]
+          binding = "WISE_DB"
+          database_name = "wise-steps-test"
+          database_id = "$DB_ID"
+          EOF
+          npx --yes wrangler@4 d1 execute wise-steps-test --remote --file schema.sql --config wrangler.toml
+      - name: Deploy isolated preview
+        working-directory: apps/wise-steps
+        run: |
+          set -euo pipefail
+          mkdir -p dist/icons
+          cp index.html app.js styles.css sw.js manifest.webmanifest dist/
+          cp icons/wise-steps.svg dist/icons/
+          npx --yes wrangler@4 pages deploy dist --project-name=wise-steps --branch=wise-steps-d1-migration
