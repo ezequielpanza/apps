@@ -12,7 +12,7 @@ class Statement{
   async run(){const r=this.db.raw.prepare(this.sql).run(...this.args);return {meta:{changes:r.changes}}}
 }
 class DB{
-  constructor(){this.raw=new DatabaseSync(':memory:');this.raw.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8'));this.raw.exec(readFileSync(new URL('../auth-schema.sql',import.meta.url),'utf8'))}
+  constructor(){this.raw=new DatabaseSync(':memory:');this.raw.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8'));this.raw.exec(readFileSync(new URL('../auth-schema.sql',import.meta.url),'utf8'));this.raw.exec(readFileSync(new URL('../mcp-schema.sql',import.meta.url),'utf8'))}
   prepare(sql){return new Statement(this,sql)}
   async batch(statements){this.raw.exec('BEGIN');try{for(const s of statements)await s.run();this.raw.exec('COMMIT')}catch(e){this.raw.exec('ROLLBACK');throw e}}
 }
@@ -62,8 +62,8 @@ test('sesión, permisos, notas, concurrencia y cierre',async()=>{
     const token=(await (await call('tokens','POST',{label:'Prueba'},owner.cookie)).json()).token;
     const rpc=async (method,params)=>handle(new Request(origin+'/api/mcp',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})}),{WISE_DB:db});
     const listed=await (await rpc('tools/call',{name:'list_tasks',arguments:{limit:1}})).json();
-    assert.equal(JSON.parse(listed.result.content[0].text).nextOffset,1);
-    const updated=await (await rpc('tools/call',{name:'update_task',arguments:{id:'c',version:1,fields:{Notas:'MCP'}}})).json();
+    assert.equal(JSON.parse(listed.result.content[0].text).tasks.length,1);
+    const updated=await (await rpc('tools/call',{name:'update_task',arguments:{id:'c',version:1,fields:{Nombre:'MCP'},requestId:'update-test'}})).json();
     assert.equal(updated.result.isError,undefined);
     assert.equal((await call('tasks/delete','POST',{id:'p',version:2},owner.cookie)).status,409);
     assert.equal((await call('tasks/delete','POST',{id:'c',version:2},owner.cookie)).status,200);
@@ -72,3 +72,4 @@ test('sesión, permisos, notas, concurrencia y cierre',async()=>{
     assert.equal((await call('tasks','GET',null,owner.cookie)).status,401);
   }finally{globalThis.fetch=original;db.raw.close()}
 });
+

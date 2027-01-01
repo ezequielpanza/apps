@@ -1,0 +1,62 @@
+name: Preview Wise Steps MCP
+on:
+  push:
+    branches: [wise-steps-mcp-preview]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CI: "true"
+      PREVIEW_URL: https://wise-steps-mcp-preview.wise-steps.pages.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test source
+        working-directory: apps/wise-steps
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+      - name: Bind isolated database
+        working-directory: apps/wise-steps
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 d1 list --json > "$RUNNER_TEMP/d1-list.json"
+          if ! node -e 'process.exit(require(process.env.RUNNER_TEMP+"/d1-list.json").some(x=>x.name==="wise-steps-mcp-test")?0:1)'; then
+            npx --yes wrangler@4 d1 create wise-steps-mcp-test > /dev/null
+            npx --yes wrangler@4 d1 list --json > "$RUNNER_TEMP/d1-list.json"
+          fi
+          read -r DB_NAME DB_ID < <(node -e 'const d=require(process.env.RUNNER_TEMP+"/d1-list.json").find(x=>x.name==="wise-steps-mcp-test");if(!d)process.exit(1);console.log(d.name,d.uuid)')
+          test "$DB_NAME" = "wise-steps-mcp-test"
+          echo "PREVIEW_DB=$DB_NAME" >> "$GITHUB_ENV"
+          cat > wrangler.toml <<END
+          name = "wise-steps"
+          pages_build_output_dir = "./dist"
+          compatibility_date = "2026-12-01"
+          compatibility_flags = ["nodejs_compat"]
+          [env.preview.vars]
+          OAUTH_ISSUER = "$PREVIEW_URL"
+          [[env.preview.d1_databases]]
+          binding = "WISE_DB"
+          database_name = "$DB_NAME"
+          database_id = "$DB_ID"
+          END
+          for f in schema.sql auth-schema.sql mcp-schema.sql; do
+            npx --yes wrangler@4 d1 execute "$DB_NAME" --remote --file "$f" --config wrangler.toml > /dev/null
+          done
+      - name: Deploy isolated preview
+        working-directory: apps/wise-steps
+        run: |
+          set -euo pipefail
+          mkdir -p dist/icons
+          cp index.html app.js styles.css sw.js manifest.webmanifest _headers dist/
+          cp icons/wise-steps.svg dist/icons/
+          npx --yes wrangler@4 pages deploy dist --project-name=wise-steps --branch=wise-steps-mcp-preview
+      - name: Verify MCP against isolated preview
+        working-directory: apps/wise-steps
+        run: node tests/remote-mcp.mjs

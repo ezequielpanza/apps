@@ -1,4 +1,4 @@
-const CACHE='wise-steps-shell-v32';
+const CACHE='wise-steps-shell-v33';
 const ASSETS=['./','./index.html','./styles.css','./app.js','./manifest.webmanifest','./icons/wise-steps.svg'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('wise-steps-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
@@ -17,3 +17,4 @@ self.addEventListener('fetch',e=>{
     }
   })());
 });
+

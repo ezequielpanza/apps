@@ -12,5 +12,5 @@
 | Chez Dashboard | apps/chez-dashboard | chez-dashboard | https://chez-dashboard.pages.dev (pendiente de verificación) | HTML/CSS/JS |
 | TravelMap Animator | apps/travelmap-animator | travelmap-animator | https://travelmap-animator.pages.dev | PWA HTML/CSS/JS + Leaflet |
 | Windy Route Builder | apps/windy-route-builder | windy-route-builder | https://windy-route-builder.pages.dev | Plugin Windy + HTML/CSS/JS |
-| Wise Steps | apps/wise-steps | wise-steps | https://wise-steps.pages.dev | PWA HTML/CSS/JS |
+| Wise Steps | apps/wise-steps | wise-steps | https://wise-steps.pages.dev | PWA HTML/CSS/JS + D1 y MCP privado |
 | DeviceLink | apps/devicelink | devicelink | https://devicelink.ezequielpanza.workers.dev | Android, MCP y Cloudflare Worker + SQLite Durable Objects |

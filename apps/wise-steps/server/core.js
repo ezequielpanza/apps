@@ -1,4 +1,6 @@
 import {passkeyRoute} from './passkeys.js';
+import {mcp} from './mcp.js';
+import {oauthRoute,oauthIdentity,challengeResponse} from './oauth.js';
 const CLIENT_ID='200469392420-a3882fdi4jg1u9iommp5o9e5vv0ts5u2.apps.googleusercontent.com';
 const SESSION='__Host-wise_session', CHALLENGE='__Host-wise_challenge';
 const SESSION_AGE=90*86400, encoder=new TextEncoder();
@@ -36,8 +38,9 @@ async function body(req,max=1000000){
   const raw=await req.text();if(encoder.encode(raw).length>max)fail(413,'Solicitud demasiado grande');
   try{return JSON.parse(raw)}catch{fail(400,'JSON inválido')}
 }
-async function identity(req,db,allowBearer=false){
+async function identity(req,db,allowBearer=false,issuer="https://wise-steps.pages.dev"){
   const auth=req.headers.get('Authorization')||'';
+  if(allowBearer&&auth.startsWith('Bearer ws_oa_')){const row=await oauthIdentity(req,db,issuer,digest);if(!row)fail(401,'Acceso requerido');return row;}
   if(allowBearer&&auth.startsWith('Bearer ')){
     const row=await db.prepare('SELECT u.email,u.role FROM api_tokens t JOIN users u ON u.email=t.email WHERE t.hash=? AND u.enabled=1').bind(await digest(auth.slice(7))).first();
     if(!row)fail(401,'Acceso requerido');return row;
@@ -57,7 +60,7 @@ function cleanTask(t){
   const data={};for(const k of HEADERS){const v=t[k]??'';if(typeof v!=='string'&&typeof v!=='number')fail(400,'Campo inválido');if(String(v).length>100000)fail(400,'Campo demasiado largo');data[k]=v}
   return data;
 }
-export async function saveTasks(db,items){
+export async function saveTasks(db,items,extra=[]){
   if(!Array.isArray(items)||!items.length||items.length>90)fail(400,'Cantidad de tareas inválida');
   const seen=new Set(),statements=[];
   for(const t of items){
@@ -68,45 +71,7 @@ export async function saveTasks(db,items){
       statements.push(db.prepare('INSERT INTO tasks(id,parent_id,position,data,version) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET parent_id=excluded.parent_id,position=excluded.position,data=excluded.data,version=excluded.version').bind(data.ID,parent,position,JSON.stringify(data),version+1));
     }else statements.push(db.prepare('INSERT INTO tasks(id,parent_id,position,data,version) VALUES(?,?,?,?,1)').bind(data.ID,parent,position,JSON.stringify(data)));
   }
-  try{await db.batch(statements)}catch{fail(409,'Los datos cambiaron o la relación no es válida. Recargá y reintentá.')}
-}
-const tools=[
-  {name:'list_tasks',description:'Listar tareas y proyectos autorizados. Usá nextOffset para continuar.',inputSchema:{type:'object',properties:{offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:200},parentId:{type:'string'}},additionalProperties:false}},
-  {name:'create_task',description:'Crear una tarea o proyecto',inputSchema:{type:'object',properties:{task:{type:'object'}},required:['task'],additionalProperties:false}},
-  {name:'update_task',description:'Actualizar campos de una tarea con su versión',inputSchema:{type:'object',properties:{id:{type:'string'},version:{type:'integer'},fields:{type:'object'}},required:['id','version','fields'],additionalProperties:false}}
-];
-async function mcp(req,db){
-  if(req.headers.has('Origin'))sameOrigin(req);
-  if(!req.headers.get('Authorization')?.startsWith('Bearer '))fail(401,'Acceso requerido');
-  const user=await identity(req,db,true),message=await body(req),id=message.id??null;
-  if(message.jsonrpc!=='2.0')fail(400,'JSON-RPC inválido');
-  const reply=result=>json({jsonrpc:'2.0',id,result});
-  if(message.method==='notifications/initialized'||message.method==='notifications/cancelled')return new Response(null,{status:202,headers:{'Cache-Control':'no-store'}});
-  if(message.method==='initialize')return reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'wise-steps',version:'1.0.0'}});
-  if(message.method==='ping')return reply({});
-  if(message.method==='tools/list')return reply({tools});
-  if(message.method==='tools/call'){
-    const {name,arguments:a={}}=message.params||{};
-    try{
-      let result;
-      if(name==='list_tasks'){
-        const offset=Number.isInteger(a.offset)&&a.offset>=0?a.offset:0,limit=Number.isInteger(a.limit)?Math.max(1,Math.min(200,a.limit)):100;
-        const rows=(await db.prepare('SELECT * FROM tasks ORDER BY position,id').all()).results.map(taskRow).filter(t=>a.parentId===undefined||t.Padre===a.parentId);
-        result={tasks:rows.slice(offset,offset+limit),nextOffset:offset+limit<rows.length?offset+limit:null};
-      }
-      else if(name==='create_task'){
-        writable(user);const max=await db.prepare('SELECT COALESCE(MAX(position),1) AS p FROM tasks').first();
-        const task={...a.task,ID:a.task?.ID||crypto.randomUUID(),_rowNumber:max.p+1,_version:0};await saveTasks(db,[task]);result=task;
-      }else if(name==='update_task'){
-        writable(user);const row=await db.prepare('SELECT * FROM tasks WHERE id=?').bind(a.id).first();if(!row)fail(404,'Tarea inexistente');
-        const old=taskRow(row);if(old._version!==a.version)fail(409,'Versión desactualizada');
-        const fields={};for(const k of HEADERS)if(k!=='ID'&&Object.hasOwn(a.fields||{},k))fields[k]=a.fields[k];
-        const updated={...old,...fields};await saveTasks(db,[updated]);result={...updated,_version:old._version+1};
-      }else fail(400,'Herramienta desconocida');
-      return reply({content:[{type:'text',text:JSON.stringify(result)}]});
-    }catch(e){return reply({isError:true,content:[{type:'text',text:e.status?e.message:'No se pudo completar la operación'}]})}
-  }
-  return json({jsonrpc:'2.0',id,error:{code:-32601,message:'Método desconocido'}});
+  try{await db.batch([...statements,...extra])}catch{fail(409,'Los datos cambiaron o la relación no es válida. Recargá y reintentá.')}
 }
 async function issueSession(db,email,role){
   const token=random(),now=Math.floor(Date.now()/1000);
@@ -118,7 +83,9 @@ export async function handle(req,env){
   const path=new URL(req.url).pathname,method=req.method;
   try{
     if(path.startsWith('/api/auth/passkey/'))return await passkeyRoute(req,db,{json,fail,cookie,cookieHeader,random,digest,identity,issueSession,body,sameOrigin});
-    if(path==='/api/mcp'&&method==='POST')return await mcp(req,db);
+    const issuer=env.OAUTH_ISSUER||'https://wise-steps.pages.dev';
+    if(path.startsWith('/api/oauth/'))return await oauthRoute(req,db,issuer,{json,fail,cookie,cookieHeader,random,digest,identity,sameOrigin});
+    if(path==='/api/mcp')return await mcp(req,db,{json,fail,body,identity,sameOrigin,digest,saveTasks,taskRow,writable,challengeResponse,issuer});
     if(path==='/api/auth/challenge'&&method==='GET'){
       const nonce=random();return json({nonce},200,{'Set-Cookie':cookieHeader(CHALLENGE,nonce,300)});
     }
@@ -174,3 +141,4 @@ export async function handle(req,env){
     fail(404,'Ruta inexistente');
   }catch(e){return json({error:e.status?e.message:'No se pudo completar la operación'},e.status||500)}
 }
+
