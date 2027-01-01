@@ -29,6 +29,27 @@ try{
  const metadata=await fetch(base+'/.well-known/oauth-authorization-server');
  assert.equal(metadata.status,200,'OAuth metadata HTTP');
  assert.equal((await metadata.json()).issuer,base,'OAuth preview issuer');
+ const resource=await fetch(base+'/.well-known/oauth-protected-resource');
+ assert.equal((await resource.json()).resource,base+'/api/mcp');
+ const verifier=randomBytes(32).toString('base64url'),challenge=createHash('sha256').update(verifier).digest('base64url');
+ const client='https://chatgpt.com/oauth/client.json',redirect='https://chatgpt.com/connector_platform_oauth_redirect';
+ const query=new URLSearchParams({client_id:client,redirect_uri:redirect,response_type:'code',code_challenge_method:'S256',code_challenge:challenge,resource:base+'/api/mcp',state:uid,scope:'tasks:read tasks:write'});
+ const auth=await fetch(base+'/api/oauth/authorize?'+query,{headers:{Cookie:'__Host-wise_session='+session},redirect:'manual'});
+ assert.equal(auth.status,200,'OAuth authorization');
+ const tx=auth.headers.get('set-cookie').split(';')[0];
+ const consent=await fetch(base+'/api/oauth/consent',{method:'POST',headers:{Origin:base,Cookie:'__Host-wise_session='+session+'; '+tx},body:new URLSearchParams({decision:'allow'}),redirect:'manual'});
+ assert.equal(consent.status,302,'OAuth consent');
+ const code=new URL(consent.headers.get('location')).searchParams.get('code');
+ const exchange=await fetch(base+'/api/oauth/token',{method:'POST',body:new URLSearchParams({client_id:client,grant_type:'authorization_code',redirect_uri:redirect,resource:base+'/api/mcp',code,code_verifier:verifier})});
+ assert.equal(exchange.status,200,'OAuth exchange');
+ const oauth=await exchange.json();
+ assert.ok(!(await rpc('list_projects',{},oauth.access_token)).isError);
+ const refresh=await fetch(base+'/api/oauth/token',{method:'POST',body:new URLSearchParams({client_id:client,grant_type:'refresh_token',resource:base+'/api/mcp',refresh_token:oauth.refresh_token})});
+ assert.equal(refresh.status,200,'OAuth refresh');
+ const rotated=await refresh.json();
+ const revoke=await fetch(base+'/api/oauth/revoke',{method:'POST',body:new URLSearchParams({client_id:client,token:rotated.refresh_token})});
+ assert.equal(revoke.status,200,'OAuth revoke');
+
  const denied=await fetch(base+'/api/mcp',{method:'POST',headers:{Authorization:'Bearer invalid','Content-Type':'application/json'},body:'{}'});
  assert.equal(denied.status,401);
  const p=await call('create_task',{name:'TEST '+uid,project:true,requestId:'project-'+uid});
@@ -44,5 +65,5 @@ try{
  console.log('MCP preview CRUD, authorization, idempotency, notes and PWA API passed');
 }finally{
  if(seeded)sql("DELETE FROM tasks WHERE json_extract(data,'$.Nombre') IN ('TEST "+uid+"','TEST child "+uid+"');"+
- "DELETE FROM mcp_requests WHERE email='"+email+"';DELETE FROM sessions WHERE email='"+email+"';DELETE FROM api_tokens WHERE email='"+email+"';DELETE FROM users WHERE email='"+email+"';");
+ "DELETE FROM oauth_transactions WHERE email='"+email+"';DELETE FROM oauth_codes WHERE email='"+email+"';DELETE FROM oauth_grants WHERE email='"+email+"';DELETE FROM mcp_requests WHERE email='"+email+"';DELETE FROM sessions WHERE email='"+email+"';DELETE FROM api_tokens WHERE email='"+email+"';DELETE FROM users WHERE email='"+email+"';");
 }
