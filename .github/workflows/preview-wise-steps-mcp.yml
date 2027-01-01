@@ -39,9 +39,9 @@ jobs:
           pages_build_output_dir = "./dist"
           compatibility_date = "2026-12-01"
           compatibility_flags = ["nodejs_compat"]
-          [vars]
+          [env.preview.vars]
           OAUTH_ISSUER = "$PREVIEW_URL"
-          [[d1_databases]]
+          [[env.preview.d1_databases]]
           binding = "WISE_DB"
           database_name = "$DB_NAME"
           database_id = "$DB_ID"

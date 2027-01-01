@@ -26,6 +26,9 @@ try{
  "INSERT INTO api_tokens(hash,email,label,created) VALUES('"+hash(token)+"','"+email+"','isolated-test',"+now+");"+
  "INSERT INTO sessions(hash,email,expires,touched) VALUES('"+hash(session)+"','"+email+"',"+(now+3600)+","+now+");");
  seeded=true;
+ const metadata=await fetch(base+'/.well-known/oauth-authorization-server');
+ assert.equal(metadata.status,200,'OAuth metadata HTTP');
+ assert.equal((await metadata.json()).issuer,base,'OAuth preview issuer');
  const denied=await fetch(base+'/api/mcp',{method:'POST',headers:{Authorization:'Bearer invalid','Content-Type':'application/json'},body:'{}'});
  assert.equal(denied.status,401);
  const p=await call('create_task',{name:'TEST '+uid,project:true,requestId:'project-'+uid});
