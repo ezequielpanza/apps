@@ -27,8 +27,12 @@ jobs:
         run: |
           set -euo pipefail
           npx --yes wrangler@4 d1 list --json > "$RUNNER_TEMP/d1-list.json"
-          read -r DB_NAME DB_ID < <(node -e 'const d=require(process.env.RUNNER_TEMP+"/d1-list.json").find(x=>x.uuid==="2ff1cf69-e201-434b-9c9a-a0a5c361fbf7");if(!d||d.name==="wise-steps-prod")process.exit(1);console.log(d.name,d.uuid)')
-          test "$DB_ID" = "2ff1cf69-e201-434b-9c9a-a0a5c361fbf7"
+          if ! node -e 'process.exit(require(process.env.RUNNER_TEMP+"/d1-list.json").some(x=>x.name==="wise-steps-mcp-test")?0:1)'; then
+            npx --yes wrangler@4 d1 create wise-steps-mcp-test > /dev/null
+            npx --yes wrangler@4 d1 list --json > "$RUNNER_TEMP/d1-list.json"
+          fi
+          read -r DB_NAME DB_ID < <(node -e 'const d=require(process.env.RUNNER_TEMP+"/d1-list.json").find(x=>x.name==="wise-steps-mcp-test");if(!d)process.exit(1);console.log(d.name,d.uuid)')
+          test "$DB_NAME" = "wise-steps-mcp-test"
           echo "PREVIEW_DB=$DB_NAME" >> "$GITHUB_ENV"
           cat > wrangler.toml <<END
           name = "wise-steps"
