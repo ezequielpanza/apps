@@ -38,7 +38,13 @@ test('vinculación explícita, firma, permisos, repetición y desvinculación',a
  assert.equal(start.status,303);
  const link=start.headers.get('set-cookie').split(';')[0];
  const auth=await call('/api/oauth/site-authorize',{headers:{Cookie:link+'; session=yes'}});
+ assert.equal(auth.headers.get('Referrer-Policy'),'strict-origin');
+ assert.match(auth.headers.get('Content-Security-Policy'),/form-action 'self'/);
  const csrfCookie=auth.headers.get('set-cookie').split(';')[0],csrf=csrfCookie.split('=')[1];
+ for(const badOrigin of ['null','https://evil.example','']){
+  await assert.rejects(call('/api/oauth/site-authorize',{method:'POST',headers:{Origin:badOrigin,Cookie:link+'; '+csrfCookie+'; session=yes'},body:new URLSearchParams({csrf,scope:'tasks:read',decision:'allow'})}),e=>e.status===403);
+ }
+ await assert.rejects(call('/api/oauth/site-authorize',{method:'POST',headers:{Origin:origin,Cookie:link+'; '+csrfCookie+'; session=yes'},body:new URLSearchParams({csrf:'wrong',scope:'tasks:read',decision:'allow'})}),e=>e.status===403);
  const consent=await call('/api/oauth/site-authorize',{method:'POST',headers:{Origin:origin,Cookie:link+'; '+csrfCookie+'; session=yes'},body:new URLSearchParams({csrf,scope:'tasks:read',decision:'allow'})});
  assert.equal(consent.status,303);
  const raw='{"jsonrpc":"2.0","id":1,"method":"tools/call"}',proof=await sign('mcp',raw);
