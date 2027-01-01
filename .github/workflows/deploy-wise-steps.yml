@@ -27,7 +27,7 @@ jobs:
         working-directory: apps/wise-steps
         run: |
           set -euo pipefail
-          node --test tests/core.test.mjs
+          npm test
           node --check app.js
       - name: Bind existing production database
         working-directory: apps/wise-steps
@@ -48,6 +48,9 @@ jobs:
       - name: Add authentication tables
         working-directory: apps/wise-steps
         run: npx --yes wrangler@4 d1 execute wise-steps-prod --remote --file auth-schema.sql --config wrangler.toml
+      - name: Add private MCP tables
+        working-directory: apps/wise-steps
+        run: npx --yes wrangler@4 d1 execute wise-steps-prod --remote --file mcp-schema.sql --config wrangler.toml
       - name: Record recovery bookmark
         working-directory: apps/wise-steps
         run: |
@@ -61,3 +64,4 @@ jobs:
           cp index.html app.js styles.css sw.js manifest.webmanifest _headers dist/
           cp icons/wise-steps.svg dist/icons/
           npx --yes wrangler@4 pages deploy dist --project-name=wise-steps --branch=main
+
