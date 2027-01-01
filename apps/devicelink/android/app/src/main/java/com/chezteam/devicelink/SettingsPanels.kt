@@ -36,6 +36,7 @@ class SettingsPanels(private val a: SettingsActivity) {
     }
     fun travel() {
         val p=a.findViewById<LinearLayout>(R.id.travel_panel);p.removeAllViews()
+        button(p,"Eventos · Historial") { eventHistory() }
         label(p,"Notificar a ChatGPT",20f)
         label(p,"Cada aviso requiere una suscripción de eventos en ChatGPT. El ACK de nube confirma almacenamiento, no un mensaje en el chat.")
         label(p,"Pendientes de envío · ${TravelEvents.pending(a)}")
@@ -94,6 +95,59 @@ class SettingsPanels(private val a: SettingsActivity) {
             } else if(!TravelEvents.sensorAvailable(a,k)) label(card,"Sensor ambiental o de movimiento no disponible.")
             else if(k.gps && !LocationFeatures.permission(a)) label(card,"Requiere permiso de ubicación precisa en GPS y sensores.")
         }
+    }
+    private fun eventHistory() {
+        val kinds=listOf("Todos")+TravelEvents.kinds.map { it.title }
+        var selected=0
+        fun showList() {
+            val box=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8)) }
+            val filter=Spinner(a).apply {
+                adapter=ArrayAdapter(a,android.R.layout.simple_spinner_item,kinds)
+                setSelection(selected);box.addView(this)
+            }
+            val rows=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL;box.addView(this) }
+            var cursor:Long?=null
+            fun load(reset:Boolean) {
+                if(reset) { rows.removeAllViews();cursor=null }
+                val key=TravelEvents.kinds.getOrNull(selected-1)?.key
+                val page=TravelEvents.history(a,key,cursor,50)
+                for(e in page) {
+                    val date=java.text.DateFormat.getDateTimeInstance().format(java.util.Date(e.getLong("measuredAt")))
+                    val title=TravelEvents.kinds.firstOrNull { it.key==e.optString("kind") }?.title ?: e.optString("kind")
+                    label(rows,"$date · $title · ${e.optString("delivery")}")
+                }
+                cursor=page.lastOrNull()?.optLong("cursor")
+                if(page.isEmpty() && reset) label(rows,"Sin eventos registrados")
+            }
+            load(true)
+            filter.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent:AdapterView<*>?) {}
+                override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long) {
+                    if(selected!=position) { selected=position;load(true) }
+                }
+            }
+            button(box,"Cargar anteriores") { if(cursor!=null) load(false) }
+            button(box,"Ajustes de historial") {
+                val days=EditText(a).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER;setText(EventHistory.days(a).toString());hint="Días (1 a 90)" }
+                val sync=SwitchCompat(a).apply { text="Sincronizar también eventos locales futuros";isChecked=EventHistory.sync(a);minHeight=dp(48) }
+                val fields=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL;addView(days);addView(sync) }
+                AlertDialog.Builder(a).setTitle("Retención e historial").setView(fields)
+                    .setMessage("La sincronización comparte metadatos de eventos locales. No activa notificaciones de ChatGPT.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Guardar") { _,_->
+                        val n=days.text.toString().toIntOrNull()
+                        if(n!=null && n in 1..90) {
+                            EventHistory.configure(a,n,sync.isChecked);TravelEvents.pruneHistory(a)
+                        } else Toast.makeText(a,"Usá entre 1 y 90 días",Toast.LENGTH_LONG).show()
+                    }.show()
+            }
+            button(box,"Borrar historial local") {
+                AlertDialog.Builder(a).setMessage("¿Borrar el historial local? La cola de envío y el historial cloud no se borran.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Borrar") { _,_-> TravelEvents.clearHistory(a);load(true) }.show()
+            }
+            AlertDialog.Builder(a).setTitle("Eventos · Historial").setView(ScrollView(a).apply { addView(box) })
+                .setPositiveButton("Cerrar",null).show()
+        }
+        showList()
     }
     private fun editAudio(k:TravelEvents.Kind) {
         val old=TravelEvents.rules(a).filter { it.optString("kind")==k.key }

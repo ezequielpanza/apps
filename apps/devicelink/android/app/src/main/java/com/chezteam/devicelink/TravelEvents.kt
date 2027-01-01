@@ -72,13 +72,20 @@ object TravelEvents {
         prefs(c).edit().putBoolean("enabled_$key",on).commit()
         EventActions.updateKindNotify(c,key,on)
     }
-    private class Store(c:Context):SQLiteOpenHelper(c.applicationContext,"travel_events.db",null,1) {
+    private class Store(c:Context):SQLiteOpenHelper(c.applicationContext,"travel_events.db",null,2) {
         override fun onCreate(db:SQLiteDatabase) {
             db.execSQL("CREATE TABLE rules(id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL)")
             db.execSQL("CREATE TABLE outbox(id TEXT PRIMARY KEY, kind TEXT NOT NULL, measured INTEGER NOT NULL, data TEXT NOT NULL, priority INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0)")
             db.execSQL("CREATE TABLE emitted(id TEXT PRIMARY KEY)")
+            historySchema(db)
         }
-        override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int) = error("Migración no soportada")
+        private fun historySchema(db:SQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS history(id TEXT PRIMARY KEY,kind TEXT NOT NULL,rule TEXT NOT NULL,measured INTEGER NOT NULL,received INTEGER NOT NULL,data TEXT NOT NULL,delivery TEXT NOT NULL)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS history_kind ON history(kind,measured)")
+        }
+        override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int) {
+            if(oldVersion<2) historySchema(db)
+        }
     }
     private var store:Store?=null
     @Synchronized private fun db(c:Context):SQLiteDatabase {
@@ -327,6 +334,9 @@ object TravelEvents {
         }
         emit(c,key,route.id,stamp,data,"${route.id}:$key")
     }
+    fun history(c:Context,kind:String?=null,before:Long?=null,limit:Int=50)=EventHistory.list(db(c),c,kind,before,limit)
+    fun clearHistory(c:Context)=EventHistory.clear(db(c))
+    fun pruneHistory(c:Context)=EventHistory.prune(db(c),c)
     @Synchronized fun emit(c:Context,key:String,ruleId:String,measured:Long,data:JSONObject,stable:String?=null):Boolean {
         if(!enabled(c,key)) return false
         val id=stable?.let { UUID.nameUUIDFromBytes(it.toByteArray(StandardCharsets.UTF_8)).toString() } ?: UUID.randomUUID().toString()
@@ -338,11 +348,22 @@ object TravelEvents {
             val exists=d.rawQuery("SELECT 1 FROM emitted WHERE id=?",arrayOf(id)).use { it.moveToFirst() }
             if(exists) return false
             d.execSQL("INSERT INTO emitted(id) VALUES(?)",arrayOf(id))
-            if(options.notify) insertCloud(d,id,key,ruleId,measured,data)
+            EventHistory.record(d,id,key,ruleId,measured,data)
+            EventHistory.prune(d,c)
+            if(options.notify) {
+                insertCloud(d,id,key,ruleId,measured,data)
+                EventHistory.delivery(d,id,"pending")
+            } else if(EventHistory.sync(c)) {
+                val safe=EventHistory.list(d,c,key,null,100).firstOrNull { it.optString("id")==id }?.optJSONObject("data") ?: JSONObject()
+                val body=JSONObject().put("eventId",id).put("ruleId",ruleId).put("measuredAt",measured).put("data",safe)
+                insertCloud(d,id,key,ruleId,measured,safe)
+                d.execSQL("UPDATE outbox SET data=? WHERE id=?",arrayOf(body.put("_historyOnly",true).put("_retentionDays",EventHistory.days(c)).toString(),id))
+                EventHistory.delivery(d,id,"pending")
+            }
             d.setTransactionSuccessful()
         } finally { d.endTransaction() }
         if(options.speak) EventActions.play(c,id,key,options,measured)
-        if(options.notify) flush(c)
+        if(options.notify || EventHistory.sync(c)) flush(c)
         return true
     }
     private fun insertCloud(d:SQLiteDatabase,id:String,key:String,ruleId:String,measured:Long,data:JSONObject) {
@@ -382,10 +403,18 @@ object TravelEvents {
             } ?: return
             val (id,key,body,attempt)=row
             try {
+                val parsed=JSONObject(body)
+                val historyOnly=parsed.optBoolean("_historyOnly")
+                if(historyOnly && !EventHistory.sync(c)) {
+                    d.delete("outbox","id=?",arrayOf(id));EventHistory.delivery(d,id,"local");return@repeat
+                }
+                val retention=parsed.optInt("_retentionDays",EventHistory.days(c))
+                parsed.remove("_historyOnly");parsed.remove("_retentionDays")
                 val response=send("event",JSONObject().put("triggerId",id).put("triggerType",key)
-                    .put("occurrenceId",id).put("prompt",body))
+                    .put("occurrenceId",id).put("prompt",parsed.toString()).put("historyOnly",historyOnly).put("retentionDays",retention))
                 check(response.optString("eventId").isNotBlank()) { "Sin ACK durable" }
                 d.delete("outbox","id=?",arrayOf(id))
+                EventHistory.delivery(d,id,"cloud_stored")
                 VoiceActivity.ack(c,key,System.currentTimeMillis())
             } catch (_:Exception) {
                 val n=(attempt.toInt()+1).coerceAtMost(6)

@@ -141,3 +141,33 @@ assert.ok(audioRule.result);
 const captureRemote=await mcp('a@example.com','tools/call',{name:'devicelink_travel_events',arguments:{deviceId:a.id,action:'start_capture'}});
 assert.ok(captureRemote.error);
 console.log('PASS: audio event schemas, read-only status, account isolation and no remote microphone activation');
+const historyCall=async(account,args)=>mcp(account,'tools/call',{name:'devicelink_event_history',arguments:args});
+const c=await pair('c@example.com');
+async function historyEvent(token,id,measuredAt,historyOnly=true) {
+ return worker.fetch(new Request('https://test/internal/events/trigger',{method:'POST',headers:{'X-DeviceLink-Pairing':'test','X-DeviceLink-Token':token},
+ body:JSON.stringify({triggerId:id,occurrenceId:id,triggerType:'speed_alarm',historyOnly,retentionDays:45,
+ prompt:JSON.stringify({eventId:id,ruleId:'fixture-rule',measuredAt,data:{value:42,latitude:1}})})}),env);
+}
+const h1=randomUUID(),h2=randomUUID(),h3=randomUUID(),hnow=Date.now();
+assert.equal((await historyEvent(c.token,h1,hnow-2000)).status,200);
+assert.equal((await historyEvent(c.token,h2,hnow-1000)).status,200);
+assert.equal((await historyEvent(c.token,h1,hnow-2000)).status,200);
+const read=async(account,args)=>JSON.parse((await historyCall(account,args)).result.content[0].text);
+let page=await read('c@example.com',{deviceId:c.id,mode:'range',limit:1});
+assert.equal(page.events.length,1);assert.equal(page.hasMore,true);assert.equal(page.devices[0].retentionDays,45);
+assert.equal(page.events[0].data.latitude,undefined);
+let next=await read('c@example.com',{deviceId:c.id,mode:'range',limit:1,cursor:page.nextCursor});
+assert.notEqual(next.events[0].id,page.events[0].id);
+assert.ok((await historyCall('a@example.com',{deviceId:c.id,mode:'latest'})).error);
+assert.ok((await historyCall('c@example.com',{mode:'after',cursor:'bad'})).error);
+let forward=await read('c@example.com',{deviceId:c.id,mode:'after',limit:10});assert.equal(forward.events.length,2);
+const beforeCallbacks=received.length;
+assert.equal((await historyEvent(a.token,h3,hnow)).status,200);
+assert.equal(received.length,beforeCallbacks,'history-only never wakes subscribers');
+console.log('PASS: history without subscriptions, dedup, pagination, isolation, privacy and no wake');
+const retentionArgs={deviceId:a.id,days:14};
+const retention=await mcp('a@example.com','tools/call',{name:'devicelink_event_history_retention',arguments:retentionArgs});
+assert.equal(JSON.parse(retention.result.content[0].text).retentionDays,14);
+assert.ok((await mcp('b@example.com','tools/call',{name:'devicelink_event_history_retention',arguments:retentionArgs})).error);
+assert.ok((await mcp('a@example.com','tools/call',{name:'devicelink_event_history_retention',arguments:{deviceId:a.id,days:91}})).error);
+console.log('PASS: scoped cloud retention configuration');

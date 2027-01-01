@@ -71,12 +71,15 @@ function eventDefinition() {
 function requireDb(env) { if (!env.DB) throw new Error("Persistent storage is unavailable"); return env.DB; }
 async function writeDelivery(db, event, subscriptionId, accepted, status, error = null) { await db.prepare("INSERT INTO deliveries (event_id, subscription_id, event_name, occurred_at, accepted, status_code, error) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(event.eventId, subscriptionId, event.name, event.timestamp, accepted ? 1 : 0, status ?? null, error).run(); }
 
-async function emitActivation(env, { principal, deviceId, prompt, triggerType, triggerId, occurrenceId }) {
+async function ensureHistorySettings(db) {
+ await db.prepare("CREATE TABLE IF NOT EXISTS event_history_settings (device_id TEXT PRIMARY KEY, retention_days INTEGER NOT NULL)").bind().run();
+}
+async function emitActivation(env, { principal, deviceId, prompt, triggerType, triggerId, occurrenceId, historyOnly = false }) {
   const db = requireDb(env);
   let event;
   if (occurrenceId) {
     const eventId = `evt_${triggerId}_${await digest(occurrenceId)}`;
-    const data = JSON.stringify({ device_id: deviceId, trigger_type: triggerType, trigger_id: triggerId, prompt, source: "devicelink-android" });
+    const data = JSON.stringify({ device_id: deviceId, trigger_type: triggerType, trigger_id: triggerId, prompt, source: "devicelink-android", receivedAt: new Date().toISOString() });
     let measuredAt;try {const parsed=JSON.parse(prompt);if(travelKinds.includes(triggerType) && Number.isSafeInteger(parsed.measuredAt)) measuredAt=parsed.measuredAt} catch {}
     await db.prepare("INSERT OR IGNORE INTO rule_events (id, command_id, device_id, timestamp, data) VALUES (?, ?, ?, ?, ?)").bind(eventId, triggerId, deviceId, new Date(measuredAt ?? Date.now()).toISOString(), data).run();
     const saved = await db.prepare("SELECT timestamp, data FROM rule_events WHERE id = ? AND device_id = ?").bind(eventId, deviceId).first();
@@ -86,6 +89,7 @@ async function emitActivation(env, { principal, deviceId, prompt, triggerType, t
   const saved = await db.prepare("SELECT event_timestamp, event_data FROM commands WHERE id = ? AND device_id = ?").bind(triggerId, deviceId).first();
   event = { eventId: `evt_${triggerId}`, name: EVENT_NAME, timestamp: saved.event_timestamp, data: JSON.parse(saved.event_data), cursor: null };
   }
+  if (historyOnly) return { eventId: event.eventId, deliveredTo: 0, historyOnly: true };
   const { results } = await db.prepare("SELECT id, callback_url, signing_secret, filters FROM subscriptions WHERE principal = ? AND event_name = ? AND expires_at > ?").bind(principal, EVENT_NAME, new Date().toISOString()).all();
   const deliveries = [];
   for (const row of results) {
@@ -300,6 +304,11 @@ const poiSchema={type:"object",properties:{
  condition:{type:"string",enum:["approach","enter","exit"]},armed:{type:"boolean"},speak:{type:"boolean"},
  text:{type:"string",maxLength:500},notify:{type:"boolean"}},additionalProperties:false};
 const extraTools=[
+ {name:"devicelink_event_history_retention",description:"Consulta o cambia la retención cloud de eventos de un dispositivo propio (1 a 90 días). No modifica reglas ni retención local. La limpieza se realiza al recibir eventos.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,days:{type:"integer",minimum:1,maximum:90}},required:["deviceId"],additionalProperties:false}},
+ {name:"devicelink_delete_event_history",description:"Borra definitivamente historial cloud de un dispositivo propio. No modifica reglas ni datos locales. Requiere confirmación explícita.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,confirm:{type:"boolean"},before:{type:"string"}},required:["deviceId","confirm"],additionalProperties:false}},
+
+ {name:"devicelink_event_history",description:"Historial cloud de alarmas autorizadas. Sin efectos ni suscripciones. Incluye eventos antiguos disponibles; no reconstruye eventos nunca enviados. Cursor opaco para continuar. ACK cloud no confirma lectura por ChatGPT.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,mode:{type:"string",enum:["latest","range","after"]},from:{type:"string"},to:{type:"string"},kind:{type:"string",enum:travelKinds},cursor:{type:"string",maxLength:512},limit:{type:"integer",minimum:1,maximum:100}},required:["mode"],additionalProperties:false}},
+
  {name:"devicelink_pois",description:"Gestiona puntos locales con consentimiento remoto específico en Android. list admite offset/limit; save acepta cambios parciales; arm activa o desactiva. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,op:{type:"string",enum:["list","get","save","arm","delete"]},id:{type:"string",maxLength:36},point:poiSchema,armed:{type:"boolean"},confirm:{type:"boolean"},offset:{type:"integer",minimum:0,maximum:1000},limit:{type:"integer",minimum:1,maximum:50}},required:["deviceId","op"],additionalProperties:false}},
  {name:"devicelink_travel_events",description:"Lista y configura reglas o consulta el diagnóstico GPS con consentimiento remoto local. Consultá el resultado del comando. No concede permisos Android.",inputSchema:{type:"object",properties:{deviceId:deviceIdSchema,action:{type:"string",enum:["list","enable","save","delete","legacy_update","legacy_delete","gps_diagnostics","audio_status","actions_get","actions_set","actions_reset"]},kind:{type:"string",enum:travelKinds},enabled:{type:"boolean"},rule:travelRuleSchema,actions:eventActionSchema,ruleId:{type:"string",maxLength:200},source:{type:"string",enum:["location","timer"]},value:{type:"number",minimum:1,maximum:604800}},required:["deviceId","action"],additionalProperties:false}},
  {name:"devicelink_settings_schema",description:"Esquema v1 de ajustes de aplicación. Requiere consentimiento local para leer o modificar. Permisos Android, aplicaciones permitidas y armado automático son locales.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
@@ -392,10 +401,65 @@ async function storeRouteBatch(env,d,b,ctx) {
 async function extraCall(request,env,id,name,args) {
  const principal=await callerPrincipal(request);
  if(!principal) return rpcError(id,-32001,"Authenticated user required");
+ if(name==="devicelink_event_history") {
+  if(!["latest","range","after"].includes(args.mode) || (args.kind!==undefined && !travelKinds.includes(args.kind)) ||
+     !Number.isInteger(args.limit??50) || (args.limit??50)<1 || (args.limit??50)>100 ||
+     (args.mode==="after" && args.cursor!==undefined && !args.cursor)) return rpcError(id,-32602,"Invalid history request");
+  if(args.deviceId && !await ownedDevice(env,principal,args.deviceId)) return rpcError(id,-32004,"Device not available");
+  const date=v=>typeof v==="string" && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;
+  const from=args.from===undefined?null:date(args.from),to=args.to===undefined?null:date(args.to);
+  if((args.from!==undefined&&!from)||(args.to!==undefined&&!to)||(from&&to&&from>to)) return rpcError(id,-32602,"Invalid date range");
+  let cursor=null;
+  if(args.cursor) {
+   try { cursor=JSON.parse(atob(args.cursor)); if(!Array.isArray(cursor)||cursor.length!==2||!date(cursor[0])||typeof cursor[1]!=="string"||cursor[1].length>200) throw Error(); }
+   catch { return rpcError(id,-32602,"Invalid cursor"); }
+  }
+  const db=requireDb(env);
+  await ensureHistorySettings(db); // Idempotent schema initialization for older installations.
+  // Read-only history query. Expired rows are excluded; cleanup runs on device ingestion.
+  let sql="SELECT e.id,e.device_id,e.timestamp,e.data,COALESCE(json_extract(e.data,'$.receivedAt'),e.timestamp) AS cursor_time FROM rule_events e JOIN devices d ON d.id=e.device_id WHERE d.principal=? AND d.revoked_at IS NULL AND json_extract(e.data,'$.trigger_type') IN ("+travelKinds.map(()=>"?").join(",")+") AND COALESCE(json_extract(json_extract(e.data,'$.prompt'),'$.data.phase'),'') <> 'tts_playback'";
+  const bind=[principal,...travelKinds];
+  sql+=" AND julianday(COALESCE(json_extract(e.data,'$.receivedAt'),e.timestamp)) >= julianday('now') - COALESCE((SELECT retention_days FROM event_history_settings h WHERE h.device_id=e.device_id),30)";
+  if(args.deviceId){sql+=" AND e.device_id=?";bind.push(args.deviceId)}
+  if(args.kind){sql+=" AND json_extract(e.data,'$.trigger_type')=?";bind.push(args.kind)}
+  if(from){sql+=" AND e.timestamp>=?";bind.push(from)}
+  if(to){sql+=" AND e.timestamp<=?";bind.push(to)}
+  const asc=args.mode==="after";
+  const orderTime=asc?"COALESCE(json_extract(e.data,'$.receivedAt'),e.timestamp)":"e.timestamp";
+  if(cursor){sql+=asc?" AND (COALESCE(json_extract(e.data,'$.receivedAt'),e.timestamp)>? OR (COALESCE(json_extract(e.data,'$.receivedAt'),e.timestamp)=? AND e.id>?))":" AND (e.timestamp<? OR (e.timestamp=? AND e.id<?))";bind.push(cursor[0],cursor[0],cursor[1])}
+  sql+=asc?" ORDER BY COALESCE(json_extract(e.data,'$.receivedAt'),e.timestamp) ASC,e.id ASC LIMIT ?":" ORDER BY e.timestamp DESC,e.id DESC LIMIT ?";
+  const limit=args.mode==="latest"?1:(args.limit??50);bind.push(limit+1);
+  const rows=(await db.prepare(sql).bind(...bind).all()).results;
+  const more=rows.length>limit, page=rows.slice(0,limit);
+  const events=page.map(r=>{
+   const envelope=JSON.parse(r.data);let payload={};try{payload=JSON.parse(envelope.prompt)}catch{}
+   const safe={};for(const k of ["value","dbfs","estimated","durationSeconds","distanceMeters","points","state","accuracyMeters"])
+    if(typeof payload.data?.[k]==="number" || typeof payload.data?.[k]==="boolean") safe[k]=payload.data[k];
+   return {id:r.id,deviceId:r.device_id,kind:envelope.trigger_type,measuredAt:payload.measuredAt??r.timestamp,
+    receivedAt:envelope.receivedAt??null,ruleId:payload.ruleId??null,data:safe,
+    transport:"cloud_stored",chatRead:"unknown"};
+  });
+  const last=page.at(-1);
+  const coverage=(await db.prepare("SELECT d.id,d.last_seen_at,h.retention_days,MAX(json_extract(e.data,'$.receivedAt')) AS last_history_received FROM devices d LEFT JOIN event_history_settings h ON h.device_id=d.id LEFT JOIN rule_events e ON e.device_id=d.id WHERE d.principal=? AND d.revoked_at IS NULL"+(args.deviceId?" AND d.id=?":"")+" GROUP BY d.id,d.last_seen_at,h.retention_days").bind(...(args.deviceId?[principal,args.deviceId]:[principal])).all()).results;
+  return rpc(id,{content:[{type:"text",text:JSON.stringify({events,devices:coverage.map(d=>({deviceId:d.id,lastCheckIn:d.last_seen_at,lastHistoryReceived:d.last_history_received,retentionDays:d.retention_days??30})),nextCursor:last?btoa(JSON.stringify([asc?last.cursor_time:last.timestamp,last.id])):null,hasMore:more,coverage:"Sólo eventos sincronizados; registros anteriores no almacenados y eventos locales no son recuperables aquí",defaultRetentionDays:30,chatRead:"unknown",queriedAt:new Date().toISOString()})}]});
+ }
  if(name==="devicelink_settings_schema") return rpc(id,{content:[{type:"text",text:JSON.stringify({schemaVersion:1,values:patchSchema,readOnly:["Android permissions","authorized apps","Android control","remote consent"],transportChanges:"separate"})}]});
  const d=await ownedDevice(env,principal,args?.deviceId);
  if(!d) return rpcError(id,-32004,"Device not available");
  const db=requireDb(env);
+ if(name==="devicelink_event_history_retention") {
+  if(args.days!==undefined && (!Number.isInteger(args.days)||args.days<1||args.days>90)) return rpcError(id,-32602,"Invalid retention");
+  await ensureHistorySettings(db);
+  if(args.days!==undefined) await db.prepare("INSERT INTO event_history_settings(device_id,retention_days) VALUES(?,?) ON CONFLICT(device_id) DO UPDATE SET retention_days=excluded.retention_days").bind(d.id,args.days).run();
+  const setting=await db.prepare("SELECT retention_days FROM event_history_settings WHERE device_id=?").bind(d.id).first();
+  return rpc(id,{content:[{type:"text",text:JSON.stringify({deviceId:d.id,retentionDays:setting?.retention_days??30,localUnchanged:true})}]});
+ }
+ if(name==="devicelink_delete_event_history") {
+  if(args.confirm!==true || (args.before!==undefined && !Number.isFinite(Date.parse(args.before)))) return rpcError(id,-32602,"Explicit confirmation and valid date required");
+  const q="DELETE FROM rule_events WHERE device_id=? AND json_extract(data,'$.trigger_type') IN ("+travelKinds.map(()=>"?").join(",")+")"+(args.before?" AND timestamp < ?":"");
+  const result=await db.prepare(q).bind(d.id,...travelKinds,...(args.before?[new Date(args.before).toISOString()]:[])).run();
+  return rpc(id,{content:[{type:"text",text:JSON.stringify({deleted:true,localUnchanged:true})}]});
+ }
  if(name==="devicelink_route_data" || name==="devicelink_delete_route_data") {
   if(args.routeId!==undefined && !uuid(args.routeId)) return rpcError(id,-32602,"Invalid routeId");
   await purgeRoutes(db);
@@ -553,7 +617,15 @@ const backend = { async fetch(request, env, ctx) {
            !Number.isSafeInteger(data.measuredAt) || data.measuredAt<946684800000 || data.measuredAt>Date.now()+300000 ||
            !data.data || typeof data.data!=="object" || Array.isArray(data.data)) return json({error:"Invalid travel event"},400);
       }
-      return json(await emitActivation(env, { principal: device.principal, deviceId: device.id, prompt: body.prompt.trim(), triggerType, triggerId, occurrenceId: body.occurrenceId })); }
+      await ensureHistorySettings(requireDb(env));
+      await requireDb(env).prepare("DELETE FROM rule_events WHERE device_id=? AND julianday(COALESCE(json_extract(data,'$.receivedAt'),timestamp)) < julianday('now') - COALESCE((SELECT retention_days FROM event_history_settings WHERE device_id=?),30)").bind(device.id,device.id).run();
+      if(body.historyOnly===true && (command || !travelKinds.includes(triggerType))) return json({error:"Invalid history request"},400);
+      if(body.retentionDays!==undefined && !command && travelKinds.includes(triggerType)) {
+        if(!Number.isInteger(body.retentionDays) || body.retentionDays<1 || body.retentionDays>90) return json({error:"Invalid retention"},400);
+        await ensureHistorySettings(requireDb(env));
+        await requireDb(env).prepare("INSERT INTO event_history_settings(device_id,retention_days) VALUES(?,?) ON CONFLICT(device_id) DO NOTHING").bind(device.id,body.retentionDays).run();
+      }
+      return json(await emitActivation(env, { principal: device.principal, deviceId: device.id, prompt: body.prompt.trim(), triggerType, triggerId, occurrenceId: body.occurrenceId, historyOnly: body.historyOnly === true })); }
     if (request.method === "POST" && url.pathname === "/internal/device/live") {
       if (request.headers.get("X-DeviceLink-Pairing") !== env.PAIRING_SECRET) return json({error:"Unauthorized"},401);
       const device = await authenticatedDevice(env, request); if (!device) return json({error:"Unauthorized"},401);

@@ -1,0 +1,22 @@
+name: Release DeviceLink 0.3.43
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-devicelink-0343.yml]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/c22bb89d579cba57debda4d553bc657cc6044055" --jq .content | base64 -d > DeviceLink-v0.3.43.apk
+          gh api "repos/$GH_REPO/git/blobs/e1de670f0f6c6e60353ca9403012ed07dab93697" --jq .content | base64 -d > DeviceLink-v0.3.43-source.zip
+          echo 'b5a2812941a528eaebcfc369f85341c076355ff158bca8ef6fbcfe1d174854da  DeviceLink-v0.3.43.apk' | sha256sum -c
+          echo '33679fa1d05b7e62a73dacd657eb38d9be889d26405c4353ec4f9dad97c3c5ab  DeviceLink-v0.3.43-source.zip' | sha256sum -c
+          gh release create devicelink-v0.3.43 --target "$GITHUB_SHA" --title "DeviceLink 0.3.43" --notes "Historial durable de eventos con consultas MCP y retención configurable." DeviceLink-v0.3.43.apk DeviceLink-v0.3.43-source.zip
