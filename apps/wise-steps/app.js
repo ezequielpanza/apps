@@ -285,7 +285,7 @@ function clearSession(){state.user=null;state.rows=[];state.headers=[];state.onl
 async function load(){
   if(state.user){
     const target=new URL(location.href).searchParams.get('oauthReturn');
-    if(target){const u=new URL(target,location.origin);if(u.origin===location.origin&&u.pathname==='/api/oauth/authorize'){location.replace(u.href);return}}
+    if(target){const u=new URL(target,location.origin);if(u.origin===location.origin&&['/api/oauth/authorize','/api/oauth/site-authorize'].includes(u.pathname)){location.replace(u.href);return}}
   }
   if(!state.user){startup('signedout');render();updateSettings();return}
   try{
@@ -554,4 +554,5 @@ window.addEventListener('offline',()=>{state.online=false;startup('offline')});
 window.addEventListener('pageshow',e=>{if(e.persisted)restoreSession()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&navigator.onLine)restoreSession()});
 updateSettings();restoreFilterButtons();startup('loading');restoreSession();
+
 

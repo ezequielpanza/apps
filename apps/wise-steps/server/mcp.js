@@ -17,7 +17,7 @@ const defs=[
  ['add_note','Agregar una entrada fechada sin sobrescribir la bitácora.',obj({id:str(),version:integer,text:str(100000),requestId:str()},['id','version','text','requestId'])]
 ];
 const writes=new Set(['create_task','update_task','add_note']);
-const tools=defs.map(([name,description,inputSchema])=>({name,description,inputSchema,annotations:{readOnlyHint:!writes.has(name),destructiveHint:false,openWorldHint:false}}));
+export const tools=defs.map(([name,description,inputSchema])=>({name,description,inputSchema,annotations:{readOnlyHint:!writes.has(name),destructiveHint:false,openWorldHint:false}}));
 function validate(v,s,fail){
  if(s.type==='object'){
   if(!v||typeof v!=='object'||Array.isArray(v))fail(400,'Objeto inválido');
@@ -46,13 +46,14 @@ function append(raw,text){return 'WISE_STEPS_LOG_V1:'+JSON.stringify({version:1,
 export async function mcp(req,db,h){
  const {json,fail,body,identity,sameOrigin,digest,saveTasks,taskRow,writable,challengeResponse,issuer}=h;
  if(req.headers.has('Origin'))sameOrigin(req);
- if(!req.headers.get('Authorization')?.startsWith('Bearer '))return challengeResponse(issuer);
- let user;try{user=await identity(req,db,true,issuer)}catch(e){if(e.status===401)return challengeResponse(issuer);throw e}
+ if(!h.trustedUser&&!req.headers.get('Authorization')?.startsWith('Bearer '))return challengeResponse(issuer);
+ let user=h.trustedUser;try{if(!user)user=await identity(req,db,true,issuer)}catch(e){if(e.status===401)return challengeResponse(issuer);throw e}
  if(req.method!=='POST')return json({error:'Método no permitido'},405,{Allow:'POST'});
  const message=await body(req,1000000);
  if(!message||message.jsonrpc!=='2.0')fail(400,'JSON-RPC inválido');
  const id=message.id??null,reply=result=>json({jsonrpc:'2.0',id,result});
  if(message.method==='notifications/initialized'||message.method==='notifications/cancelled')return new Response(null,{status:202,headers:{'Cache-Control':'no-store'}});
+ if(message.method==='server/discover')return reply({supportedVersions:['2026-07-28'],capabilities:{tools:{}}});
  if(message.method==='initialize'){
   const requested=message.params?.protocolVersion;
   return reply({protocolVersion:['2025-03-26','2025-06-18','2025-11-25'].includes(requested)?requested:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'wise-steps',version:'2.0.0'}});
@@ -112,3 +113,4 @@ export async function mcp(req,db,h){
   return reply({content:[{type:'text',text:JSON.stringify(result)}]});
  }catch(e){return reply({isError:true,content:[{type:'text',text:e.status?e.message:'No se pudo completar la operación'}]})}
 }
+

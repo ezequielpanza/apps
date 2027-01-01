@@ -1,5 +1,6 @@
 import {passkeyRoute} from './passkeys.js';
 import {mcp} from './mcp.js';
+import {siteBridge} from './site-bridge.js';
 import {oauthRoute,oauthIdentity,challengeResponse} from './oauth.js';
 const CLIENT_ID='200469392420-a3882fdi4jg1u9iommp5o9e5vv0ts5u2.apps.googleusercontent.com';
 const SESSION='__Host-wise_session', CHALLENGE='__Host-wise_challenge';
@@ -84,6 +85,7 @@ export async function handle(req,env){
   try{
     if(path.startsWith('/api/auth/passkey/'))return await passkeyRoute(req,db,{json,fail,cookie,cookieHeader,random,digest,identity,issueSession,body,sameOrigin});
     const issuer=env.OAUTH_ISSUER||'https://wise-steps.pages.dev';
+    if(path.startsWith('/api/mcp/site')||path==='/api/oauth/site-authorize')return await siteBridge(req,db,{json,fail,cookie,cookieHeader,random,digest,identity,sameOrigin,mcp,body,saveTasks,taskRow,writable,challengeResponse});
     if(path.startsWith('/api/oauth/'))return await oauthRoute(req,db,issuer,{json,fail,cookie,cookieHeader,random,digest,identity,sameOrigin});
     if(path==='/api/mcp')return await mcp(req,db,{json,fail,body,identity,sameOrigin,digest,saveTasks,taskRow,writable,challengeResponse,issuer});
     if(path==='/api/auth/challenge'&&method==='GET'){
@@ -141,4 +143,5 @@ export async function handle(req,env){
     fail(404,'Ruta inexistente');
   }catch(e){return json({error:e.status?e.message:'No se pudo completar la operación'},e.status||500)}
 }
+
 
