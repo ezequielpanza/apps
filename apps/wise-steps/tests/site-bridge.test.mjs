@@ -49,7 +49,8 @@ test('vinculación explícita, firma, permisos, repetición y desvinculación',a
  }
  await assert.rejects(call('/api/oauth/site-authorize',{method:'POST',headers:{Origin:origin,Cookie:link+'; '+csrfCookie+'; session=yes'},body:new URLSearchParams({csrf:'wrong',scope:'tasks:read',decision:'allow'})}),e=>e.status===403);
  const consent=await call('/api/oauth/site-authorize',{method:'POST',headers:{Origin:origin,Cookie:link+'; '+csrfCookie+'; session=yes'},body:new URLSearchParams({csrf,scope:'tasks:read',decision:'allow'})});
- assert.equal(consent.status,303);
+ assert.equal(consent.status,200);
+ assert.match(await consent.text(),/Cuenta vinculada/);
  const raw='{"jsonrpc":"2.0","id":1,"method":"tools/call"}',proof=await sign('mcp',raw);
  const request=()=>call('/api/mcp/site',{method:'POST',headers:{'X-Wise-Site-Proof':proof},body:raw});
  assert.equal((await (await request()).json()).scope,'tasks:read');

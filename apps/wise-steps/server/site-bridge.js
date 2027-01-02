@@ -78,7 +78,9 @@ export async function siteBridge(req,db,h){
      db.prepare('DELETE FROM site_link_requests WHERE hash=?').bind(await digest(link))]);
    }else if(decision==='deny')await db.prepare('DELETE FROM site_link_requests WHERE hash=?').bind(await digest(link)).run();
    else fail(400,'Solicitud inválida');
-   const res=redirect(SITE+'/');res.headers.append('Set-Cookie',cookieHeader(LINK,'',0));res.headers.append('Set-Cookie',cookieHeader(CSRF,'',0));return res;
+   const title=decision==='allow'?'Cuenta vinculada':decision==='revoke'?'Cuenta desvinculada':'Vinculación cancelada';
+   const res=html('<h1>'+title+'</h1><p>Volvé a ChatGPT para continuar.</p><p><a href="'+SITE+'/">Abrir Wise Steps en ChatGPT</a></p>');
+   res.headers.append('Set-Cookie',cookieHeader(LINK,'',0));res.headers.append('Set-Cookie',cookieHeader(CSRF,'',0));return res;
   }
   fail(405,'Método no permitido');
  }
