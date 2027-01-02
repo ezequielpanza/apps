@@ -43,15 +43,17 @@ export async function siteBridge(req,db,h){
   return redirect(url.origin+'/api/oauth/site-authorize',cookieHeader(LINK,token,600));
  }
  if(path==='/api/oauth/site-authorize'){
+  const link=cookie(req,LINK);
+  if(!link&&req.method==='GET')return linkHelp();
   let user;
   try{user=await identity(req,db)}catch(e){
    if(e.status!==401)throw e;
    const target=new URL('/',url.origin);target.searchParams.set('oauthReturn',path);
    return redirect(target.href);
   }
-  const link=cookie(req,LINK);if(!link)fail(401,'Iniciá la conexión desde Wise Steps en ChatGPT');
+  if(!link)fail(401,'Iniciá la conexión desde Wise Steps en ChatGPT');
   const pending=await db.prepare('SELECT site_user_id FROM site_link_requests WHERE hash=? AND expires>?').bind(await digest(link),now()).first();
-  if(!pending)fail(401,'La solicitud venció. Volvé a iniciar la conexión.');
+  if(!pending){if(req.method==='GET')return linkHelp();fail(401,'La solicitud venció. Volvé a iniciar la conexión.')}
   const existing=await db.prepare('SELECT email,scope FROM site_grants WHERE site_user_id=?').bind(pending.site_user_id).first();
   if(existing&&existing.email.toLowerCase()!==user.email.toLowerCase())fail(409,'Esta identidad ya está vinculada a otra cuenta');
   if(req.method==='GET'){
@@ -85,11 +87,18 @@ export async function siteBridge(req,db,h){
   const raw=await req.text();if(enc.encode(raw).length>1000000)fail(413,'Solicitud demasiado grande');
   const sub=await verify(req.headers.get('X-Wise-Site-Proof'),'mcp',raw,db,h);
   const grant=await db.prepare('SELECT u.email,u.role,g.scope FROM site_grants g JOIN users u ON u.email=g.email WHERE g.site_user_id=? AND u.enabled=1').bind(sub).first();
-  if(!grant)fail(403,'Vinculá tu cuenta en '+SITE+'/connect');
+  if(!grant){
+   let message;try{message=JSON.parse(raw)}catch{fail(400,'JSON inválido')}
+   if(!message||message.jsonrpc!=='2.0'||message.method!=='tools/call')fail(400,'Solicitud inválida');
+   return json({jsonrpc:'2.0',id:message.id??null,result:{content:[{type:'text',text:'La cuenta de ChatGPT tiene permiso para usar la herramienta, pero todavía no está vinculada a Wise Steps. No se consultaron tareas. Abrí [Wise Steps · MCP privado]('+SITE+'/) y elegí «Vincular o administrar la cuenta». Luego autorizá el acceso en tu sesión de Wise Steps y volvé a intentar.'}]}});
+  }
   const inner=new Request('https://wise-steps.pages.dev/api/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:raw});
   return mcp(inner,db,{...h,issuer:'https://wise-steps.pages.dev',trustedUser:grant});
  }
  fail(404,'Ruta inexistente');
+}
+function linkHelp(){
+ return html('<h1>Vincular Wise Steps con ChatGPT</h1><p>Esta solicitud no tiene una vinculación activa. Abrí el inicio privado de Wise Steps en ChatGPT y elegí «Vincular o administrar la cuenta».</p><p><a href="'+SITE+'/">Abrir Wise Steps en ChatGPT</a></p><p>Después de autorizar en Wise Steps, volvé a intentar la consulta.</p>');
 }
 function consentPage(csrf,canWrite,existing){
  const res=html('<h1>Autorizar ChatGPT</h1><p>Vinculá esta identidad de ChatGPT con tu cuenta actual de Wise Steps. Se conservarán los permisos de tu cuenta.</p>'+
