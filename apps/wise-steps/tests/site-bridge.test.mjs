@@ -23,7 +23,7 @@ test('vinculación explícita, firma, permisos, repetición y desvinculación',a
  const cookie=(r,n)=>(r.headers.get('Cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(n+'='))?.slice(n.length+1)||'';
  const cookieHeader=(n,v,age)=>n+'='+v+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age;
  const origin='https://wise-steps.pages.dev',site='https://wise-steps-mcp-eze.ezequielpanza.chatgpt.site';
- const h={fail,digest,cookie,cookieHeader,random:()=>randomBytes(32).toString('hex'),sitePublicKey:pub,
+ const h={fail,digest,cookie,cookieHeader,json:x=>Response.json(x),random:()=>randomBytes(32).toString('hex'),sitePublicKey:pub,
   identity:async r=>{if(!cookie(r,'session'))fail(401,'login');return {email:'test@example.test',role:'writer'}},
   sameOrigin:r=>{if(r.headers.get('Origin')!==origin)fail(403,'origin')},
   mcp:async(r,d,h)=>Response.json({scope:h.trustedUser.scope,email:h.trustedUser.email})};
